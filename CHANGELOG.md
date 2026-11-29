@@ -4,11 +4,13 @@ All notable changes to SiopeChat are documented here.
 
 The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/).
 Release versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html);
-Python distributions use the corresponding PEP 440 version (`1.6.1b0` for `v1.6.1-beta`).
+Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.2-beta`).
 
-## [Unreleased]
+## [1.6.2-beta] - 2026-11-29
 
 ### Changed
+
+- Update the `webai-provider` dependency to `>=2.1.2,<3`.
 
 - Run terminal, CLI, and provider operations on a shared asynchronous event loop. Stream replies through the native asynchronous WebAI Provider client and keep account refresh concurrency bounded.
 - Keep blocking SQLite, browser integration, and rendering work off the event loop. Coalesce tab-session saves and keep remotely fetched full histories out of the application chat handle cache.
