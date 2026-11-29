@@ -420,7 +420,6 @@ class SyncConcurrencyTests(unittest.TestCase):
             with self.archive._lock:
                 waiting = list(self.archive._pending.values())
                 self.assertEqual(len(waiting), 32)
-            run_sync(self.archive.refresh())
             self.assertLessEqual(peak, 3)
         finally:
             release.set()

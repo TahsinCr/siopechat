@@ -2,8 +2,6 @@
 
 import hashlib
 import json
-import os
-import tempfile
 import threading
 import time
 from pathlib import Path
@@ -1368,67 +1366,8 @@ class Files:
         self.root = Path(root)
         self._lock = threading.RLock()
 
-    def save(self, data):
-        with self._lock:
-            return self._save(data)
-
-    def save_stream(self, stream):
-        """Hash and publish a binary stream using bounded memory."""
-        with self._lock:
-            self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
-            fd, temporary = tempfile.mkstemp(prefix=".archive-", dir=self.root)
-            digest = hashlib.sha256()
-            try:
-                with os.fdopen(fd, "wb") as target:
-                    while chunk := stream.read(64 * 1024):
-                        digest.update(chunk)
-                        target.write(chunk)
-                    target.flush()
-                    os.fsync(target.fileno())
-
-                hexdigest = digest.hexdigest()
-                path = self.root / hexdigest[:2] / hexdigest
-                path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-                if path.exists():
-                    Path(temporary).unlink()
-                else:
-                    os.replace(temporary, path)
-                    if os.name != "nt" and hasattr(os, "O_DIRECTORY"):
-                        directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
-                        try:
-                            os.fsync(directory)
-                        finally:
-                            os.close(directory)
-                os.utime(path, None)
-                return str(path.relative_to(self.root)), hexdigest
-            finally:
-                Path(temporary).unlink(missing_ok=True)
-
-    def _save(self, data):
-        digest = hashlib.sha256(data).hexdigest()
-        path = self.root / digest[:2] / digest
-        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if not path.exists():
-            fd, temporary = tempfile.mkstemp(dir=path.parent)
-            try:
-                with os.fdopen(fd, "wb") as stream:
-                    stream.write(data)
-                    stream.flush()
-                    os.fsync(stream.fileno())
-                os.replace(temporary, path)
-                if os.name != "nt" and hasattr(os, "O_DIRECTORY"):
-                    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
-                    try:
-                        os.fsync(directory)
-                    finally:
-                        os.close(directory)
-            finally:
-                Path(temporary).unlink(missing_ok=True)
-        os.utime(path, None)  # Protect reused content until its SQL reference commits.
-        return str(path.relative_to(self.root)), digest
-
     def collect(self, references, *, dry_run=True, minimum_age=3600):
-        """Only owned hash files; recent saves remain protected before SQL commit."""
+        """Inspect or remove unreferenced archive-owned hash files."""
         if minimum_age < 3600:
             raise ValueError("archive collection grace must be at least one hour")
         root = self.root.resolve()
@@ -1449,16 +1388,3 @@ class Files:
                 if not dry_run:
                     path.unlink()
         return candidates
-
-    def purge_owned(self):
-        """Remove legacy content-addressed upload copies during the v5 migration."""
-        with self._lock:
-            for path in self.root.glob("??/" + "?" * 64):
-                if path.is_symlink() or path.parent.is_symlink() or not path.is_file():
-                    continue
-                if (
-                    not all(char in "0123456789abcdef" for char in path.name)
-                    or path.parent.name != path.name[:2]
-                ):
-                    continue
-                path.unlink()

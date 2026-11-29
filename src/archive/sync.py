@@ -11,7 +11,6 @@ from urllib.parse import unquote
 
 from utils.async_work import blocking
 
-from .adapters import MAPPINGS, Mapping
 from .history import MERGE_WINDOW, merge_conversation
 from .repository import encode
 
@@ -26,6 +25,19 @@ class SyncChanged:
     state: str
 
 
+def _normalize_record(account, kind, value):
+    result = dict(value)
+    if kind == "conversation":
+        result.pop("history_window", None)
+        result.pop("history_version", None)
+    for collection in ("items", "resources"):
+        if collection in result:
+            result[collection] = [dict(item) for item in result[collection]]
+    if kind == "container":
+        result.setdefault("kind", "notebook" if account.startswith("gemini/") else "project")
+    return result
+
+
 class Archive:
     event_type = SyncChanged
 
@@ -35,13 +47,11 @@ class Archive:
 
         self.downloads = DownloadHistory(repository)
         self.memory_bytes = memory_bytes
-        self.mappings = dict(MAPPINGS)
         self._hot, self._size = OrderedDict(), 0
         self._lock = threading.RLock()
         self._write_lock = threading.RLock()
         self._refresh_slots = asyncio.Semaphore(3)
         self._pending, self._states, self._checked, self._versions = {}, OrderedDict(), {}, {}
-        self._fetchers = OrderedDict()
         self._rewritten = {}
         self.revision = 0
         self.closed = False
@@ -139,9 +149,6 @@ class Archive:
     def resources(self, account, owner_kind, owner):
         return self.repository.resources(account, owner_kind, owner)
 
-    def register_mapping(self, provider, mapping):
-        self.mappings[provider] = mapping
-
     def _remember(self, key, value):
         old = self._hot.pop(key, None)
         if old:
@@ -190,13 +197,10 @@ class Archive:
         if value.get("temporary"):
             return
         key = (account, kind, remote)
-        mapping = self.mappings.get(account.split("/")[0], Mapping())
-        value = mapping.normalize(kind, value)
+        value = _normalize_record(account, kind, value)
         with self._write_lock:
             if kind == "conversation":
                 value = self._without_superseded(account, remote, value)
-            if kind == "container":
-                value = mapping.merge_container(value, self.get(*key))
             with self._lock:
                 if self.closed:
                     raise OSError("Archive is closed")
@@ -258,8 +262,7 @@ class Archive:
         """Atomically retain history hydrated while an accepted turn was saved."""
         key = (account, "conversation", remote)
         with self._write_lock:
-            mapping = self.mappings.get(account.split("/")[0], Mapping())
-            value = mapping.normalize("conversation", value)
+            value = _normalize_record(account, "conversation", value)
             with self._lock:
                 if self.closed:
                     raise OSError("Archive is closed")
@@ -405,9 +408,8 @@ class Archive:
         local_header.pop("history_window", None)
         merged = merge_conversation(value, dict(local_header, messages=local_tail))
         merged.pop("history_window", None)
-        mapping = self.mappings.get(account.split("/")[0], Mapping())
         if not self.repository.replace_conversation_tail(
-            account, remote, start, mapping.normalize("conversation", merged)
+            account, remote, start, _normalize_record(account, "conversation", merged)
         ):
             return False
         key = (account, "conversation", remote)
@@ -456,10 +458,6 @@ class Archive:
         with self._lock:
             if self.closed or key in self._deleted:
                 return value
-            self._fetchers[key] = fetch
-            self._fetchers.move_to_end(key)
-            while len(self._fetchers) > 256:
-                self._fetchers.popitem(last=False)
             future = self._pending.get(key)
             checked = self._checked.get(key)
             if future is None and (
@@ -621,23 +619,6 @@ class Archive:
                 raise RuntimeError(state.get("error") or "Senkronizasyon yeniden denenecek")
         return await blocking(saved)
 
-    async def refresh(self, account=None, kinds=None, exclude=()):
-        """Recheck records touched in this session, without waiting for remote reads."""
-        excluded = set(exclude or ())
-        with self._lock:
-            entries = list(self._fetchers.items())
-        for key, fetch in entries:
-            if (
-                key in excluded
-                or (account is not None and key[0] != account)
-                or (kinds is not None and key[1] not in kinds)
-            ):
-                continue
-            with self._lock:
-                if self.closed or len(self._pending) >= 32:
-                    break
-            await self.read(*key, fetch, force=True, wait=False)
-
     def states(self):
         with self._lock:
             return copy.deepcopy(list(self._states.values()))
@@ -665,7 +646,6 @@ class Archive:
                 self._deleted.update(removed)
                 for key in removed:
                     self._versions[key] = self._versions.get(key, 0) + 1
-                    self._fetchers.pop(key, None)
                     self._states.pop(key, None)
                 for key in list(self._hot):
                     if key[0] == account:
@@ -708,7 +688,6 @@ class Archive:
             self.closed = True
             self._hot.clear()
             self._size = 0
-            self._fetchers.clear()
 
     async def stop_refreshes(self):
         pending = tuple(self._pending.values())
