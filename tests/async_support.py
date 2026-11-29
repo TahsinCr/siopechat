@@ -55,8 +55,6 @@ def run_sync(call, /, *args, **kwargs):
     async def run():
         if inspect.isawaitable(call):
             return await call
-        if inspect.iscoroutinefunction(call):
-            return await call(*args, **kwargs)
         result = call(*args, **kwargs)
         if inspect.isawaitable(result):
             return await result

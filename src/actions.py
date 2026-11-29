@@ -1,6 +1,5 @@
 """One action dispatch path for command palette and keyboard calls."""
 
-import inspect
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -75,34 +74,6 @@ class ActionService:
         self._emit(action_id, "completed")
         return result
 
-    def invoke_sync(self, action_id: str, **arguments: Any) -> Any:
-        action = self._actions[action_id][1]
-        if not self._available(action):
-            raise ValueError("action is currently unavailable")
-        self._emit(action_id, "running")
-        try:
-            result = action.callback(**arguments)
-            if inspect.isawaitable(result):
-                if inspect.iscoroutine(result):
-                    result.close()
-                raise RuntimeError("use await invoke() for an asynchronous action")
-        except BaseException:
-            self._emit(action_id, "failed")
-            raise
-        self._emit(action_id, "completed")
-        return result
-
     def _emit(self, action_id: str, state: str) -> None:
         if self.events is not None and not self.events.closed:
             self.events.publish(ActionChanged(action_id, state))
-
-    def keymap(self, overrides: dict[str, str] | None = None) -> dict[str, str]:
-        overrides = overrides or {}
-        result = {}
-        for _, action in self._actions.values():
-            key = overrides.get(action.id, action.keybinding)
-            if key:
-                if key in result:
-                    raise ValueError(f"keybinding collision: {key}")
-                result[key] = action.id
-        return result

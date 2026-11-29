@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import shutil
 import socket
 import subprocess
@@ -35,6 +34,7 @@ from webaiprovider.accounts.status import SessionState
 from webaiprovider.providers.chatgpt.auth import BrowserSession
 
 from utils.async_work import blocking
+from utils.process import detached_process_options
 
 from .shared import PROVIDERS
 
@@ -115,7 +115,7 @@ def _launch_or_open_cdp_browser(cdp_url: str, profile_dir: Path, url: str) -> di
         "--no-default-browser-check",
         url,
     ]
-    options = {"creationflags": 0x208} if os.name == "nt" else {"start_new_session": True}
+    options = detached_process_options()
     subprocess.Popen(
         command,
         stdin=subprocess.DEVNULL,
@@ -280,7 +280,7 @@ class AccountsSessions:
             await self.set_account_enabled(key, not item["account_enabled"])
             return await blocking(self.status, key)
         if action == "default_browser":
-            options = {"creationflags": 0x208} if os.name == "nt" else {"start_new_session": True}
+            options = detached_process_options()
             result = await blocking(
                 subprocess.run,
                 [sys.executable, "-m", "webbrowser", "-t", PROVIDERS[item["provider"]][1]],

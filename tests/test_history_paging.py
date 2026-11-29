@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from tests.async_support import run_sync
 from tests.history_support import message
 from tui.history import prepare_virtual_transcript, read_history
 from tui.paging import visible_window
@@ -414,7 +415,7 @@ class PagingUITests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as folder:
             api = configured_application(Path(folder))
-            self.addCleanup(api.runtime.close)
+            self.addCleanup(run_sync, api.runtime.aclose)
             archive = api.get("archive")
             archive.put(
                 "chatgpt/default",
@@ -480,7 +481,7 @@ class PagingUITests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as folder:
             api = configured_application(Path(folder))
-            self.addCleanup(api.runtime.close)
+            self.addCleanup(run_sync, api.runtime.aclose)
             archive = api.get("archive")
             archive.put(
                 "chatgpt/default",
@@ -552,7 +553,7 @@ class PagingUITests(unittest.TestCase):
                     view._render_reads.close()
                     view._operations.close()
             finally:
-                api.runtime.close()
+                run_sync(api.runtime.aclose)
 
     def test_progressive_hydration_chains_older_chunks_until_start_zero(self):
         from tests.tui_support import terminal

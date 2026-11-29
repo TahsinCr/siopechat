@@ -64,15 +64,6 @@ class PlatformSupportTests(unittest.TestCase):
                 self.assertEqual(paths.cache_dir(root), external_cache.resolve())
                 self.assertEqual(paths.runtime_dir(root), resolved_root / "run")
 
-    def test_runtime_directory_is_private_and_honors_its_override(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            with patch.dict(os.environ, {"SIOPECHAT_RUNTIME_DIR": str(root / "private-run")}):
-                runtime = paths.ensure_runtime_dir(paths.runtime_dir(root))
-            self.assertEqual(runtime, (root / "private-run").resolve())
-            if os.name != "nt":
-                self.assertEqual(runtime.stat().st_mode & 0o777, 0o700)
-
     def test_windows_detached_process_flags(self):
         with patch.object(process.os, "name", "nt"):
             self.assertEqual(process.detached_process_options(), {"creationflags": 0x208})

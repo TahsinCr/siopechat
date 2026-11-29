@@ -99,7 +99,7 @@ class NativeHistoryTests(unittest.TestCase):
                 visible = visible_chat_messages(stored["messages"])
                 rendered, _ = MessageRenderer().transcript(visible, 80, show_reasoning=True)
             finally:
-                api.runtime.close()
+                run_sync(api.runtime.aclose)
 
         self.assertIn("Düşünme özeti", rendered)
         self.assertIn("Published thought", rendered)
@@ -123,4 +123,4 @@ class PassiveStartupTests(unittest.TestCase):
                     self.assertIs(run_sync(a.models(key)), catalog)
                     self.assertEqual(a.cached(key, "c_abc")["title"], "Cached")
             finally:
-                api.runtime.close()
+                run_sync(api.runtime.aclose)

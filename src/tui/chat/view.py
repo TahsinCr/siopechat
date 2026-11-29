@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import sys
 import threading
 import uuid
 from typing import Any, Callable
@@ -471,66 +470,3 @@ class ChatView(
             *self._send_tasks,
             return_exceptions=True,
         )
-
-
-async def run_tui(
-    list_conversations: ListConversations,
-    load_conversation: LoadConversation,
-    send_prompt: SendPrompt,
-    conversation_id: str | None = None,
-    title: str = "New conversation",
-    initial_messages: list[dict[str, Any]] | None = None,
-    model: str | None = None,
-    upload_image: UploadImage | None = None,
-    rename_conversation: RenameConversation | None = None,
-    set_active_conversation: SetActiveConversation | None = None,
-    keybindings: dict[str, str] | None = None,
-    list_workspaces: Callable[[], list[dict[str, str]]] | None = None,
-    list_actions: Callable[[], list[dict[str, str]]] | None = None,
-    invoke_action: Callable[..., Any] | None = None,
-    effort_preference: str = "medium",
-    load_catalog: Callable[[], AccountCatalog] | None = None,
-    list_projects: Callable[..., dict[str, Any]] | None = None,
-    get_project: Callable[[str], dict[str, Any]] | None = None,
-    list_project_chats: Callable[..., dict[str, Any]] | None = None,
-    initial_project: dict[str, Any] | None = None,
-    refresh_on_start: bool = False,
-    initial_session: dict | None = None,
-    session_store=None,
-    **callbacks,
-) -> None:
-    view = ChatView(
-        list_conversations,
-        load_conversation,
-        send_prompt,
-        conversation_id,
-        title,
-        initial_messages,
-        model,
-        upload_image,
-        rename_conversation,
-        set_active_conversation,
-        keybindings,
-        list_workspaces,
-        list_actions,
-        invoke_action,
-        effort_preference,
-        load_catalog,
-        list_projects,
-        get_project,
-        list_project_chats,
-        initial_project,
-        refresh_on_start,
-        **callbacks,
-    )
-    view.session_store = session_store
-    if initial_session is not None:
-        view.restore_session(initial_session)
-    initial_messages = None
-    await view.run()
-    from .sending import send_timing_report, timing_enabled
-
-    if timing_enabled():
-        report = send_timing_report()
-        if report:
-            print(report, file=sys.stderr)

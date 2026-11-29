@@ -25,7 +25,7 @@ class ApplicationTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.app = create_application(Path(self.directory.name))
-        self.addCleanup(self.app.runtime.close)
+        self.addCleanup(run_sync, self.app.runtime.aclose)
 
     def test_source_entrypoint_works_outside_repository(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -93,7 +93,7 @@ class ApplicationTests(unittest.TestCase):
         self.assertIn("delete", {c.value for c in captured["sidebar_caps"]})
         self.assertNotIn("effort", {c.value for c in captured["grok_caps"]})
 
-    def test_fullscreen_initializes_with_configured_account_real_callbacks(self):
+    def test_fullscreen_resumes_requested_conversation_with_configured_account(self):
         from prompt_toolkit.application import Application as PTApplication
         from prompt_toolkit.input import DummyInput
         from prompt_toolkit.output import DummyOutput
@@ -117,11 +117,13 @@ class ApplicationTests(unittest.TestCase):
             ),
             patch.object(ChatView, "run", fake_run),
         ):
-            result = run_sync(run_fullscreen(self.app))
+            result = run_sync(run_fullscreen(self.app, conversation_id="requested"))
 
         self.assertEqual(result, 0)
         view = captured["view"]
         self.assertEqual(view.account_key, key)
+        self.assertEqual(view.conversation_id, f"@{key}/requested")
+        self.assertTrue(view.load_on_start)
         self.assertTrue(callable(view.list_projects_callback))
         self.assertTrue(callable(view.get_project_callback))
         self.assertTrue(callable(view.list_project_chats_callback))
@@ -148,7 +150,8 @@ class ApplicationTests(unittest.TestCase):
 
     def test_settings_change_rejects_unknown_provider_setting_key(self):
         with self.assertRaises(ValueError):
-            self.app.actions.invoke_sync(
+            run_sync(
+                self.app.actions.invoke,
                 "settings.change",
                 section="providers.chatgpt",
                 key="unknown_field",

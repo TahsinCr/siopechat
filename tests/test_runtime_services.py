@@ -1,5 +1,4 @@
 import asyncio
-import signal
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,25 +9,6 @@ from actions import Action, ActionChanged, ActionService
 from bootstrap import Application, create_application
 from runtime import Runtime, ServiceChanged
 from settings import Settings, SettingsChanged
-
-
-class RuntimeSyncCloseTests(unittest.TestCase):
-    def test_close_completes_cleanup_when_sigint_arrives_during_shutdown(self):
-        runtime = Runtime()
-        calls = []
-        previous_sigint = signal.getsignal(signal.SIGINT)
-
-        def shutdown():
-            calls.append("started")
-            signal.raise_signal(signal.SIGINT)
-            calls.append("finished")
-
-        runtime.on_shutdown(lambda: asyncio.to_thread(shutdown))
-        runtime.close()
-
-        self.assertEqual(calls, ["started", "finished"])
-        self.assertTrue(runtime._closed)
-        self.assertIs(signal.getsignal(signal.SIGINT), previous_sigint)
 
 
 class RuntimeServiceTests(unittest.IsolatedAsyncioTestCase):
@@ -58,7 +38,7 @@ class RuntimeServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(self.api.get("shared"), shared)
         with self.assertRaises(ValueError):
             self.api.runtime.provide("other", "shared", object())
-        self.api.runtime.unregister("sample")
+        await self.api.runtime.aclose()
         self.assertEqual(closed, [True])
         with self.assertRaises(LookupError):
             self.api.get("shared")
@@ -78,30 +58,7 @@ class RuntimeServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any(isinstance(event, SettingsChanged) for event in events))
         self.assertGreater(self.api.events.stats.failed, 0)
 
-    async def test_runtime_provided_resources_use_explicit_cleanup(self):
-        closed = []
-
-        class Resource:
-            async def aclose(self):
-                closed.append("async")
-
-        seen = []
-        sub = self.api.events.subscribe(seen.append, event_type=ServiceChanged)
-        self.api.runtime.provide("sample", "resource", Resource())
-        other_resource = object()
-        self.api.runtime.provide("other", "other", other_resource)
-        self.assertTrue(seen)
-        await self.api.runtime.unregister_async("sample")
-        self.assertEqual(closed, ["async"])
-        sub.cancel()
-        before = len(seen)
-        self.api.runtime.provide("other", "another", object())
-        self.assertEqual(len(seen), before)
-        with self.assertRaises(LookupError):
-            self.api.get("resource")
-        self.assertIs(self.api.get("other"), other_resource)
-
-    async def test_async_cleanup_failure_can_be_retried_without_stopping_other_services(self):
+    async def test_async_cleanup_failure_retries_only_failed_services(self):
         class Resource:
             attempts = 0
 
@@ -115,9 +72,11 @@ class RuntimeServiceTests(unittest.IsolatedAsyncioTestCase):
         self.api.runtime.provide("sample", "resource", resource)
         self.api.runtime.provide("other", "other", other_resource)
         with self.assertRaises(OSError):
-            await self.api.runtime.unregister_async("sample")
-        self.assertIs(self.api.get("other"), other_resource)
-        await self.api.runtime.unregister_async("sample")
+            await self.api.runtime.aclose()
+        self.assertIs(self.api.get("resource"), resource)
+        with self.assertRaises(LookupError):
+            self.api.get("other")
+        await self.api.runtime.aclose()
         self.assertEqual(resource.attempts, 2)
         with self.assertRaises(LookupError):
             self.api.get("resource")

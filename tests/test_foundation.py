@@ -10,6 +10,7 @@ from actions import Action, ActionService
 from bootstrap import Application, create_application
 from runtime import Runtime
 from settings import Settings
+from tests.async_support import run_sync
 from tui.application import register_workspace_actions
 from tui.lang import Catalog
 from tui.settings import SettingsPanel
@@ -22,7 +23,7 @@ class FoundationTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
         self.runtime = Runtime()
-        self.addCleanup(self.runtime.close)
+        self.addCleanup(run_sync, self.runtime.aclose)
         self.settings = Settings(self.root / "config.json", events=self.runtime.events)
         self.actions = ActionService(self.runtime.events)
         self.api = Application(self.settings, self.runtime, self.actions)
@@ -65,7 +66,7 @@ class FoundationTests(unittest.TestCase):
             asyncio.run(panel.change("providers.gemini", "enabled", True))
             self.assertTrue(api.accounts.enabled("gemini"))
         finally:
-            api.runtime.close()
+            run_sync(api.runtime.aclose)
 
     def test_failed_atomic_settings_write_preserves_file_and_memory(self):
         self.api.settings.save()
@@ -85,11 +86,10 @@ class FoundationTests(unittest.TestCase):
         self.assertEqual(languages.translate("first.title", "tr-TR"), "Birinci")
         self.assertEqual(languages.translate("first.fallback", "tr"), "English")
         self.assertEqual(languages.translate("second.title", "tr"), "İkinci")
-        languages.unregister("first")
         self.assertEqual(languages.translate("second.title", "tr"), "İkinci")
-        self.assertEqual(languages.translate("first.title", "tr"), "first.title")
+        self.assertEqual(languages.translate("missing.title", "tr"), "missing.title")
 
-    def test_actions_share_dispatch_context_and_shortcut_overrides(self):
+    def test_actions_share_dispatch_and_availability(self):
         callback = Mock(return_value=42)
         enabled = False
         self.api.actions.register(
@@ -105,7 +105,6 @@ class FoundationTests(unittest.TestCase):
         self.assertTrue(self.api.actions.is_available("sample.run"))
         self.assertEqual(asyncio.run(self.api.actions.invoke("sample.run", value=1)), 42)
         callback.assert_called_once_with(value=1)
-        self.assertEqual(self.api.actions.keymap({"sample.run": "f3"}), {"f3": "sample.run"})
 
     def test_shipped_application_wires_workspaces_languages_settings_and_data(self):
         api = create_application(self.root / "shipped")
@@ -119,7 +118,7 @@ class FoundationTests(unittest.TestCase):
             loaded = asyncio.run(api.actions.invoke("layout.show", workspace_id=created["id"]))
             self.assertEqual(created, loaded)
         finally:
-            api.runtime.close()
+            run_sync(api.runtime.aclose)
 
     def test_application_uses_independent_storage_path_overrides(self):
         root = self.root.resolve()
@@ -145,4 +144,4 @@ class FoundationTests(unittest.TestCase):
                 workspaces = Workspaces(data_root / "workspaces.sqlite3")
                 self.assertEqual(workspaces.path, data_root / "workspaces.sqlite3")
             finally:
-                api.runtime.close()
+                run_sync(api.runtime.aclose)

@@ -395,8 +395,8 @@ class AccountTests(unittest.TestCase):
 
     def test_default_account_honors_debug_browser_override(self):
         self.accounts.cdp_url = "http://127.0.0.1:9333"
-        self.assertEqual(self.accounts.session("chatgpt/default").cdp_url, self.accounts.cdp_url)
-        self.assertNotEqual(self.accounts.session(self.gemini).cdp_url, self.accounts.cdp_url)
+        self.assertEqual(self.accounts._cdp_url_for("chatgpt/default"), self.accounts.cdp_url)
+        self.assertNotEqual(self.accounts._cdp_url_for(self.gemini), self.accounts.cdp_url)
 
     def test_default_browser_launch_suppresses_child_output_from_terminal(self):
         with patch("accounts.sessions.subprocess.run", return_value=Mock(returncode=0)) as launch:
@@ -623,10 +623,6 @@ class AccountTests(unittest.TestCase):
 
             provider = self.accounts.provider(self.gemini)
             provider._opened = True
-            provider.attachment_policy = lambda: {
-                "max_files": 10,
-                "max_bytes": 20 * 1024 * 1024,
-            }
             provider.upload_file = async_fake(upload)
             provider._stream_provider_events = stream
             self.accounts._providers[self.gemini] = provider

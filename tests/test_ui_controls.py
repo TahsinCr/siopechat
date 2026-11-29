@@ -622,7 +622,7 @@ class UiControlsTests(unittest.TestCase):
     def test_settings_dialog_uses_real_schema_persists_and_applies_preferences(self):
         with tempfile.TemporaryDirectory() as folder:
             api = create_application(Path(folder))
-            self.addCleanup(api.runtime.close)
+            self.addCleanup(run_sync, api.runtime.aclose)
             languages = load_catalog()
 
             def preferences():
@@ -1061,7 +1061,7 @@ class SessionSecurityTests(unittest.TestCase):
                 self.assertFalse(status["authenticated"])
                 self.assertFalse(status["saved_snapshot"])
             finally:
-                api.runtime.close()
+                run_sync(api.runtime.aclose)
 
     def test_invalid_session_utf8_and_oversized_files_are_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -1092,4 +1092,4 @@ class SessionSecurityTests(unittest.TestCase):
                 self.assertTrue(result["logged_out"])
                 self.assertFalse(api.accounts.credentials(key).exists())
             finally:
-                api.runtime.close()
+                run_sync(api.runtime.aclose)

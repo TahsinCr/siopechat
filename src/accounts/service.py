@@ -61,7 +61,6 @@ class Accounts(
         self.closed = False
         self._chat_projects: dict[tuple[str, str], str] = {}
         self.data_root = api.get("data_root")
-        self.runtime_root = api.get("runtime_root")
         self.repository = AccountRepository(self.data_root / "accounts.sqlite3")
         self._providers: dict[str, AsyncWebAIProvider] = {}
         self._accounts: dict[str, WebAIAccount] = {}
@@ -432,9 +431,6 @@ class Accounts(
     def directory(self, key: str):
         self.item(key)
         return self.data_root / "accounts" / key
-
-    def session(self, key: str) -> BrowserSession:
-        return BrowserSession(self.credentials(key), cdp_url=self._cdp_url_for(key))
 
     def credentials(self, key: str):
         with self._credential_lock:

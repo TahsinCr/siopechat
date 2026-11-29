@@ -14,6 +14,7 @@ from webaiprovider import Capability
 from bootstrap import create_application
 from settings import DEFAULTS
 from tests import tui_support as interaction
+from tests.async_support import run_sync
 from tests.tui_support import ResizableOutput, screen_text
 from tui.lang import Catalog, literal, load_catalog
 from tui.settings import SettingsCatalog
@@ -85,7 +86,7 @@ class LocalizationTests(unittest.TestCase):
                     "ru", next(row["choices"] for row in rows if row["key"] == "language")
                 )
             finally:
-                api.runtime.close()
+                run_sync(api.runtime.aclose)
 
     def test_bundled_application_and_tui_do_not_depend_on_checkout_location(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -95,7 +96,7 @@ class LocalizationTests(unittest.TestCase):
             try:
                 self.assertEqual(set(load_catalog().locales()), {"en", "ru", "tr"})
             finally:
-                api.runtime.close()
+                run_sync(api.runtime.aclose)
 
     def test_temporary_status_label_is_rendered_in_each_bundled_locale(self):
         expected = {

@@ -364,7 +364,7 @@ class AttachmentPolicyTests(unittest.TestCase):
 
         service = object.__new__(Accounts)
         service._attachment_paths = {}
-        service.attachment_policy = lambda _key: policy_for("claude")
+        service.attachment_policy = lambda _key: policy_for("claude").as_dict()
         provider = SimpleNamespace(conversation_attachment_count=AsyncMock(return_value=19))
         service.open_provider = AsyncMock(return_value=provider)
         service.attach_file = Mock()
@@ -397,7 +397,7 @@ class AttachmentPolicyTests(unittest.TestCase):
 
         service = object.__new__(Accounts)
         service._attachment_paths = {}
-        service.attachment_policy = lambda _key: policy_for("claude")
+        service.attachment_policy = lambda _key: policy_for("claude").as_dict()
         provider = SimpleNamespace(conversation_attachment_count=AsyncMock(return_value=None))
         service.open_provider = AsyncMock(return_value=provider)
         service.attach_file = AsyncMock(return_value={"id": "uploaded"})

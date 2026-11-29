@@ -50,16 +50,12 @@ def main() -> int:
         python_paths.append(env["PYTHONPATH"])
     env["PYTHONPATH"] = os.pathsep.join(python_paths)
 
-    python = python_command()
-    commands = [
-        [*python, "-m", "unittest", "discover", "-s", "tests", "-v"],
-    ]
-    for command in commands:
-        result = subprocess.run(command, cwd=ROOT, env=env, check=False)
-        if result.returncode:
-            return result.returncode
-
-    return 0
+    return subprocess.run(
+        [*python_command(), "-m", "unittest", "discover", "-s", "tests", "-v"],
+        cwd=ROOT,
+        env=env,
+        check=False,
+    ).returncode
 
 
 if __name__ == "__main__":

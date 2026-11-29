@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from bootstrap import create_application
+from tests.async_support import run_sync
 
 
 class ApplicationPathsTests(unittest.TestCase):
@@ -25,7 +26,7 @@ class ApplicationPathsTests(unittest.TestCase):
             self.assertEqual(store.load(), {"sessionKey": "fixture"})
             self.assertTrue(app.accounts.repository.path.is_relative_to(self.root))
         finally:
-            app.runtime.close()
+            run_sync(app.runtime.aclose)
 
     def test_status_reads_credentials_from_the_account_repository(self):
         app = create_application(self.root)
@@ -37,4 +38,4 @@ class ApplicationPathsTests(unittest.TestCase):
             status = app.accounts.status(key)
             self.assertTrue(status["saved_snapshot"])
         finally:
-            app.runtime.close()
+            run_sync(app.runtime.aclose)

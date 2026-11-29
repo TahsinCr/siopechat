@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tests.account_fixture import configured_application
+from tests.async_support import run_sync
 from tests.tui_support import terminal
 from tui.history import prepare_virtual_transcript
 from tui.transcript import VirtualTranscriptRows
@@ -97,7 +98,7 @@ class TabMemoryReleaseTests(unittest.TestCase):
                         saved = archive.get(account_key, "conversation", "memory-probe")
                         self.assertEqual(saved["messages"][0]["text"], "saved")
                 finally:
-                    app.runtime.close()
+                    run_sync(app.runtime.aclose)
         finally:
             if not tracing_before:
                 tracemalloc.stop()
@@ -206,7 +207,7 @@ class TabMemoryReleaseTests(unittest.TestCase):
                         saved = archive.get(account_key, "conversation", "repeated-memory-probe")
                         self.assertEqual(saved["messages"][0]["text"], "saved")
                 finally:
-                    app.runtime.close()
+                    run_sync(app.runtime.aclose)
         finally:
             if not tracing_before:
                 tracemalloc.stop()

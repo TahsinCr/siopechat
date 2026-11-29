@@ -20,8 +20,6 @@ from webaiprovider import (
 from webaiprovider.resources.model.model import ModelCatalogState
 
 CATALOG_SCHEMA = 3
-MODEL_TIMEOUT = 30
-HISTORY_TIMEOUT = 20
 _LOG = logging.getLogger("accounts")
 
 PROVIDERS: dict[str, tuple[str, str]] = {

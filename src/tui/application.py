@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Any
+import sys
 
 from webaiprovider.providers.chatgpt.constants import DEFAULT_CDP_URL
 
@@ -35,18 +34,17 @@ def register_workspace_actions(api, workspaces) -> None:
 
 async def run_fullscreen(
     api,
-    socket_path: Path | None = None,
+    *,
     conversation_id: str | None = None,
-    cached_conversation: dict[str, Any] | None = None,
     cdp_url: str = DEFAULT_CDP_URL,
 ) -> int:
-    del socket_path
     from accounts import identity, origin
     from utils.async_work import blocking
     from workspaces import Workspaces
 
     from .actions import action_title
-    from .chat import run_tui
+    from .chat import ChatView
+    from .chat.sending import send_timing_report, timing_enabled
     from .lang import load_catalog
     from .settings import SettingsPanel
     from .tab_session import TabSessionStore
@@ -55,23 +53,10 @@ async def run_fullscreen(
     accounts = api.get("accounts")
     accounts.cdp_url = cdp_url
     key = accounts.active()
-    if key != "chatgpt/default":
-        cached_conversation, conversation_id = None, None
     session_store = TabSessionStore(api.get("state_root") / "session.json")
-    initial_session = (
-        await blocking(session_store.load)
-        if conversation_id is None and cached_conversation is None
-        else None
-    )
-    cached = {
-        name: value
-        for name, value in (cached_conversation or {}).items()
-        if name not in ("messages", "metadata")
-    }
-    cached_conversation = None
-    if not conversation_id and initial_session is None:
-        candidate = await blocking(accounts.active_conversation, key)
-        conversation_id = candidate if isinstance(candidate, str) else cached.get("id")
+    initial_session = await blocking(session_store.load) if conversation_id is None else None
+    if conversation_id is None and initial_session is None:
+        conversation_id = await blocking(accounts.active_conversation, key)
 
     languages = load_catalog()
     workspaces = Workspaces(api.get("data_root") / "workspaces.sqlite3")
@@ -119,14 +104,11 @@ async def run_fullscreen(
     async def list_conversations():
         return (await accounts.list_chats())["items"]
 
-    await run_tui(
+    view = ChatView(
         list_conversations,
         callbacks["load_conversation"],
         callbacks["send_prompt"],
-        conversation_id=identity(key, origin(conversation_id or cached.get("id"), key)[1]),
-        title=cached.get("title") or "New conversation",
-        initial_messages=None,
-        model=cached.get("model"),
+        conversation_id=identity(*origin(conversation_id, key)),
         upload_image=callbacks.get("upload_image"),
         rename_conversation=callbacks.get("rename_conversation"),
         load_catalog=callbacks.get("load_catalog"),
@@ -136,8 +118,6 @@ async def run_fullscreen(
         account_service=accounts,
         action_host=action_host,
         layout_factory=layout_factory,
-        initial_session=initial_session,
-        session_store=session_store,
         keybindings=api.settings.snapshot()["keybindings"],
         settings_rows=settings_panel.rows,
         change_setting=change_setting,
@@ -168,4 +148,10 @@ async def run_fullscreen(
         session_action=callbacks.get("session_action"),
         forget_temporary=callbacks.get("forget_temporary"),
     )
+    view.session_store = session_store
+    if initial_session is not None:
+        view.restore_session(initial_session)
+    await view.run()
+    if timing_enabled() and (report := send_timing_report()):
+        print(report, file=sys.stderr)
     return 0

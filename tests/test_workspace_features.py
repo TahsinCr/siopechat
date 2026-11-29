@@ -47,7 +47,7 @@ class WorkspaceTests(unittest.TestCase):
     def test_provider_category_toggle_updates_settings(self):
         with tempfile.TemporaryDirectory() as directory:
             api = create_application(Path(directory))
-            self.addCleanup(api.runtime.close)
+            self.addCleanup(run_sync, api.runtime.aclose)
             panel = SettingsPanel(api)
 
             async def change(section, key, value):
@@ -559,7 +559,7 @@ class WorkspaceTests(unittest.TestCase):
                 self.assertIsNone(api.archive.get(key, "conversation", "temp"))
                 self.assertIsNone(api.accounts.active_conversation(key))
             finally:
-                api.runtime.close()
+                run_sync(api.runtime.aclose)
 
     def test_queued_message_is_saved_as_draft_in_session(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -754,7 +754,7 @@ class WorkspaceTests(unittest.TestCase):
                         view.app.layout.current_control, view.settings_dialog.editor.control
                     )
             finally:
-                api.runtime.close()
+                run_sync(api.runtime.aclose)
 
     def test_canonical_shortcut_actions_invocation(self):
         with terminal(session_action=lambda _: {}) as (view, _):

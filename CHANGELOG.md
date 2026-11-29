@@ -14,6 +14,10 @@ Python distributions use the corresponding PEP 440 version (`1.6.1b0` for `v1.6.
 - Keep blocking SQLite, browser integration, and rendering work off the event loop. Coalesce tab-session saves and keep remotely fetched full histories out of the application chat handle cache.
 - Cancel background reads during terminal shutdown and finish accepted writes before closing the archive.
 
+### Fixed
+
+- Resume the requested conversation when using an account other than the default ChatGPT account.
+
 ## [1.6.1-beta] - 2026-11-28
 
 ### Added

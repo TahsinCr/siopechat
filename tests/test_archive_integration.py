@@ -484,7 +484,6 @@ class ArchiveIntegrationTests(unittest.TestCase):
         provider = self.accounts.provider("chatgpt/default")
         provider._opened = True
         provider._stream_provider_events = stream
-        provider.attachment_policy = lambda: {"max_files": 10, "max_bytes": 1024}
         self.accounts._providers["chatgpt/default"] = provider
         self.accounts._attachment_paths["chatgpt/default", "file1"] = str(source)
         run_sync(

@@ -63,11 +63,3 @@ def ensure_private_dir(path: Path) -> Path:
     if created and os.name != "nt":
         path.chmod(0o700)
     return path
-
-
-def ensure_runtime_dir(path: Path | None = None) -> Path:
-    path = Path(path) if path is not None else runtime_dir()
-    path.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if os.name != "nt":
-        path.chmod(0o700)
-    return path

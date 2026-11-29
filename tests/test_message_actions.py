@@ -644,7 +644,7 @@ class MutationAccountsTests(unittest.TestCase):
     def test_pending_branch_reopens_offline_and_binds_only_after_accepted_first_turn(self):
         with tempfile.TemporaryDirectory() as folder:
             api = configured_application(Path(folder))
-            self.addCleanup(api.runtime.close)
+            self.addCleanup(run_sync, api.runtime.aclose)
             accounts = api.get("accounts")
             archive = accounts.archive()
             source = {
@@ -721,7 +721,7 @@ class MutationAccountsTests(unittest.TestCase):
     def test_gemini_branch_is_not_a_local_sidebar_preview(self):
         with tempfile.TemporaryDirectory() as folder:
             api = configured_application(Path(folder))
-            self.addCleanup(api.runtime.close)
+            self.addCleanup(run_sync, api.runtime.aclose)
             accounts = api.get("accounts")
             key = accounts.add("gemini", "Gemini test")
             archive = accounts.archive()
@@ -775,7 +775,7 @@ class MutationAccountsTests(unittest.TestCase):
     def test_retry_without_a_new_prompt_reaches_the_native_action(self):
         with tempfile.TemporaryDirectory() as folder:
             api = configured_application(Path(folder))
-            self.addCleanup(api.runtime.close)
+            self.addCleanup(run_sync, api.runtime.aclose)
             accounts = api.get("accounts")
             accounts.archive().put(
                 "chatgpt/default",

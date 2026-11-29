@@ -24,9 +24,6 @@ class Catalog:
             raise ValueError("language bundle must be an object")
         self.register(owner, locale, messages)
 
-    def unregister(self, owner: str) -> None:
-        self._bundles = {key: value for key, value in self._bundles.items() if key[0] != owner}
-
     def locales(self) -> tuple[str, ...]:
         return tuple(sorted({locale for _, locale in self._bundles}))
 

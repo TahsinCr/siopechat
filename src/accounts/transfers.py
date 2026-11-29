@@ -29,7 +29,6 @@ class AccountsTransfers:
         policy = self.attachment_policy(key)
         if policy is None:
             raise ValueError("Bu sağlayıcı dosya eklerini desteklemiyor")
-        policy = policy.as_dict() if hasattr(policy, "as_dict") else dict(policy)
 
         if policy.get("max_files_scope") == "conversation" and conversation_id:
             prov = await self.open_provider(key)
@@ -255,7 +254,7 @@ class AccountsTransfers:
         if remote:
             self._attachment_paths.pop((key, remote), None)
 
-    def attachment_policy(self, key: str):
+    def attachment_policy(self, key: str) -> dict | None:
         prov = self.provider(key)
         if Capability.ATTACHMENTS not in prov.capabilities:
             return None

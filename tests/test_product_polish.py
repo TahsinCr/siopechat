@@ -107,7 +107,7 @@ class ProductServicesTests(unittest.TestCase):
                 {"model": "flash", "effort": "extended"},
             )
         finally:
-            fresh.runtime.close()
+            run_sync(fresh.runtime.aclose)
 
     def test_explicit_default_effort_remains_an_absent_override(self):
         self.accounts.select(self.gemini)
@@ -169,7 +169,7 @@ builtins.__import__ = guarded
 from tests.account_fixture import configured_application as create_application
 with tempfile.TemporaryDirectory() as folder:
     api = create_application(Path(folder))
-    api.runtime.close()
+    run_sync(api.runtime.aclose)
 """
         result = subprocess.run([os.sys.executable, "-c", script], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
