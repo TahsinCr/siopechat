@@ -7,7 +7,7 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from webaiprovider import Attachment, Capability, Project
 from webaiprovider.resources.project.mutations import ProjectMutationsMixin
@@ -15,6 +15,7 @@ from webaiprovider.resources.project.types import ProjectData, ProjectOptions
 
 from bootstrap import create_application
 from tests import tui_support as interaction
+from tests.async_support import run_sync
 from tests.fakes import Accounts
 from tests.tui_support import immediate, terminal
 from tui.projects import ProjectPanel
@@ -165,21 +166,23 @@ class ProjectArchiveTests(unittest.TestCase):
                     return att
 
                 project.attachments = SimpleNamespace(
-                    _items=[], create=Mock(side_effect=add_attachment)
+                    _items=[], create=AsyncMock(side_effect=add_attachment)
                 )
                 provider = Mock(
                     opened=True,
-                    projects=Mock(get=Mock(return_value=project)),
-                    close=Mock(),
+                    projects=Mock(get=AsyncMock(return_value=project)),
+                    close=AsyncMock(),
                 )
                 accounts._providers[key] = provider
 
-                result = accounts.change_project(
-                    key,
-                    f"@{key}/one",
-                    "add_source",
-                    kind="file",
-                    path=str(source),
+                result = run_sync(
+                    accounts.change_project(
+                        key,
+                        f"@{key}/one",
+                        "add_source",
+                        kind="file",
+                        path=str(source),
+                    )
                 )
 
                 self.assertEqual(result["resources"][0]["name"], "source.pdf")
@@ -187,7 +190,7 @@ class ProjectArchiveTests(unittest.TestCase):
                 self.assertEqual(list(api.get("archive").files.root.glob("??/" + "?" * 64)), [])
                 self.assertTrue(source.exists())
             finally:
-                api.runtime.close()
+                run_sync(api.runtime.aclose)
 
     def test_revalidation_does_not_restore_stale_local_source_paths(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -214,7 +217,7 @@ class ProjectArchiveTests(unittest.TestCase):
                 value = archive.get("gemini/personal", "container", "one")
                 self.assertEqual(value["resources"], [{"id": "a", "name": "Renamed"}])
             finally:
-                api.runtime.close()
+                run_sync(api.runtime.aclose)
 
     def test_local_failure_after_remote_project_write_does_not_report_remote_failure(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -234,4 +237,4 @@ class ProjectArchiveTests(unittest.TestCase):
                 self.assertEqual(value["name"], "Saved")
                 self.assertIn("cache_warning", value)
             finally:
-                api.runtime.close()
+                run_sync(api.runtime.aclose)

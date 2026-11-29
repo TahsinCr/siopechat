@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from archive import Archive, Files, SQLiteRepository
+from tests.async_support import async_fake, run_sync
 from tests.history_support import message
 from tui.history import prepare_virtual_transcript
 from tui.paging import visible_window
@@ -86,7 +87,7 @@ class HistoryWindowTests(unittest.TestCase):
         self.root = Path(self.folder.name)
         self.repo = SQLiteRepository(self.root / "archive.sqlite3")
         self.archive = Archive(self.repo, Files(self.root / "files"))
-        self.addCleanup(self.archive.close)
+        self.addCleanup(run_sync, self.archive.aclose)
 
     def test_window_reads_are_bounded_scoped_and_never_decode_full_record(self):
         self.archive.put(
@@ -112,13 +113,15 @@ class HistoryWindowTests(unittest.TestCase):
 
     def test_cold_read_returns_requested_tail_and_preserves_full_history(self):
         messages = [message(i) for i in range(100)]
-        page = self.archive.read(
-            "chatgpt/a",
-            "conversation",
-            "cold",
-            lambda: {"messages": messages},
-            window=True,
-            window_limit=25,
+        page = run_sync(
+            self.archive.read(
+                "chatgpt/a",
+                "conversation",
+                "cold",
+                async_fake(lambda: {"messages": messages}),
+                window=True,
+                window_limit=25,
+            )
         )
         self.assertEqual(
             [item["id"] for item in page["messages"]], [str(i) for i in range(75, 100)]
@@ -146,7 +149,9 @@ class HistoryWindowTests(unittest.TestCase):
             return original_result(future, *args, **kwargs)
 
         def read(name, **options):
-            results[name] = self.archive.read("chatgpt/a", "conversation", "cold", fetch, **options)
+            results[name] = run_sync(
+                self.archive.read("chatgpt/a", "conversation", "cold", async_fake(fetch), **options)
+            )
 
         narrow = threading.Thread(
             target=read, args=("narrow",), kwargs={"window": True, "window_limit": 25}
@@ -663,7 +668,7 @@ class RenderReuseTests(unittest.TestCase):
 
     def test_closed_split_pane_drops_its_source_and_formatted_cache(self):
         from tests.tui_support import terminal
-        from tui.workspaces.panes import SplitLayout, _Pane
+        from tui.workspaces import SplitLayout, _Pane
 
         with terminal(layout_factory=SplitLayout) as (view, _):
             view.messages = [message(1)]

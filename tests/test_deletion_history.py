@@ -1,19 +1,22 @@
 """Deletion, tombstone recovery and cached-history merging without remote traffic."""
 
+import asyncio
 import tempfile
 import threading
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from webaiprovider import Capability, RemoteNotFound, WebAIProviderError
 
 from accounts import identity
 from archive import Archive, Files, SQLiteRepository, merge_conversation
 from bootstrap import create_application
+from tests.async_support import async_fake, run_sync
 from tests.tui_support import terminal
 
 
@@ -109,16 +112,16 @@ class DeleteAndCacheTests(unittest.TestCase):
         self.addCleanup(self.folder.cleanup)
         self.root = Path(self.folder.name)
         self.api = create_application(self.root)
-        self.addCleanup(self.api.runtime.close)
+        self.addCleanup(run_sync, self.api.runtime.aclose)
         self.accounts = self.api.get("accounts")
         self.archive = self.accounts.archive()
         self.key = self.accounts.add("gemini", "Fixture")
         self.provider = Mock(
             capabilities={Capability.DELETE, Capability.PROJECT_DELETE},
             opened=True,
-            close=Mock(),
-            chats=Mock(delete=Mock(), get=Mock(), get_with_responses=Mock()),
-            projects=Mock(delete=Mock(), get=Mock()),
+            close=AsyncMock(),
+            chats=Mock(delete=AsyncMock(), get=AsyncMock(), get_with_responses=AsyncMock()),
+            projects=Mock(delete=AsyncMock(), get=AsyncMock()),
         )
         self.accounts._providers[self.key] = self.provider
 
@@ -141,14 +144,16 @@ class DeleteAndCacheTests(unittest.TestCase):
 
     def test_remote_chat_delete_removes_archive(self):
         chat = self.seed()
-        result = self.accounts.delete(chat["id"], self.key)
+        result = run_sync(self.accounts.delete(chat["id"], self.key))
         self.provider.chats.delete.assert_called_once_with("c_abc")
         self.assertIn(chat["id"], result["removed"])
         self.assertIsNone(self.accounts.cached(self.key, "c_abc"))
         self.assertEqual(self.archive.get(self.key, "chats", "")["items"], [])
         self.archive.put(self.key, "chats", "", {"items": [chat]})
         self.assertEqual(self.archive.get(self.key, "chats", "")["items"], [])
-        cold = self.archive.read(self.key, "chats", "next", lambda: {"items": [chat]})
+        cold = run_sync(
+            self.archive.read(self.key, "chats", "next", async_fake(lambda: {"items": [chat]}))
+        )
         self.assertEqual(cold["items"], [])
         reopened = Archive(
             SQLiteRepository(self.root / "data/archive.sqlite3"), Files(self.root / "data/files")
@@ -156,7 +161,7 @@ class DeleteAndCacheTests(unittest.TestCase):
         try:
             self.assertTrue(reopened.deleted(self.key, "conversation", "c_abc"))
         finally:
-            reopened.close()
+            run_sync(reopened.aclose)
 
     def test_project_delete_cascades_known_members_and_preserves_other_accounts(self):
         chat = self.seed()
@@ -180,9 +185,11 @@ class DeleteAndCacheTests(unittest.TestCase):
                 with lock:
                     active -= 1
 
-        self.provider.chats.get = Mock(side_effect=missing)
+        self.provider.chats.get = AsyncMock(side_effect=async_fake(missing))
         self.archive.put("chatgpt/default", "conversation", "c_abc", {"title": "other"})
-        result = self.accounts.delete(identity(self.key, "notebooks/abcdef"), self.key, "container")
+        result = run_sync(
+            self.accounts.delete(identity(self.key, "notebooks/abcdef"), self.key, "container")
+        )
         self.assertIn(chat["id"], result["removed"])
         self.assertEqual(self.provider.chats.get.call_count, 6)
         self.assertEqual(peak, 4)
@@ -196,11 +203,15 @@ class DeleteAndCacheTests(unittest.TestCase):
             with self.subTest(outcome=outcome):
                 self.seed()
                 self.provider.chats.get = (
-                    Mock(return_value=outcome)
+                    AsyncMock(return_value=outcome)
                     if not isinstance(outcome, Exception)
-                    else Mock(side_effect=outcome)
+                    else AsyncMock(side_effect=outcome)
                 )
-                self.accounts.delete(identity(self.key, "notebooks/abcdef"), self.key, "container")
+                run_sync(
+                    self.accounts.delete(
+                        identity(self.key, "notebooks/abcdef"), self.key, "container"
+                    )
+                )
                 self.assertFalse(self.archive.deleted(self.key, "conversation", "c_abc"))
                 self.assertIsNotNone(self.archive.get(self.key, "conversation", "c_abc"))
 
@@ -210,26 +221,26 @@ class DeleteAndCacheTests(unittest.TestCase):
             side_effect=RemoteNotFound("deleted upstream")
         )
         with self.assertRaises(RemoteNotFound):
-            self.accounts.load(identity(self.key, "c_missing"), self.key, force=True)
+            run_sync(self.accounts.load(identity(self.key, "c_missing"), self.key, force=True))
         self.assertTrue(self.archive.deleted(self.key, "conversation", "c_missing"))
         self.provider.chats.get_with_responses.side_effect = RuntimeError("offline")
         with self.assertRaisesRegex(RuntimeError, "offline"):
-            self.accounts.load(identity(self.key, "c_network"), self.key, force=True)
+            run_sync(self.accounts.load(identity(self.key, "c_network"), self.key, force=True))
         self.assertFalse(self.archive.deleted(self.key, "conversation", "c_network"))
 
     def test_delete_already_missing_upstream_still_cleans_the_archive(self):
         chat = self.seed()
         self.provider.chats.delete.side_effect = RemoteNotFound("already deleted")
-        self.provider.chats.get = Mock(side_effect=RemoteNotFound("missing"))
-        self.accounts.delete(chat["id"], self.key)
+        self.provider.chats.get = AsyncMock(side_effect=RemoteNotFound("missing"))
+        run_sync(self.accounts.delete(chat["id"], self.key))
         self.assertIsNone(self.accounts.cached(self.key, "c_abc"))
 
     def test_missing_delete_route_is_not_evidence_that_the_conversation_is_gone(self):
         chat = self.seed()
         self.provider.chats.delete.side_effect = RemoteNotFound("missing route")
-        self.provider.chats.get = Mock(return_value=object())
+        self.provider.chats.get = AsyncMock(return_value=object())
         with self.assertRaisesRegex(WebAIProviderError, "uzak ve yerel kayıt korundu"):
-            self.accounts.delete(chat["id"], self.key)
+            run_sync(self.accounts.delete(chat["id"], self.key))
         self.assertIsNotNone(self.accounts.cached(self.key, "c_abc"))
         self.assertFalse(self.archive.deleted(self.key, "conversation", "c_abc"))
 
@@ -237,7 +248,7 @@ class DeleteAndCacheTests(unittest.TestCase):
         chat = self.seed()
         self.provider.chats.delete.side_effect = RuntimeError("offline")
         with self.assertRaisesRegex(RuntimeError, "offline"):
-            self.accounts.delete(chat["id"], self.key)
+            run_sync(self.accounts.delete(chat["id"], self.key))
         self.assertEqual(self.accounts.cached(self.key, "c_abc")["title"], "saved")
         self.assertFalse(self.archive.deleted(self.key, "conversation", "c_abc"))
 
@@ -251,7 +262,13 @@ class DeleteAndCacheTests(unittest.TestCase):
             return {"messages": [message("user", "older", id="old")]}
 
         with ThreadPoolExecutor(1) as pool:
-            future = pool.submit(self.archive.read, self.key, "conversation", "c_abc", fetch)
+            future = pool.submit(
+                partial(run_sync, self.archive.read),
+                self.key,
+                "conversation",
+                "c_abc",
+                async_fake(fetch),
+            )
             try:
                 self.assertTrue(entered.wait(1))
                 self.archive.put(
@@ -273,16 +290,16 @@ class DeleteAndCacheTests(unittest.TestCase):
             release.wait(3)
             return {"messages": [message("user", "stale")]}
 
-        self.archive.read(self.key, "conversation", "c_abc", fetch)
+        run_sync(self.archive.read(self.key, "conversation", "c_abc", async_fake(fetch)))
         try:
             self.assertTrue(entered.wait(1))
-            self.accounts.delete(identity(self.key, "c_abc"), self.key)
+            run_sync(self.accounts.delete(identity(self.key, "c_abc"), self.key))
         finally:
             release.set()
         with self.archive._lock:
             pending = list(self.archive._pending.values())
         for future in pending:
-            future.result(2)
+            run_sync(asyncio.wait_for(future, 2))
         self.assertIsNone(self.archive.get(self.key, "conversation", "c_abc"))
 
     def test_cached_resume_shows_history_and_keeps_composer_usable_before_network(self):

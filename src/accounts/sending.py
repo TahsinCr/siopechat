@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import threading
 import uuid
@@ -32,15 +33,17 @@ from webaiprovider import (
 )
 from webaiprovider.accounts import session_exists
 
+from utils.async_work import blocking
+
 from .history import _artifact_dict, _model_slug_from, _source_dict
 from .shared import identity, origin
 
 
-def _resolve_model_target(provider: Any, model: str | None, effort: str | None):
+async def _resolve_model_target(provider: Any, model: str | None, effort: str | None):
     if not model:
         return None
     try:
-        ref = provider.models.get(model)
+        ref = await provider.models.get(model)
     except Exception:
         return model
     if effort:
@@ -102,7 +105,7 @@ class AccountsSending:
                 "Bu sağlayıcıda başka hesap etkin; Hesaplar bölümünden bu hesabı etkinleştirin"
             )
 
-    def prepare_chat(
+    async def prepare_chat(
         self,
         key: str,
         conversation_id: str | None = None,
@@ -131,18 +134,13 @@ class AccountsSending:
                 return
             self._preparing_chats.add(target)
         try:
-            prov = self.open_provider(key)
-            if remote:
-                chat = self._chat_handle(key, remote, project_id=project_remote)
-            else:
-                project = prov.projects.get(project_remote) if project_remote else None
-                chat = prov.chats.create(project=project)
-            chat.prepare()
+            chat = await self._chat_handle(key, remote, project_id=project_remote)
+            await chat.prepare()
         finally:
             with self._lock:
                 self._preparing_chats.discard(target)
 
-    def send(
+    async def send(
         self,
         key: str,
         selected_id: str | None,
@@ -173,288 +171,314 @@ class AccountsSending:
                 raise RuntimeError("Profil doğrulaması tamamlanana kadar bekleyin")
             self._sending[key] = self._sending.get(key, 0) + 1
 
-        cancel_event = threading.Event()
-        operation_ref: list[Any] = []
-        omitted_attachments: list[Any] = []
-        prepared_attachments: list[dict[str, Any]] = []
-        temporary = bool(options.get("temporary", False))
-
-        class ConnectionHandle:
-            @property
-            def id(self):
-                return operation_ref[0].message.id if operation_ref else None
-
-            def shutdown(self, *_):
-                self.close()
-
-            def close(self):
-                cancel_event.set()
-                if operation_ref:
-                    try:
-                        operation_ref[0].cancel()
-                    except Exception:
-                        pass
-
-        connection = ConnectionHandle()
+        task = asyncio.current_task()
+        self._send_tasks.add(task)
+        self._sending_until_accepted.add(task)
         try:
-            on_connection(connection)
-            if cancel_event.is_set():
-                raise CancelledError()
-            prepared_attachments, omitted_attachments = self._prepare_attachments(
-                key, attachments, conversation_id=remote, cancel_event=cancel_event
-            )
-            if cancel_event.is_set():
-                raise CancelledError()
-        except BaseException:
-            connection.close()
-            with self._lock:
-                self._sending[key] -= 1
-            raise
+            cancel_event = threading.Event()
+            operation_ref: list[Any] = []
+            omitted_attachments: list[Any] = []
+            prepared_attachments: list[dict[str, Any]] = []
+            temporary = bool(options.get("temporary", False))
 
-        archive = self.archive()
-        if remote and archive and archive.deleted(key, "conversation", remote):
-            with self._lock:
-                self._sending[key] -= 1
-            raise RemoteNotFound("Silinmiş bir sohbete mesaj gönderilemez")
+            class ConnectionHandle:
+                @property
+                def id(self):
+                    return operation_ref[0].message.id if operation_ref else None
 
-        baseline = archive.conversation_window(key, remote, limit=1) if archive and remote else None
-        base_end = baseline.get("history_window", {}).get("total") if baseline else None
-        pending_branch = (baseline or {}).get("pending_branch")
-        stream_id = uuid.uuid4().hex
+                def shutdown(self, *_):
+                    self.close()
 
-        try:
-            prov = self.open_provider(key)
-            if (
-                pending_branch
-                and remote
-                and hasattr(prov, "_pending_branches")
-                and remote not in prov._pending_branches
-            ):
-                prov._pending_branches[remote] = pending_branch
+                def close(self):
+                    if cancel_event.is_set():
+                        return
+                    cancel_event.set()
+                    if not operation_ref:
+                        task.get_loop().call_soon_threadsafe(task.cancel)
+                    if operation_ref:
+                        try:
+                            operation_ref[0].cancel()
+                        except Exception:
+                            pass
 
-            chat = self._chat_handle(
-                key,
-                remote,
-                project_id=project,
-                temporary=temporary,
-                create_new=(remote is None),
-            )
-            if action and remote:
-                known_msgs = getattr(chat.responses, "_known_messages", {})
-                known_resps = getattr(chat.responses, "_known_responses", {})
-                if message_id not in known_msgs and message_id not in known_resps:
-                    chat, _ = prov.chats.get_with_responses(
-                        remote, limit=None, include_projects=True
-                    )
-                    self._cache_chat_handle(key, chat)
-
-            selected_model = _resolve_model_target(prov, model, effort)
-            attachment_objs = _build_provider_attachments(prepared_attachments)
-
-            if action == "edit":
-                op = chat.responses.edit(message_id, prompt, model=selected_model)
-            elif action == "retry":
-                op = chat.responses.retry(message_id, model=selected_model)
-            else:
-                op = chat.responses.create(
-                    prompt, model=selected_model, attachments=attachment_objs
+            connection = ConnectionHandle()
+            try:
+                on_connection(connection)
+                if cancel_event.is_set():
+                    raise CancelledError()
+                prepared_attachments, omitted_attachments = await self._prepare_attachments(
+                    key, attachments, conversation_id=remote, cancel_event=cancel_event
                 )
+                if cancel_event.is_set():
+                    raise CancelledError()
+            except BaseException:
+                cancel_event.set()
+                raise
 
-            operation_ref.append(op)
-            with self._lock:
-                self._active_operations.add(op)
-            if cancel_event.is_set():
-                op.cancel()
-                raise CancelledError()
+            archive = self.archive()
+            if remote and archive and archive.deleted(key, "conversation", remote):
+                raise RemoteNotFound("Silinmiş bir sohbete mesaj gönderilemez")
 
-            last_bound_id = remote
-            discovered_sources: list[dict[str, Any]] = []
-            discovered_files: list[dict[str, Any]] = []
-            observer = on_event
-
-            def emit_event(payload: dict[str, Any]) -> None:
-                nonlocal observer
-                if observer is None:
-                    return
-                try:
-                    observer(payload)
-                except Exception:
-                    observer = None
-                    logging.getLogger("accounts").warning(
-                        "Detached failing stream observer", exc_info=True
-                    )
-
-            def maybe_emit_bound() -> None:
-                nonlocal last_bound_id
-                bound = chat.remote_id
-                if bound and bound != last_bound_id:
-                    last_bound_id = bound
-                    emit_event({"type": "bound", "conversation_id": bound})
+            baseline = (
+                await blocking(archive.conversation_window, key, remote, limit=1)
+                if archive and remote
+                else None
+            )
+            base_end = baseline.get("history_window", {}).get("total") if baseline else None
+            pending_branch = (baseline or {}).get("pending_branch")
+            stream_id = uuid.uuid4().hex
 
             try:
-                for event in op.stream():
-                    if archive and (
-                        (remote and archive.deleted(key, "conversation", remote))
-                        or (project and archive.deleted(key, "container", project))
-                    ):
-                        op.cancel()
-                        raise RemoteNotFound("Sohbet veya proje bu sırada silindi")
+                prov = await self.open_provider(key)
+                if (
+                    pending_branch
+                    and remote
+                    and hasattr(prov, "_pending_branches")
+                    and remote not in prov._pending_branches
+                ):
+                    prov._pending_branches[remote] = pending_branch
 
-                    maybe_emit_bound()
-                    part_id = getattr(event, "part_id", None)
-                    if isinstance(event, ThinkingBegin):
-                        emit_event(
-                            {
-                                "type": "begin",
-                                "channel": "analysis",
-                                "part_id": part_id,
-                                "message_id": f"{stream_id}:{part_id or 'analysis'}",
-                            }
-                        )
-                    elif isinstance(event, (ThinkingDelta, ThinkingReplace)):
-                        text = event.delta if isinstance(event, ThinkingDelta) else event.text
-                        emit_event(
-                            {
-                                "type": "delta" if isinstance(event, ThinkingDelta) else "replace",
-                                "channel": "analysis",
-                                "text": text,
-                                "part_id": part_id,
-                                "message_id": f"{stream_id}:{part_id or 'analysis'}",
-                            }
-                        )
-                    elif isinstance(event, ThinkingEnd):
-                        emit_event(
-                            {
-                                "type": "end",
-                                "channel": "analysis",
-                                "text": event.text,
-                                "part_id": part_id,
-                                "message_id": f"{stream_id}:{part_id or 'analysis'}",
-                            }
-                        )
-                    elif isinstance(event, OutputBegin):
-                        emit_event(
-                            {
-                                "type": "begin",
-                                "channel": "final",
-                                "part_id": part_id,
-                                "message_id": f"{stream_id}:{part_id or 'final'}",
-                            }
-                        )
-                    elif isinstance(event, (OutputDelta, OutputReplace)):
-                        text = event.delta if isinstance(event, OutputDelta) else event.text
-                        emit_event(
-                            {
-                                "type": "delta" if isinstance(event, OutputDelta) else "replace",
-                                "channel": "final",
-                                "text": text,
-                                "part_id": part_id,
-                                "message_id": f"{stream_id}:{part_id or 'final'}",
-                            }
-                        )
-                    elif isinstance(event, OutputEnd):
-                        emit_event(
-                            {
-                                "type": "end",
-                                "channel": "final",
-                                "text": event.text,
-                                "part_id": part_id,
-                                "message_id": f"{stream_id}:{part_id or 'final'}",
-                            }
-                        )
-                    elif isinstance(event, GenerationEnd):
-                        emit_event({"type": "response_complete"})
-                    elif isinstance(event, VerificationBegin):
-                        emit_event({"type": "verifying"})
-                    elif isinstance(event, SourceDiscovered):
-                        discovered_sources.append(_source_dict(event.source))
-                    elif isinstance(event, ArtifactDiscovered):
-                        discovered_files.append(_artifact_dict(event.artifact))
-                    elif isinstance(event, ResponsePartsResolved):
-                        emit_event(
-                            {
-                                "type": "parts_resolved",
-                                "parts": [
-                                    {
-                                        "id": part.id,
-                                        "role": "reasoning"
-                                        if isinstance(part, ThinkingPart)
-                                        else "assistant",
-                                        "text": part.text,
-                                    }
-                                    for part in event.parts
-                                ],
-                            }
+                chat = await self._chat_handle(
+                    key,
+                    remote,
+                    project_id=project,
+                    temporary=temporary,
+                    create_new=(remote is None),
+                )
+                if action and remote:
+                    known_msgs = getattr(chat.responses, "_known_messages", {})
+                    known_resps = getattr(chat.responses, "_known_responses", {})
+                    if message_id not in known_msgs and message_id not in known_resps:
+                        chat, _ = await prov.chats.get_with_responses(
+                            remote, limit=None, include_projects=True
                         )
 
-                response = op.wait()
-                maybe_emit_bound()
-            except OperationCancelledError as error:
-                raise CancelledError() from error
-            finally:
+                selected_model = await _resolve_model_target(prov, model, effort)
+                attachment_objs = _build_provider_attachments(prepared_attachments)
+
+                if action == "edit":
+                    op = chat.responses.edit(message_id, prompt, model=selected_model)
+                elif action == "retry":
+                    op = chat.responses.retry(message_id, model=selected_model)
+                else:
+                    op = chat.responses.create(
+                        prompt, model=selected_model, attachments=attachment_objs
+                    )
+
+                operation_ref.append(op)
                 with self._lock:
-                    self._active_operations.discard(op)
+                    self._active_operations.add(op)
+                if cancel_event.is_set():
+                    op.cancel()
+                    raise CancelledError()
 
-            remote_id = chat.remote_id or remote
-            if not remote_id:
-                raise WebAIProviderError("Sağlayıcı sohbet kimliği döndürmedi")
-            if not temporary:
-                self._cache_chat_handle(key, chat)
+                last_bound_id = remote
+                discovered_sources: list[dict[str, Any]] = []
+                discovered_files: list[dict[str, Any]] = []
+                observer = on_event
 
-            resp_sources = [_source_dict(s) for s in response.sources] or discovered_sources
-            resp_files = [_artifact_dict(a) for a in response.artifacts] or discovered_files
-            resp_model = _model_slug_from(response.model) or response.metadata.get("model") or model
-            resp_effort = effort
-            if hasattr(response.model, "effort") and response.model.effort is not None:
-                resp_effort = response.model.effort.id
-            user_remote_id = op.message.remote_id or op.message.id
-            assistant_remote_id = response.remote_id or response.id
-            emit_event(
-                {
-                    "type": "metadata",
-                    "message_id": assistant_remote_id,
-                    "user_message_id": user_remote_id,
-                    "model": resp_model,
-                    "effort": resp_effort,
-                    "actions": list(response.metadata.get("actions", ())),
-                    "sources": resp_sources,
-                    "files": resp_files,
-                }
-            )
+                def emit_event(payload: dict[str, Any]) -> None:
+                    nonlocal observer
+                    if observer is None:
+                        return
+                    try:
+                        observer(payload)
+                    except Exception:
+                        observer = None
+                        logging.getLogger("accounts").warning(
+                            "Detached failing stream observer", exc_info=True
+                        )
 
-            return self._persist_completed_send(
-                key=key,
-                chat=chat,
-                response=response,
-                op=op,
-                remote=remote,
-                remote_id=remote_id,
-                prompt=prompt,
-                attachments=prepared_attachments,
-                omitted_attachments=omitted_attachments,
-                model=resp_model,
-                effort=resp_effort,
-                project_option=options.get("project_id"),
-                temporary=temporary,
-                action=action,
-                message_id=message_id,
-                is_branch=bool(pending_branch),
-                base_end=base_end,
-                sources=resp_sources,
-                files=resp_files,
-                stream_id=stream_id,
-            )
-        except AccountPaused as error:
-            if getattr(error, "requires_verification", True) and session_exists(
-                self.credentials(key)
-            ):
-                self._forget_verification(key)
+                def maybe_emit_bound() -> None:
+                    nonlocal last_bound_id
+                    bound = chat.remote_id
+                    if bound and bound != last_bound_id:
+                        last_bound_id = bound
+                        emit_event({"type": "bound", "conversation_id": bound})
+
+                try:
+                    async for event in op.stream():
+                        if archive and (
+                            (remote and archive.deleted(key, "conversation", remote))
+                            or (project and archive.deleted(key, "container", project))
+                        ):
+                            op.cancel()
+                            raise RemoteNotFound("Sohbet veya proje bu sırada silindi")
+
+                        maybe_emit_bound()
+                        part_id = getattr(event, "part_id", None)
+                        if isinstance(event, ThinkingBegin):
+                            emit_event(
+                                {
+                                    "type": "begin",
+                                    "channel": "analysis",
+                                    "part_id": part_id,
+                                    "message_id": f"{stream_id}:{part_id or 'analysis'}",
+                                }
+                            )
+                        elif isinstance(event, (ThinkingDelta, ThinkingReplace)):
+                            text = event.delta if isinstance(event, ThinkingDelta) else event.text
+                            emit_event(
+                                {
+                                    "type": "delta"
+                                    if isinstance(event, ThinkingDelta)
+                                    else "replace",
+                                    "channel": "analysis",
+                                    "text": text,
+                                    "part_id": part_id,
+                                    "message_id": f"{stream_id}:{part_id or 'analysis'}",
+                                }
+                            )
+                        elif isinstance(event, ThinkingEnd):
+                            emit_event(
+                                {
+                                    "type": "end",
+                                    "channel": "analysis",
+                                    "text": event.text,
+                                    "part_id": part_id,
+                                    "message_id": f"{stream_id}:{part_id or 'analysis'}",
+                                }
+                            )
+                        elif isinstance(event, OutputBegin):
+                            emit_event(
+                                {
+                                    "type": "begin",
+                                    "channel": "final",
+                                    "part_id": part_id,
+                                    "message_id": f"{stream_id}:{part_id or 'final'}",
+                                }
+                            )
+                        elif isinstance(event, (OutputDelta, OutputReplace)):
+                            text = event.delta if isinstance(event, OutputDelta) else event.text
+                            emit_event(
+                                {
+                                    "type": "delta"
+                                    if isinstance(event, OutputDelta)
+                                    else "replace",
+                                    "channel": "final",
+                                    "text": text,
+                                    "part_id": part_id,
+                                    "message_id": f"{stream_id}:{part_id or 'final'}",
+                                }
+                            )
+                        elif isinstance(event, OutputEnd):
+                            emit_event(
+                                {
+                                    "type": "end",
+                                    "channel": "final",
+                                    "text": event.text,
+                                    "part_id": part_id,
+                                    "message_id": f"{stream_id}:{part_id or 'final'}",
+                                }
+                            )
+                        elif isinstance(event, GenerationEnd):
+                            emit_event({"type": "response_complete"})
+                        elif isinstance(event, VerificationBegin):
+                            emit_event({"type": "verifying"})
+                        elif isinstance(event, SourceDiscovered):
+                            discovered_sources.append(_source_dict(event.source))
+                        elif isinstance(event, ArtifactDiscovered):
+                            discovered_files.append(_artifact_dict(event.artifact))
+                        elif isinstance(event, ResponsePartsResolved):
+                            emit_event(
+                                {
+                                    "type": "parts_resolved",
+                                    "parts": [
+                                        {
+                                            "id": part.id,
+                                            "role": "reasoning"
+                                            if isinstance(part, ThinkingPart)
+                                            else "assistant",
+                                            "text": part.text,
+                                        }
+                                        for part in event.parts
+                                    ],
+                                }
+                            )
+
+                    response = await op.wait()
+                    self._sending_until_accepted.discard(task)
+                    maybe_emit_bound()
+                except OperationCancelledError as error:
+                    raise CancelledError() from error
+                except BaseException:
+                    op.cancel()
+                    raise
+                finally:
+                    with self._lock:
+                        self._active_operations.discard(op)
+
+                remote_id = chat.remote_id or remote
+                if not remote_id:
+                    raise WebAIProviderError("Sağlayıcı sohbet kimliği döndürmedi")
+                if not temporary and not action:
+                    self._cache_chat_handle(key, chat)
+
+                resp_sources = [_source_dict(s) for s in response.sources] or discovered_sources
+                resp_files = [_artifact_dict(a) for a in response.artifacts] or discovered_files
+                resp_model = (
+                    _model_slug_from(response.model) or response.metadata.get("model") or model
+                )
+                resp_effort = effort
+                if hasattr(response.model, "effort") and response.model.effort is not None:
+                    resp_effort = response.model.effort.id
+                user_remote_id = op.message.remote_id or op.message.id
+                assistant_remote_id = response.remote_id or response.id
+                emit_event(
+                    {
+                        "type": "metadata",
+                        "message_id": assistant_remote_id,
+                        "user_message_id": user_remote_id,
+                        "model": resp_model,
+                        "effort": resp_effort,
+                        "actions": list(response.metadata.get("actions", ())),
+                        "sources": resp_sources,
+                        "files": resp_files,
+                    }
+                )
+
+                return await self._persist_completed_send(
+                    key=key,
+                    chat=chat,
+                    response=response,
+                    op=op,
+                    remote=remote,
+                    remote_id=remote_id,
+                    prompt=prompt,
+                    attachments=prepared_attachments,
+                    omitted_attachments=omitted_attachments,
+                    model=resp_model,
+                    effort=resp_effort,
+                    project_option=options.get("project_id"),
+                    temporary=temporary,
+                    action=action,
+                    message_id=message_id,
+                    is_branch=bool(pending_branch),
+                    base_end=base_end,
+                    sources=resp_sources,
+                    files=resp_files,
+                    stream_id=stream_id,
+                )
+            except AccountPaused as error:
+                if getattr(error, "requires_verification", True) and await blocking(
+                    session_exists, self.credentials(key)
+                ):
+                    await self._forget_verification(key)
+                raise
+
+        except asyncio.CancelledError as error:
+            if cancel_event.is_set():
+                raise CancelledError() from error
             raise
         finally:
+            self._send_tasks.discard(task)
+            self._sending_until_accepted.discard(task)
             with self._lock:
                 self._sending[key] -= 1
+                if not self._sending[key]:
+                    del self._sending[key]
 
-    def _persist_completed_send(
+    async def _persist_completed_send(
         self,
         *,
         key: str,
@@ -493,11 +517,11 @@ class AccountsSending:
 
         if action or is_branch:
             try:
-                prov = self.open_provider(key)
-                fresh_chat, responses = prov.chats.get_with_responses(
+                prov = await self.open_provider(key)
+                fresh_chat, responses = await prov.chats.get_with_responses(
                     remote_id, limit=None, include_projects=True
                 )
-                self._cache_chat_handle(key, fresh_chat)
+                self._forget_chat_handle(key, remote_id)
                 authoritative = self.chat_record(key, fresh_chat, responses)
                 user_msg_id = op.message.remote_id or op.message.id
                 asst_msg_id = response.remote_id or response.id
@@ -508,7 +532,8 @@ class AccountsSending:
                     else None
                 )
                 if archive:
-                    archive.replace_history(
+                    await blocking(
+                        archive.replace_history,
                         key,
                         remote_id,
                         authoritative,
@@ -517,10 +542,10 @@ class AccountsSending:
                         new_message_id=asst_msg_id if action == "retry" else None,
                     )
                     if is_branch and remote and remote_id != remote:
-                        archive.delete(key, "conversation", remote)
-                        archive.mark_pending_branch(key, remote_id)
-                        archive.mark_branch_answered(key, remote_id)
-                    self.set_active(key, remote_id)
+                        await blocking(archive.delete, key, "conversation", remote)
+                        await blocking(archive.mark_pending_branch, key, remote_id)
+                        await blocking(archive.mark_branch_answered, key, remote_id)
+                    await blocking(self.set_active, key, remote_id)
                 return {
                     "conversation_id": identity(key, remote_id),
                     "replaced_conversation_id": identity(key, remote)
@@ -534,7 +559,9 @@ class AccountsSending:
                         "default_model_slug": model,
                         "messages": [],
                     },
-                    "history": self.cached_window(key, remote_id) if archive else authoritative,
+                    "history": await blocking(self.cached_window, key, remote_id)
+                    if archive
+                    else authoritative,
                 }
             except Exception:
                 return {
@@ -554,7 +581,7 @@ class AccountsSending:
         prior = {}
         if not temporary and archive:
             try:
-                prior = self.cached_window(key, remote_id, limit=1) or {}
+                prior = await blocking(self.cached_window, key, remote_id, limit=1) or {}
             except Exception:
                 cache_warning = "Yanıt alındı ancak yerel geçmiş okunamadı"
 
@@ -653,9 +680,11 @@ class AccountsSending:
         }
         if not temporary and archive:
             try:
-                archive.save_turn(key, remote_id, dict(record, _archive_base_end=base_end))
-                archive.mark_branch_answered(key, remote_id)
-                self.set_active(key, remote_id)
+                await blocking(
+                    archive.save_turn, key, remote_id, dict(record, _archive_base_end=base_end)
+                )
+                await blocking(archive.mark_branch_answered, key, remote_id)
+                await blocking(self.set_active, key, remote_id)
             except Exception:
                 cache_warning = "Yanıt alındı ancak yerel arşive kaydedilemedi"
 

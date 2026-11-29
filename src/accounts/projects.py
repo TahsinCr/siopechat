@@ -3,31 +3,32 @@
 from __future__ import annotations
 
 import json
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
 from webaiprovider import Capability
+
+from utils.async_work import blocking, completed
 
 from .shared import identity, origin
 
 
 class AccountsProjects:
-    def list_projects(self, key: str, cursor=None, force: bool = False):
+    async def list_projects(self, key: str, cursor=None, force: bool = False):
         self.require_visible_account(key)
         prov = self.provider(key)
         if Capability.PROJECTS not in prov.capabilities:
             return {"items": [], "cursor": None}
 
-        def fetch():
-            page = self.open_provider(key).projects._fetch_page(cursor, None)
+        async def fetch():
+            page = await (await self.open_provider(key)).projects._fetch_page(cursor, None)
             return {
                 "items": [self.project_record(key, p) for p in page.items],
                 "cursor": page.next_cursor,
             }
 
-        return self.read_record(key, "containers", cursor, fetch, force, fresh=force)
+        return await self.read_record(key, "containers", cursor, fetch, force, fresh=force)
 
-    def all_projects(self, cursor=None, force=False, account_keys=None, on_account=None):
+    async def all_projects(self, cursor=None, force=False, account_keys=None, on_account=None):
         cursors = json.loads(cursor) if cursor else None
         accounts = [
             item
@@ -45,30 +46,21 @@ class AccountsProjects:
             except Exception:
                 return
 
-        with ThreadPoolExecutor(
-            max_workers=min(6, max(1, len(accounts))), thread_name_prefix="project-list"
-        ) as pool:
-            futures = {
-                pool.submit(
-                    self.list_projects,
-                    account["key"],
-                    cursors.get(account["key"]) if cursors else None,
-                    force,
-                ): account
-                for account in accounts
-            }
-            for future in as_completed(futures):
-                account = futures[future]
-                try:
-                    page = future.result()
-                    report(account, page)
-                    items.extend(page["items"])
-                    if page.get("cursor"):
-                        more[account["key"]] = page["cursor"]
-                except Exception as error:
-                    report(account, error)
+        async def fetch_account(account):
+            return await self.list_projects(
+                account["key"], cursors.get(account["key"]) if cursors else None, force
+            )
+
+        async with completed(accounts, fetch_account, limit=6) as outcomes:
+            async for account, page in outcomes:
+                report(account, page)
+                if isinstance(page, Exception):
                     errors.append(account["label"])
                     failed.append(account["key"])
+                    continue
+                items.extend(page["items"])
+                if page.get("cursor"):
+                    more[account["key"]] = page["cursor"]
         return {
             "items": items,
             "cursor": json.dumps(more) if more else None,
@@ -111,31 +103,31 @@ class AccountsProjects:
             "metadata": raw_meta,
         }
 
-    def create_project(
+    async def create_project(
         self, key: str, name: str, visibility: str = "private", memory: str = "default"
     ):
         self.require_visible_account(key)
-        prov = self.open_provider(key)
+        prov = await self.open_provider(key)
         if key.startswith("chatgpt/"):
-            project = prov.projects.create(name, memory_share=(memory != "project_only"))
+            project = await prov.projects.create(name, memory_share=(memory != "project_only"))
         else:
             del visibility, memory
-            project = prov.projects.create(name)
-        return self.store_project(key, project)
+            project = await prov.projects.create(name)
+        return await blocking(self.store_project, key, project)
 
-    def project_options(self, key: str, value: str | None = None):
+    async def project_options(self, key: str, value: str | None = None):
         self.require_visible_account(key)
         context, remote = origin(value, key)
         if context != key:
             raise ValueError("Proje seçili hesaba ait olmalı")
-        return self.open_provider(key).project_options(remote)
+        return await (await self.open_provider(key)).project_options(remote)
 
-    def project_details(self, key: str, value: str):
+    async def project_details(self, key: str, value: str):
         self.require_visible_account(key)
         context, remote = origin(value, key)
         if context != key or not remote:
             raise ValueError("Proje seçili hesaba ait olmalı")
-        if not self.status(key)["saved_snapshot"]:
+        if not (await blocking(self.status, key))["saved_snapshot"]:
             archive = self.archive()
             cached = archive.get(key, "container", remote) if archive else None
             if cached is None and archive:
@@ -151,7 +143,9 @@ class AccountsProjects:
             if cached is None:
                 raise RuntimeError("Kayıtlı oturum yok; Hesaplar bölümünden doğrulayın")
             return dict(cached, requires_auth=True)
-        return self.store_project(key, self.open_provider(key).projects.get(remote))
+        return await blocking(
+            self.store_project, key, await (await self.open_provider(key)).projects.get(remote)
+        )
 
     def store_project(self, key: str, project: Any):
         record = self.project_record(key, project)
@@ -179,25 +173,25 @@ class AccountsProjects:
                 record["cache_warning"] = "Proje güncellendi ancak yerel arşiv kaydı tamamlanamadı"
         return record
 
-    def change_project(self, key: str, value: str, operation: str = "update", **values):
+    async def change_project(self, key: str, value: str, operation: str = "update", **values):
         self.require_visible_account(key)
         context, remote = origin(value, key)
         if context != key or not remote:
             raise ValueError("Proje seçili hesaba ait olmalı")
-        prov = self.open_provider(key)
+        prov = await self.open_provider(key)
         if operation == "update":
-            result = prov.projects.update(
+            result = await prov.projects.update(
                 remote,
                 title=values.get("name"),
                 instruction=values.get("instructions"),
             )
         elif operation == "add_source":
-            proj = prov.projects.get(remote)
+            proj = await prov.projects.get(remote)
             kind = values.get("kind") or values.get("resource_type")
             if "path" in values and values["path"] is not None:
-                proj.attachments.create(values["path"], resource_type=kind or "file")
+                await proj.attachments.create(values["path"], resource_type=kind or "file")
             elif "text" in values and values["text"] is not None:
-                proj.attachments.create(
+                await proj.attachments.create(
                     values["text"],
                     resource_type="text",
                     name=values.get("name") or values.get("title") or "Text",
@@ -206,9 +200,9 @@ class AccountsProjects:
                 raise ValueError("Kaynak için dosya yolu veya metin gerekir")
             result = proj
         elif operation == "remove_source":
-            proj = prov.projects.get(remote)
-            proj.attachments.delete(values["resource_id"])
+            proj = await prov.projects.get(remote)
+            await proj.attachments.delete(values["resource_id"])
             result = proj
         else:
             raise ValueError("Bilinmeyen proje işlemi")
-        return self.store_project(key, result)
+        return await blocking(self.store_project, key, result)

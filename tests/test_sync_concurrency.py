@@ -7,8 +7,9 @@ import threading
 import time
 import unittest
 from concurrent.futures import CancelledError, ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from webaiprovider.resources.message.protocol import (
     ConversationBound,
@@ -22,6 +23,7 @@ from accounts import identity
 from archive import Archive, Files, SQLiteRepository
 from archive.repository import encode
 from tests.account_fixture import configured_application as create_application
+from tests.async_support import async_fake, run_sync
 from tests.tui_support import terminal
 
 
@@ -42,7 +44,7 @@ class SyncConcurrencyTests(unittest.TestCase):
         root = Path(self.folder.name)
         self.repo = SQLiteRepository(root / "archive.sqlite3")
         self.archive = Archive(self.repo, Files(root / "files"))
-        self.addCleanup(self.archive.close)
+        self.addCleanup(run_sync, self.archive.aclose)
 
     def test_rename_survives_older_history_after_listing_confirms_new_title(self):
         account, remote = "claude/a", "chat"
@@ -66,7 +68,12 @@ class SyncConcurrencyTests(unittest.TestCase):
 
         with ThreadPoolExecutor(1) as pool:
             pending = pool.submit(
-                self.archive.read, account, "conversation", remote, fetch, fresh=True
+                partial(run_sync, self.archive.read),
+                account,
+                "conversation",
+                remote,
+                async_fake(fetch),
+                fresh=True,
             )
             try:
                 self.assertTrue(entered.wait(1))
@@ -113,7 +120,13 @@ class SyncConcurrencyTests(unittest.TestCase):
             return {"title": "old remote"}
 
         with ThreadPoolExecutor(1) as pool:
-            waiting = pool.submit(self.archive.read, "gemini/a", "conversation", "one", fetch)
+            waiting = pool.submit(
+                partial(run_sync, self.archive.read),
+                "gemini/a",
+                "conversation",
+                "one",
+                async_fake(fetch),
+            )
             try:
                 self.assertTrue(entered.wait(1))
                 self.archive.put("gemini/a", "conversation", "one", {"title": "new local"})
@@ -143,7 +156,11 @@ class SyncConcurrencyTests(unittest.TestCase):
             patch.object(self.repo, "get", wraps=self.repo.get) as full_read,
             patch.object(self.repo, "messages", wraps=self.repo.messages) as page_read,
         ):
-            self.archive.read(account, "conversation", remote, fetch, force=True, window=True)
+            run_sync(
+                self.archive.read(
+                    account, "conversation", remote, async_fake(fetch), force=True, window=True
+                )
+            )
             self.assertTrue(entered.wait(1))
             future = self.archive._pending[key]
             try:
@@ -163,7 +180,7 @@ class SyncConcurrencyTests(unittest.TestCase):
                 )
             finally:
                 release.set()
-            future.result(3)
+            run_sync(asyncio.wait_for(future, 3))
 
         self.assertEqual(full_read.call_count, 0)
         self.assertTrue(page_read.called)
@@ -199,7 +216,11 @@ class SyncConcurrencyTests(unittest.TestCase):
                 self.repo, "partial_history_window", wraps=self.repo.partial_history_window
             ) as merge_window,
         ):
-            self.archive.read(account, "conversation", remote, fetch, force=True, window=True)
+            run_sync(
+                self.archive.read(
+                    account, "conversation", remote, async_fake(fetch), force=True, window=True
+                )
+            )
             self.assertTrue(entered.wait(1))
             future = self.archive._pending[key]
             try:
@@ -219,7 +240,7 @@ class SyncConcurrencyTests(unittest.TestCase):
                 )
             finally:
                 release.set()
-            future.result(3)
+            run_sync(asyncio.wait_for(future, 3))
 
         self.assertEqual(full_read.call_count, 0)
         merge_window.assert_called_once_with(account, remote, 2420, prefix=81, tail=512)
@@ -260,11 +281,15 @@ class SyncConcurrencyTests(unittest.TestCase):
         with patch.object(
             self.repo, "replace_conversation_tail", wraps=self.repo.replace_conversation_tail
         ) as replace_tail:
-            self.archive.read(account, "conversation", remote, fetch, force=True, window=True)
+            run_sync(
+                self.archive.read(
+                    account, "conversation", remote, async_fake(fetch), force=True, window=True
+                )
+            )
             self.assertTrue(entered.wait(1))
             future = self.archive._pending[key]
             release.set()
-            future.result(3)
+            run_sync(asyncio.wait_for(future, 3))
 
         replace_tail.assert_not_called()
         first = self.archive.conversation_window(account, remote, start=0, limit=1)
@@ -304,11 +329,13 @@ class SyncConcurrencyTests(unittest.TestCase):
         fetch = Mock(side_effect=ValueError("offline"))
         for _ in range(12):
             with self.assertRaisesRegex((ValueError, RuntimeError), "offline"):
-                self.archive.read("gemini/a", "conversation", "one", fetch)
+                run_sync(self.archive.read("gemini/a", "conversation", "one", async_fake(fetch)))
         self.assertEqual(fetch.call_count, 1)
         fetch.side_effect = None
         fetch.return_value = {"title": "recovered"}
-        value = self.archive.read("gemini/a", "conversation", "one", fetch, force=True)
+        value = run_sync(
+            self.archive.read("gemini/a", "conversation", "one", async_fake(fetch), force=True)
+        )
         self.assertEqual(value["title"], "recovered")
         self.assertEqual(fetch.call_count, 2)
 
@@ -317,11 +344,18 @@ class SyncConcurrencyTests(unittest.TestCase):
         fetch = blocked_remote_fetch(entered, release)
 
         with patch.object(self.repo, "close", side_effect=closed.set):
-            self.archive.read("gemini/a", "conversation", "one", fetch, wait=False)
+            run_sync(
+                self.archive.read("gemini/a", "conversation", "one", async_fake(fetch), wait=False)
+            )
             try:
                 self.assertTrue(entered.wait(1))
-                self.archive.close()
-                self.assertFalse(closed.is_set())
+                with ThreadPoolExecutor(1) as pool:
+                    closing = pool.submit(run_sync, self.archive.aclose)
+                    try:
+                        self.assertFalse(closed.is_set())
+                    finally:
+                        release.set()
+                    closing.result(2)
             finally:
                 release.set()
             self.assertTrue(closed.wait(2))
@@ -342,13 +376,17 @@ class SyncConcurrencyTests(unittest.TestCase):
             real_close()
 
         with patch.object(self.repo, "close", side_effect=close_repository):
-            self.archive.read("gemini/a", "conversation", "async-close", fetch, wait=False)
+            run_sync(
+                self.archive.read(
+                    "gemini/a", "conversation", "async-close", async_fake(fetch), wait=False
+                )
+            )
             timer = None
             try:
                 self.assertTrue(entered.wait(5))
                 timer = threading.Timer(0.05, release.set)
                 timer.start()
-                asyncio.run(self.archive.aclose())
+                run_sync(self.archive.aclose)
             finally:
                 release.set()
                 if timer is not None:
@@ -378,16 +416,16 @@ class SyncConcurrencyTests(unittest.TestCase):
         try:
             for i in range(40):
                 self.archive.put("gemini/a", "conversation", str(i), {"title": "saved"})
-                self.archive.read("gemini/a", "conversation", str(i), fetch)
+                run_sync(self.archive.read("gemini/a", "conversation", str(i), async_fake(fetch)))
             with self.archive._lock:
                 waiting = list(self.archive._pending.values())
                 self.assertEqual(len(waiting), 32)
-            self.archive.refresh()
+            run_sync(self.archive.refresh())
             self.assertLessEqual(peak, 3)
         finally:
             release.set()
         for future in waiting:
-            future.result(3)
+            run_sync(asyncio.wait_for(future, 3))
         self.assertLessEqual(peak, 3)
 
     def test_hot_snapshots_are_isolated_from_caller_mutations(self):
@@ -406,7 +444,7 @@ class AccountConcurrencyTests(unittest.TestCase):
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.api = create_application(Path(self.folder.name))
-        self.addCleanup(self.api.runtime.close)
+        self.addCleanup(run_sync, self.api.runtime.aclose)
         self.accounts = self.api.get("accounts")
         self.gemini = self.accounts.add("gemini", "Concurrency fixture")
         self.entered = {key: threading.Event() for key in (self.gemini, "chatgpt/default")}
@@ -414,7 +452,7 @@ class AccountConcurrencyTests(unittest.TestCase):
             provider = self.accounts.provider(key)
             provider._opened = True
 
-            def stream(request, key=key):
+            async def stream(request, key=key):
                 self.entered[key].set()
                 yield ConversationBound("c_fixture")
                 yield TextReplacement("answer", "final")
@@ -424,22 +462,26 @@ class AccountConcurrencyTests(unittest.TestCase):
             self.accounts._providers[key] = provider
 
     def send(self, key):
-        return self.accounts.send(
-            key, identity(key, "c_fixture"), "question", [], lambda _: None, lambda _: None
+        return run_sync(
+            self.accounts.send(
+                key, identity(key, "c_fixture"), "question", [], lambda _: None, lambda _: None
+            )
         )
 
     def test_sidebar_rename_uses_conversation_account_instead_of_active_account(self):
         target = self.accounts._providers[self.gemini]
-        target._rename_chat_data = Mock()
+        target._rename_chat_data = AsyncMock()
         active = self.accounts._providers["chatgpt/default"]
-        active._rename_chat_data = Mock()
+        active._rename_chat_data = AsyncMock()
         archive = self.accounts.archive()
         for key in (self.gemini, "chatgpt/default"):
             value = {"id": "same-id", "title": "Original", "messages": []}
             archive.put(key, "conversation", "same-id", value)
 
-        self.accounts.callbacks("chatgpt/default")["rename_conversation"](
-            identity(self.gemini, "same-id"), "Renamed"
+        run_sync(
+            self.accounts.callbacks("chatgpt/default")["rename_conversation"](
+                identity(self.gemini, "same-id"), "Renamed"
+            )
         )
 
         target._rename_chat_data.assert_called_once_with("same-id", "Renamed")
@@ -458,8 +500,10 @@ class AccountConcurrencyTests(unittest.TestCase):
     def test_download_rejects_another_accounts_conversation_before_provider_access(self):
         with patch.object(self.accounts, "provider") as provider:
             with self.assertRaises(ValueError):
-                self.accounts.resolve_download(
-                    self.gemini, "https://example.com/file", identity("chatgpt/default", "chat")
+                run_sync(
+                    self.accounts.resolve_download(
+                        self.gemini, "https://example.com/file", identity("chatgpt/default", "chat")
+                    )
                 )
             provider.assert_not_called()
 
@@ -467,7 +511,7 @@ class AccountConcurrencyTests(unittest.TestCase):
         started, draining, release = threading.Event(), threading.Event(), threading.Event()
         handles = []
 
-        def stream(request):
+        async def stream(request):
             started.set()
             try:
                 yield ConversationBound("c_fixture")
@@ -485,16 +529,16 @@ class AccountConcurrencyTests(unittest.TestCase):
                     if cancelled:
                         break
                     yield TextDelta("", "final")
-                    time.sleep(0.01)
+                    await asyncio.sleep(0.01)
                 yield ResponseComplete()
             finally:
                 draining.set()
-                release.wait(3)
+                await asyncio.to_thread(release.wait, 3)
 
         self.accounts._providers[self.gemini]._stream_provider_events = stream
         with ThreadPoolExecutor(1) as pool:
             send = pool.submit(
-                self.accounts.send,
+                partial(run_sync, self.accounts.send),
                 self.gemini,
                 None,
                 "Question",
@@ -508,14 +552,14 @@ class AccountConcurrencyTests(unittest.TestCase):
                 self.assertTrue(draining.wait(1))
                 handles[0].close()
                 self.assertFalse(send.done())
-                self.assertGreater(self.accounts._sending[self.gemini], 0)
+                self.assertGreater(self.accounts._sending.get(self.gemini, 0), 0)
                 with self.assertRaises((RuntimeError, ValueError)):
                     self.accounts.set_enabled("gemini", False)
             finally:
                 release.set()
-            with self.assertRaises(CancelledError):
+            with self.assertRaises((CancelledError, asyncio.CancelledError)):
                 send.result(2)
-        self.assertEqual(self.accounts._sending[self.gemini], 0)
+        self.assertEqual(self.accounts._sending.get(self.gemini, 0), 0)
 
     def test_slow_archive_write_does_not_block_another_provider_stream(self):
         archive = self.accounts.archive()
@@ -588,7 +632,7 @@ class AccountConcurrencyTests(unittest.TestCase):
             sending = pool.submit(self.send, self.gemini)
             try:
                 self.assertTrue(entered.wait(1))
-                shutdown = pool.submit(self.api.runtime.close)
+                shutdown = pool.submit(run_sync, self.api.runtime.aclose)
                 self.assertTrue(closing.wait(1))
                 self.assertFalse(archive.closed)
             finally:
@@ -611,7 +655,7 @@ class AccountConcurrencyTests(unittest.TestCase):
             ):
                 view.handle_command("/refresh")
                 refresh.assert_not_called()
-                background.call_args.args[0]()
+                run_sync(background.call_args.args[0])
                 refresh.assert_called_once()
                 self.assertFalse(background.call_args.kwargs["session_bound"])
 
@@ -620,7 +664,7 @@ class AccountConcurrencyTests(unittest.TestCase):
         original = self.accounts.repository.put
         refs = [ModelRef("gemini", "fixture", "Fixture")]
         self.accounts._providers[self.gemini].models = Mock(
-            list=Mock(return_value=refs), refresh=Mock(return_value=refs)
+            list=AsyncMock(return_value=refs), refresh=AsyncMock(return_value=refs)
         )
 
         def slow(key, kind, value):
@@ -634,7 +678,7 @@ class AccountConcurrencyTests(unittest.TestCase):
             patch.object(self.accounts.repository, "put", side_effect=slow),
             ThreadPoolExecutor(1) as pool,
         ):
-            discovering = pool.submit(self.accounts.models, self.gemini, True)
+            discovering = pool.submit(partial(run_sync, self.accounts.models), self.gemini, True)
             try:
                 self.assertTrue(entered.wait(1))
                 self.assertEqual(
@@ -651,18 +695,20 @@ class AccountConcurrencyTests(unittest.TestCase):
             provider_id = key.split("/", 1)[0]
             refs = [ModelRef(provider_id, "fixture", "Fixture")]
 
-            def discover(*, key=key, refs=refs):
+            async def discover(*, key=key, refs=refs):
                 self.entered[key].set()
-                if not release.wait(3):
+                if not await asyncio.to_thread(release.wait, 3):
                     raise TimeoutError("test barrier")
                 return refs
 
             self.accounts._providers[key].models = Mock(list=discover, refresh=discover)
         with ThreadPoolExecutor(2) as pool:
-            first = pool.submit(self.accounts.models, self.gemini, True)
+            first = pool.submit(partial(run_sync, self.accounts.models), self.gemini, True)
             try:
                 self.assertTrue(self.entered[self.gemini].wait(1))
-                second = pool.submit(self.accounts.models, "chatgpt/default", True)
+                second = pool.submit(
+                    partial(run_sync, self.accounts.models), "chatgpt/default", True
+                )
                 self.assertTrue(self.entered["chatgpt/default"].wait(1))
             finally:
                 release.set()
@@ -670,6 +716,6 @@ class AccountConcurrencyTests(unittest.TestCase):
             self.assertEqual(second.result(2).chat_models[0].id, "fixture")
 
     def test_closed_account_service_rejects_provider_operations(self):
-        self.accounts.close()
+        run_sync(self.accounts.aclose())
         with self.assertRaisesRegex(RuntimeError, "kapalı"):
-            self.accounts.open_provider(self.gemini)
+            run_sync(self.accounts.open_provider(self.gemini))

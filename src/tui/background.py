@@ -1,31 +1,45 @@
-"""Bounded terminal metadata work, independent of provider sends and archive sync."""
+"""Bounded terminal work scheduled on the application event loop."""
 
-import threading
-from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+import asyncio
+import logging
+
+from utils.async_work import invoke
 
 
 class BackgroundReads:
     def __init__(self, workers: int = 8, capacity: int = 48) -> None:
-        self._pool = ThreadPoolExecutor(max_workers=max(1, workers), thread_name_prefix="tui-read")
-        self._slots = threading.BoundedSemaphore(capacity)
-        self._lock = threading.Lock()
+        self._slots = asyncio.Semaphore(workers)
+        self._capacity = capacity
+        self._tasks: set[asyncio.Task] = set()
         self._closed = False
 
-    def submit(self, operation: Callable[[], None]) -> bool:
-        with self._lock:
-            if self._closed or not self._slots.acquire(blocking=False):
-                return False
-            try:
-                future = self._pool.submit(operation)
-            except RuntimeError:
-                self._slots.release()
-                return False
-            future.add_done_callback(lambda _: self._slots.release())
-            return True
+    def submit(self, operation) -> bool:
+        if self._closed or len(self._tasks) >= self._capacity:
+            return False
 
-    def close(self, *, wait: bool = False) -> None:
-        """Stop accepting work and optionally drain operations already running."""
-        with self._lock:
-            self._closed = True
-        self._pool.shutdown(wait=wait, cancel_futures=True)
+        async def run():
+            async with self._slots:
+                if not self._closed:
+                    await invoke(operation)
+
+        task = asyncio.create_task(run())
+        self._tasks.add(task)
+        task.add_done_callback(self._finished)
+        return True
+
+    def _finished(self, task):
+        self._tasks.discard(task)
+        if not task.cancelled() and (error := task.exception()) is not None:
+            logging.getLogger(__name__).error(
+                "Terminal background work failed (%s)", type(error).__name__
+            )
+
+    def close(self, *, cancel=False) -> None:
+        self._closed = True
+        if cancel:
+            for task in self._tasks:
+                task.cancel()
+
+    async def drain(self) -> None:
+        if self._tasks:
+            await asyncio.gather(*self._tasks, return_exceptions=True)

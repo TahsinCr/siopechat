@@ -10,11 +10,11 @@ from typing import Any
 from urllib.parse import quote, unquote
 
 from webaiprovider import (
+    AsyncWebAIProvider,
     Capability,
     MemoryCredentialStore,
     ModelRef,
     WebAIAccount,
-    WebAIProvider,
     WebAIProviderType,
 )
 from webaiprovider.resources.model.model import ModelCatalogState
@@ -32,21 +32,18 @@ PROVIDERS: dict[str, tuple[str, str]] = {
 }
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=len(PROVIDERS))
 def provider_capabilities(provider_id: str) -> frozenset[Capability]:
     """Return declared static capabilities for a provider without opening a session."""
     try:
         ptype = WebAIProviderType.parse(provider_id)
     except ValueError:
         return frozenset()
-    provider = WebAIProvider(
+    provider = AsyncWebAIProvider(
         WebAIAccount(id="_capabilities", provider=ptype.value, credentials=MemoryCredentialStore()),
         type=ptype,
     )
-    try:
-        return frozenset(provider.capabilities)
-    finally:
-        provider.close()
+    return provider.capabilities
 
 
 @dataclass(frozen=True)

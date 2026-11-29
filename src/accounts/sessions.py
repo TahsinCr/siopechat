@@ -16,11 +16,11 @@ from urllib.parse import urlsplit
 
 from webaiprovider import (
     AccountPaused,
-    ChatGPTWebAIProvider,
+    AsyncChatGPTWebAIProvider,
+    AsyncWebAIProvider,
     MemoryCredentialStore,
     ProfileError,
     WebAIAccount,
-    WebAIProvider,
     WebAIProviderType,
 )
 from webaiprovider.accounts import (
@@ -33,6 +33,8 @@ from webaiprovider.accounts import (
 from webaiprovider.accounts.cdp import DevToolsError, is_devtools_available, read_provider_cookies
 from webaiprovider.accounts.status import SessionState
 from webaiprovider.providers.chatgpt.auth import BrowserSession
+
+from utils.async_work import blocking
 
 from .shared import PROVIDERS
 
@@ -152,7 +154,7 @@ class AccountsSessions:
         except OSError:
             pass
 
-    def _forget_verification(self, key: str) -> None:
+    async def _forget_verification(self, key: str) -> None:
         self._verified.discard(key)
         self._verification_required.add(key)
         self._paused_accounts.add(tuple(key.split("/", 1)))
@@ -165,7 +167,7 @@ class AccountsSessions:
         prov = self._providers.get(key)
         if prov is not None and prov.opened:
             try:
-                prov.close()
+                await prov.close()
             except Exception:
                 pass
 
@@ -208,7 +210,7 @@ class AccountsSessions:
             "provider": key.split("/")[0],
         }
 
-    def _verify_profile(self, key: str):
+    async def _verify_profile(self, key: str):
         with self._lock:
             if self._sending.get(key, 0) or key in self._session_changes:
                 raise RuntimeError("Önce devam eden işlemi tamamlayın veya durdurun")
@@ -216,7 +218,7 @@ class AccountsSessions:
         try:
             item = self.item(key)
             provider_id = item["provider"]
-            family, cookies = import_cookies(provider_id)
+            family, cookies = await blocking(import_cookies, provider_id)
 
             temp_store = MemoryCredentialStore()
             if provider_id == "chatgpt":
@@ -228,7 +230,7 @@ class AccountsSessions:
                     credentials=temp_store,
                     name=item["label"],
                 )
-                candidate = ChatGPTWebAIProvider(candidate_account, session=session)
+                candidate = AsyncChatGPTWebAIProvider(candidate_account, session=session)
             else:
                 save_session(temp_store, cookies)
                 candidate_account = WebAIAccount(
@@ -237,49 +239,50 @@ class AccountsSessions:
                     credentials=temp_store,
                     name=item["label"],
                 )
-                candidate = WebAIProvider(
+                candidate = AsyncWebAIProvider(
                     candidate_account, type=WebAIProviderType.parse(provider_id)
                 )
 
             try:
                 state = (
-                    candidate.authenticate(capture_browser=False)
+                    await candidate.authenticate(capture_browser=False)
                     if provider_id == "chatgpt"
-                    else candidate.authenticate()
+                    else await candidate.authenticate()
                 )
                 if state.state != SessionState.AUTHENTICATED:
                     raise RuntimeError("Oturum doğrulanamadı")
             finally:
-                candidate.close()
+                await candidate.close()
 
             value = read_session(temp_store)
-            self._discard_provider(key)
+            await self._discard_provider(key)
             with self._catalog_io_lock:
                 save_session(self.credentials(key), value)
                 self._accounts.pop(key, None)
                 self._catalog_versions[key] = self._catalog_versions.get(key, 0) + 1
                 self._catalogs.pop(key, None)
                 self.repository.delete(key, "catalog")
-            self._remember_verification(key, resume=True)
-            return dict(self.status(key), imported_family=family)
+            await blocking(self._remember_verification, key, resume=True)
+            return dict(await blocking(self.status, key), imported_family=family)
         finally:
             with self._lock:
                 self._session_changes.discard(key)
 
-    def session_action(self, key: str, action: str):
+    async def session_action(self, key: str, action: str):
         item = self.item(key)
         if action == "status":
-            return self.status(key)
+            return await blocking(self.status, key)
         if action == "remove":
-            return self.remove(key)
+            return await self.remove(key)
         if action == "verify_profile":
-            return self._verify_profile(key)
+            return await self._verify_profile(key)
         if action == "toggle_enabled":
-            self.set_account_enabled(key, not item["account_enabled"])
-            return self.status(key)
+            await self.set_account_enabled(key, not item["account_enabled"])
+            return await blocking(self.status, key)
         if action == "default_browser":
             options = {"creationflags": 0x208} if os.name == "nt" else {"start_new_session": True}
-            result = subprocess.run(
+            result = await blocking(
+                subprocess.run,
                 [sys.executable, "-m", "webbrowser", "-t", PROVIDERS[item["provider"]][1]],
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
@@ -292,7 +295,8 @@ class AccountsSessions:
                 raise RuntimeError("Tarayıcı açılamadı")
             return {"opened": True}
         if action == "connect_browser":
-            return _launch_or_open_cdp_browser(
+            return await blocking(
+                _launch_or_open_cdp_browser,
                 self._cdp_url_for(key),
                 self.directory(key) / "chrome-profile",
                 PROVIDERS[item["provider"]][1],
@@ -303,18 +307,20 @@ class AccountsSessions:
                 self._catalogs.pop(key, None)
             prov = self.provider(key)
             try:
-                status = prov.forget_session()
+                status = await prov.forget_session()
             finally:
-                self._discard_provider(key)
-            self._forget_verification(key)
-            return dict(self.status(key), logged_out=True, session_state=status.state.value)
+                await self._discard_provider(key)
+            await self._forget_verification(key)
+            return dict(
+                await blocking(self.status, key), logged_out=True, session_state=status.state.value
+            )
         if action == "verify":
             provider_id = item["provider"]
             if provider_id in ("gemini", "claude", "grok"):
                 cdp_url = self._cdp_url_for(key)
                 provider_url = PROVIDERS[provider_id][1]
                 try:
-                    browser_cookies = read_provider_cookies(cdp_url, provider_url)
+                    browser_cookies = await blocking(read_provider_cookies, cdp_url, provider_url)
                 except DevToolsError as error:
                     raise RuntimeError(
                         "Hesabın açık giriş tarayıcısı bulunamadı; önce giriş yapın"
@@ -323,20 +329,20 @@ class AccountsSessions:
                     cookies = select_cookies(browser_cookies, provider_id)
                 except ProfileError as error:
                     raise RuntimeError(str(error)) from error
-                self._discard_provider(key)
+                await self._discard_provider(key)
                 save_session(self.credentials(key), cookies)
             prov = self.provider(key)
             try:
                 state = (
-                    prov.authenticate(capture_browser=True)
+                    await prov.authenticate(capture_browser=True)
                     if provider_id == "chatgpt"
-                    else prov.authenticate()
+                    else await prov.authenticate()
                 )
             except AccountPaused:
-                self._forget_verification(key)
+                await self._forget_verification(key)
                 raise
             if state.state != SessionState.AUTHENTICATED:
                 raise RuntimeError("Oturum doğrulanamadı")
-            self._remember_verification(key, resume=True)
-            return self.status(key)
+            await blocking(self._remember_verification, key, resume=True)
+            return await blocking(self.status, key)
         raise ValueError("unknown account operation")

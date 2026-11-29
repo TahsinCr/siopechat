@@ -8,7 +8,7 @@ import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 from urllib.parse import urlsplit
 
 from curl_cffi import CurlOpt
@@ -17,6 +17,7 @@ from webaiprovider.transport.downloader import DownloadSource
 
 from downloads import Downloads
 from settings import Settings
+from tests.async_support import run_sync
 from tests.tui_support import terminal
 
 
@@ -47,6 +48,7 @@ class DownloadTests(unittest.TestCase):
         self.root = Path(self.folder.name)
         self.settings = Settings(self.root / "config.json")
         self.accounts = Mock()
+        self.accounts.resolve_download = AsyncMock()
         self.accounts.resolve_download.side_effect = lambda key, url, *args: DownloadSource(url)
 
     def service(self, respond):
@@ -75,7 +77,9 @@ class DownloadTests(unittest.TestCase):
 
     def test_explicit_file_card_downloads_a_resource_without_content_type(self):
         service = self.service(lambda _: _fake_response(200, content=b"artifact"))
-        result = service.fetch("account", "https://example.com/result", force_download=True)
+        result = run_sync(
+            service.fetch("account", "https://example.com/result", force_download=True)
+        )
         self.assertEqual(result["kind"], "file")
         self.assertEqual(Path(result["path"]).read_bytes(), b"artifact")
 
@@ -117,12 +121,12 @@ class DownloadTests(unittest.TestCase):
             service = self.service(lambda _: self.fail("private target must not be requested"))
             service.resolver = lambda host, port, **kw: [(2, 1, 6, "", (address, port))]
             with self.assertRaises(ValueError):
-                service.fetch("account", "https://example.com/file")
+                run_sync(service.fetch("account", "https://example.com/file"))
         service = self.service(
             lambda _: _fake_response(302, headers={"location": "http://example.com/file"})
         )
         with self.assertRaisesRegex(ValueError, "HTTPS"):
-            service.fetch("account", "https://example.com/file")
+            run_sync(service.fetch("account", "https://example.com/file"))
 
     def test_download_limit_cleans_reserved_and_partial_files(self):
         self.settings.update("application", {"download_max_bytes": 3})
@@ -141,7 +145,7 @@ class DownloadTests(unittest.TestCase):
                 )
             )
             with self.assertRaisesRegex(ValueError, "boyutu"):
-                service.fetch("account", "https://example.com/file")
+                run_sync(service.fetch("account", "https://example.com/file"))
             self.assertEqual(list((self.root / "downloads").iterdir()), [])
 
     def test_validated_ip_is_pinned_while_host_and_tls_name_are_preserved(self):
@@ -162,7 +166,7 @@ class DownloadTests(unittest.TestCase):
                 return_value=("93.184.216.34",),
             ),
         ):
-            result = service.fetch("account", "https://example.com/file")
+            result = run_sync(service.fetch("account", "https://example.com/file"))
         self.assertEqual(Path(result["path"]).read_bytes(), b"ok")
         self.assertEqual(
             fake_session.curl_options[CurlOpt.RESOLVE], ["example.com:443:93.184.216.34"]
@@ -184,22 +188,25 @@ class DownloadTests(unittest.TestCase):
             )
         )
         events = []
-        first = service.fetch(
-            "account", "https://example.com/file", progress=lambda *a: events.append(a)
+        first = run_sync(
+            service.fetch(
+                "account", "https://example.com/file", progress=lambda *a: events.append(a)
+            )
         )
         self.assertEqual(
             Path(first["path"]).resolve(), (self.root / "downloads/hello.py").resolve()
         )
         self.assertEqual(Path(first["path"]).read_bytes(), data)
-        second = service.fetch("account", "https://example.com/file")
+        second = run_sync(service.fetch("account", "https://example.com/file"))
         self.assertNotEqual(second["path"], first["path"])
         self.assertTrue(events)
         self.assertEqual(list((self.root / "downloads").glob("*.part")), [])
         self.settings.update("application", {"download_directory": "my-files"})
-        third = service.fetch("account", "https://example.com/file")
+        third = run_sync(service.fetch("account", "https://example.com/file"))
         self.assertTrue(os.path.samefile(Path(third["path"]).parent, self.root / "my-files"))
 
     def test_named_binary_rejects_html_but_html_attachment_is_downloadable(self):
+        self.accounts.resolve_download = AsyncMock()
         self.accounts.resolve_download.side_effect = lambda key, url, *_: DownloadSource(
             url, filename="report.pdf"
         )
@@ -209,9 +216,10 @@ class DownloadTests(unittest.TestCase):
             )
         )
         with self.assertRaisesRegex(ValueError, "HTML"):
-            page.fetch("account", "https://example.com/report")
+            run_sync(page.fetch("account", "https://example.com/report"))
         self.assertEqual(list((self.root / "downloads").glob("*")), [])
 
+        self.accounts.resolve_download = AsyncMock()
         self.accounts.resolve_download.side_effect = lambda key, url, *_: DownloadSource(
             url, filename="report.html"
         )
@@ -225,7 +233,7 @@ class DownloadTests(unittest.TestCase):
                 content=b"<html>report</html>",
             )
         )
-        result = attachment.fetch("account", "https://example.com/report")
+        result = run_sync(attachment.fetch("account", "https://example.com/report"))
         self.assertEqual(Path(result["path"]).name, "report.html")
         self.assertEqual(Path(result["path"]).read_bytes(), b"<html>report</html>")
 
@@ -303,7 +311,9 @@ class DownloadTests(unittest.TestCase):
                     return_value=("127.0.0.1",),
                 ),
             ):
-                result = service.fetch("account", f"https://localhost:{server.server_port}/file")
+                result = run_sync(
+                    service.fetch("account", f"https://localhost:{server.server_port}/file")
+                )
             self.assertEqual(Path(result["path"]).read_bytes(), b"verified TLS")
         finally:
             server.shutdown()
@@ -364,7 +374,9 @@ class DownloadTests(unittest.TestCase):
                 )
 
             with patch("curl_cffi.requests.Session", side_effect=native_session):
-                native = service.fetch("account", f"https://127.0.0.1:{server.server_port}/file")
+                native = run_sync(
+                    service.fetch("account", f"https://127.0.0.1:{server.server_port}/file")
+                )
             self.assertEqual(Path(native["path"]).read_bytes(), payload)
         finally:
             server.shutdown()
@@ -386,15 +398,16 @@ class DownloadTests(unittest.TestCase):
             api.settings.update("application", {"download_directory": str(self.root / "other")})
             self.assertEqual(service.directory().resolve(), (self.root / "other").resolve())
         finally:
-            api.runtime.close()
+            run_sync(api.runtime.aclose)
 
     def test_media_still_generating_is_not_saved_as_a_completed_file(self):
         service = self.service(lambda _: _fake_response(206, content=b"not ready"))
+        self.accounts.resolve_download = AsyncMock()
         self.accounts.resolve_download.side_effect = lambda key, url, *args: DownloadSource(
             url, force_download=True
         )
         with self.assertRaisesRegex(ValueError, "hazır değil"):
-            service.fetch("account", "https://example.com/media")
+            run_sync(service.fetch("account", "https://example.com/media"))
         self.assertFalse((self.root / "downloads").exists())
 
     def test_web_pages_and_failed_requests_do_not_create_files(self):
@@ -403,11 +416,11 @@ class DownloadTests(unittest.TestCase):
                 200, headers={"content-type": "text/html"}, text="<html>Page</html>"
             )
         )
-        self.assertEqual(service.fetch("account", "https://example.com")["kind"], "page")
+        self.assertEqual(run_sync(service.fetch("account", "https://example.com"))["kind"], "page")
         self.assertFalse((self.root / "downloads").exists())
         service = self.service(lambda _: _fake_response(404))
         with self.assertRaisesRegex(ValueError, "HTTP 404"):
-            service.fetch("account", "https://example.com/missing")
+            run_sync(service.fetch("account", "https://example.com/missing"))
         self.assertFalse((self.root / "downloads").exists())
 
     def test_browser_challenge_is_not_misreported_as_a_file_failure(self):
@@ -415,15 +428,16 @@ class DownloadTests(unittest.TestCase):
             lambda _: _fake_response(403, headers={"content-type": "text/html"}, text="challenge")
         )
         self.assertEqual(
-            service.fetch("account", "https://example.com/page"),
+            run_sync(service.fetch("account", "https://example.com/page")),
             {"kind": "page", "url": "https://example.com/page"},
         )
+        self.accounts.resolve_download = AsyncMock()
         self.accounts.resolve_download.side_effect = None
         self.accounts.resolve_download.return_value = DownloadSource(
             "https://example.com/private-file", force_download=True
         )
         with self.assertRaisesRegex(ValueError, "HTTP 403"):
-            service.fetch("account", "https://example.com/private-file")
+            run_sync(service.fetch("account", "https://example.com/private-file"))
 
     def test_redirect_does_not_forward_credentials_to_another_host(self):
         seen = []
@@ -434,11 +448,12 @@ class DownloadTests(unittest.TestCase):
                 return _fake_response(302, headers={"location": "https://cdn.example.com/file"})
             return _fake_response(200, headers={"content-type": "application/pdf"}, content=b"file")
 
+        self.accounts.resolve_download = AsyncMock()
         self.accounts.resolve_download.side_effect = None
         self.accounts.resolve_download.return_value = DownloadSource(
             "https://example.com/file", headers={"Authorization": "secret"}
         )
-        self.service(respond).fetch("account", "https://example.com/file")
+        run_sync(self.service(respond).fetch("account", "https://example.com/file"))
         self.assertEqual(seen[0].headers["authorization"], "secret")
         self.assertNotIn("authorization", seen[1].headers)
 
@@ -453,11 +468,14 @@ class DownloadTests(unittest.TestCase):
                 )
             return _fake_response(200, headers={"content-type": "image/jpeg"}, content=b"jpeg")
 
+        self.accounts.resolve_download = AsyncMock()
         self.accounts.resolve_download.side_effect = None
         self.accounts.resolve_download.return_value = DownloadSource(
             "https://lh3.google.com/rd-gg/img", headers={"Cookie": "SID=abc"}
         )
-        result = self.service(respond).fetch("account", "https://lh3.google.com/rd-gg/img")
+        result = run_sync(
+            self.service(respond).fetch("account", "https://lh3.google.com/rd-gg/img")
+        )
         self.assertEqual(result["kind"], "file")
         self.assertEqual(seen[0].headers["cookie"], "SID=abc")
         self.assertEqual(seen[1].headers["cookie"], "SID=abc")
@@ -474,7 +492,7 @@ class DownloadTests(unittest.TestCase):
             )
         )
         with self.assertRaisesRegex(ValueError, "aktarımı kesildi"):
-            service.fetch("account", "https://example.com/file")
+            run_sync(service.fetch("account", "https://example.com/file"))
         self.assertEqual(list((self.root / "downloads").iterdir()), [])
 
     def test_duplicates_and_concurrency_are_bounded(self):
@@ -490,12 +508,13 @@ class DownloadTests(unittest.TestCase):
             release.wait(2)
             return DownloadSource("https://example.com/file")
 
+        self.accounts.resolve_download = AsyncMock()
         self.accounts.resolve_download.side_effect = slow
         errors = []
 
         def work():
             try:
-                service.fetch("account", "https://example.com/file")
+                run_sync(service.fetch("account", "https://example.com/file"))
             except Exception as error:
                 errors.append(error)
 
@@ -504,7 +523,7 @@ class DownloadTests(unittest.TestCase):
         try:
             self.assertTrue(entered.wait(1))
             with self.assertRaisesRegex(ValueError, "zaten"):
-                service.fetch("account", "https://example.com/file")
+                run_sync(service.fetch("account", "https://example.com/file"))
         finally:
             release.set()
             thread.join(2)
@@ -552,7 +571,7 @@ class DownloadTests(unittest.TestCase):
                 )
                 self.assertIsNone(view.conversation_id)
         finally:
-            app.runtime.close()
+            run_sync(app.runtime.aclose)
 
     def test_remove_with_delete_file_never_unlinks_outside_download_directory(self):
         service = self.service(lambda _: _fake_response(200, content=b"ok"))

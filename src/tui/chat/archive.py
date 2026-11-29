@@ -454,12 +454,5 @@ class ArchiveComponent:
             key, remote = origin(pid, self.account_key)
             if hasattr(archive, "deleted") and archive.deleted(key, "container", remote):
                 self.project_items.pop(pid, None)
-        try:
-            workspace_items = self.list_workspaces() if self.list_workspaces else ()
-        except Exception:
-            workspace_items = ()
-        workspaces = [
-            dict(item, kind="workspace") for item in workspace_items if isinstance(item, dict)
-        ]
-        self.sidebar_items = list(chats.values()) + workspaces
+        self.sidebar_items = list(chats.values())
         self.filter_sidebar()

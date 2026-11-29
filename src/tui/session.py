@@ -398,7 +398,7 @@ class SessionDialog:
             self.view.app.invalidate()
 
         self.view._read_in_background(
-            lambda: callback(action), success, failure, session_bound=False
+            lambda: callback(action), success, failure, session_bound=False, mutate=True
         )
 
     def remove(self):

@@ -8,6 +8,7 @@ from typing import Callable
 from webaiprovider import Capability
 
 from accounts import origin
+from utils.async_work import blocking, invoke
 
 from ..library import merge_chat_listing
 
@@ -260,15 +261,17 @@ class ProjectComponent:
                 self.project_chat_errors[project_id] = str(reason)
             self.filter_sidebar()
 
-        def read_page():
+        async def read_page():
             cached_page = (
-                self.account_service.cached_project_chats(project_id, self.account_key, cursor)
+                await blocking(
+                    self.account_service.cached_project_chats, project_id, self.account_key, cursor
+                )
                 if self.account_service
                 else None
             )
             if isinstance(cached_page, dict) and isinstance(cached_page.get("items"), list):
                 return cached_page, True
-            return self.list_project_chats_callback(project_id, cursor), False
+            return await invoke(self.list_project_chats_callback, project_id, cursor), False
 
         self._read_in_background(
             read_page,

@@ -15,6 +15,7 @@ from webaiprovider.resources.model.model import ModelCatalogState
 
 from accounts import origin
 from accounts.shared import AccountCatalog
+from utils.async_work import invoke
 
 from ..actions import action_order, action_title
 from ..styles import ICONS
@@ -79,12 +80,12 @@ class CommandComponent:
         target_messages = self.messages
         self.background_jobs += 1
 
-        def invoke() -> None:
+        async def run_action() -> None:
             preview = None
             error_text = None
             result = None
             try:
-                result = self.invoke_action(action_id, arguments or {})
+                result = await invoke(self.invoke_action, action_id, arguments or {})
                 if result is not None:
                     try:
                         preview = json.dumps(result, ensure_ascii=False, indent=2, default=str)
@@ -125,7 +126,7 @@ class CommandComponent:
 
             self._dispatch_ui(show_result)
 
-        if not self._operations.submit(invoke):
+        if not self._operations.submit(run_action):
             self.background_jobs = max(0, self.background_jobs - 1)
             self.status = self.tr("Arka plan iş kuyruğu dolu; yeniden deneyin")
 

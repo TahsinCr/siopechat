@@ -13,6 +13,7 @@ from typing import Any
 from webaiprovider.core.timing import SendTiming, use_send_timing
 
 from accounts import identity, origin
+from utils.async_work import invoke
 
 from ..markdown import visible_chat_messages
 from ..styles import ICONS
@@ -117,7 +118,7 @@ class SendingComponent:
                         break
         return resolved_title, resolved_model
 
-    def run_send(
+    async def run_send(
         self,
         prompt: str,
         attachments: list[dict[str, Any]],
@@ -137,7 +138,7 @@ class SendingComponent:
     ) -> None:
         if timing is not None:
             timing.record(
-                "submit_to_send_worker_start_ms",
+                "submit_to_send_task_start_ms",
                 time.perf_counter_ns() - timing.started_ns,
             )
         target_tab = self.tabs[tab_index] if target_tab is None else target_tab
@@ -176,7 +177,8 @@ class SendingComponent:
                 **({"action": message_action, "message_id": message_id} if message_action else {}),
             }
             if timing is None:
-                result = callback(
+                result = await invoke(
+                    callback,
                     conversation_id,
                     prompt,
                     attachments,
@@ -188,7 +190,8 @@ class SendingComponent:
                 )
             else:
                 with use_send_timing(timing):
-                    result = callback(
+                    result = await invoke(
+                        callback,
                         conversation_id,
                         prompt,
                         attachments,
@@ -313,9 +316,9 @@ class SendingComponent:
                 tab["connection"] = None
                 tab["cancel_requested"] = False
                 queued = tab.pop("queued_submit", None)
-                queued_to_start = queued if queued is not None and send_succeeded else None
+                queued_to_start = queued if send_succeeded and not self.app.is_done else None
                 if queued is not None:
-                    if not send_succeeded:
+                    if queued_to_start is None:
                         with self.lock:
                             messages[:] = [m for m in messages if not m.get("queued")]
                         if is_active():
@@ -446,9 +449,14 @@ class SendingComponent:
                 elif send_succeeded and not temporary and any(item is tab for item in self.tabs):
                     self._schedule_chat_prepare(tab, force=True)
 
-            self._dispatch_ui(finish_turn)
+            finish_turn()
             if timing is not None:
                 collect_send_timing(timing)
+
+    def _start_send(self, *, args, kwargs) -> None:
+        task = asyncio.create_task(self.run_send(*args, **kwargs))
+        self._send_tasks.add(task)
+        task.add_done_callback(self._send_tasks.discard)
 
     def _execute_queued_submit(self, tab: dict[str, Any], queued: dict[str, Any]) -> None:
         prompt = queued["prompt"] or self.tr("Please review the attached files.")
@@ -503,8 +511,7 @@ class SendingComponent:
             if tab.get("account_key", self.account_key).startswith("chatgpt") and timing_enabled()
             else None
         )
-        threading.Thread(
-            target=self.run_send,
+        self._start_send(
             kwargs={
                 "send_callback": self.send_prompt,
                 "target_tab": tab,
@@ -521,5 +528,4 @@ class SendingComponent:
                 project_id,
                 temporary,
             ),
-            daemon=True,
-        ).start()
+        )

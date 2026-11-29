@@ -1,15 +1,17 @@
 """Profile import, account-session and provider bootstrap behavior."""
 
+import asyncio
 import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from webaiprovider import MemoryCredentialStore, WebAIAccount, WebAIProviderType
 from webaiprovider.accounts.status import SessionState, SessionStatus
 
 from tests.account_fixture import configured_application
+from tests.async_support import run_sync
 
 
 class ProfileAccountTests(unittest.TestCase):
@@ -17,7 +19,7 @@ class ProfileAccountTests(unittest.TestCase):
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.api = configured_application(Path(self.folder.name))
-        self.addCleanup(self.api.runtime.close)
+        self.addCleanup(run_sync, self.api.runtime.aclose)
         self.accounts = self.api.get("accounts")
         self.gemini = self.accounts.add("gemini", "Personal Gemini")
 
@@ -25,16 +27,18 @@ class ProfileAccountTests(unittest.TestCase):
         path = self.accounts.credentials(self.gemini)
         path.save({"__Secure-1PSID": "previous"})
         self.accounts._remember_verification(self.gemini)
-        candidate = Mock(authenticate=Mock(side_effect=RuntimeError("rejected")), close=Mock())
+        candidate = Mock(
+            authenticate=AsyncMock(side_effect=RuntimeError("rejected")), close=AsyncMock()
+        )
         with (
             patch(
                 "accounts.sessions.import_cookies",
                 return_value=("chromium", {"__Secure-1PSID": "new"}),
             ),
-            patch("accounts.sessions.WebAIProvider", return_value=candidate),
+            patch("accounts.sessions.AsyncWebAIProvider", return_value=candidate),
         ):
             with self.assertRaisesRegex(RuntimeError, "rejected"):
-                self.accounts.session_action(self.gemini, "verify_profile")
+                run_sync(self.accounts.session_action(self.gemini, "verify_profile"))
         self.assertEqual(path.load(), {"__Secure-1PSID": "previous"})
         self.assertTrue(self.accounts.status(self.gemini)["authenticated"])
         self.assertFalse(self.accounts._session_changes)
@@ -42,25 +46,25 @@ class ProfileAccountTests(unittest.TestCase):
 
     def test_success_saves_only_selected_account_after_remote_verification(self):
         path = self.accounts.credentials(self.gemini)
-        old = Mock(close=Mock())
+        old = Mock(close=AsyncMock())
         self.accounts._providers[self.gemini] = old
         self.accounts._catalogs[self.gemini] = "old catalog"
         candidate = Mock(
-            authenticate=Mock(return_value=SessionStatus(SessionState.AUTHENTICATED, True)),
-            close=Mock(),
+            authenticate=AsyncMock(return_value=SessionStatus(SessionState.AUTHENTICATED, True)),
+            close=AsyncMock(),
         )
         with (
             patch(
                 "accounts.sessions.import_cookies",
                 return_value=("chromium", {"__Secure-1PSID": "new"}),
             ),
-            patch("accounts.sessions.WebAIProvider", return_value=candidate),
+            patch("accounts.sessions.AsyncWebAIProvider", return_value=candidate),
             patch(
                 "accounts.sessions._launch_or_open_cdp_browser",
                 side_effect=AssertionError("browser"),
             ),
         ):
-            state = self.accounts.session_action(self.gemini, "verify_profile")
+            state = run_sync(self.accounts.session_action(self.gemini, "verify_profile"))
         self.assertTrue(state["authenticated"])
         self.assertEqual(state["imported_family"], "chromium")
         self.assertEqual(path.load(), {"__Secure-1PSID": "new"})
@@ -73,14 +77,14 @@ class ProfileAccountTests(unittest.TestCase):
     def test_grok_profile_verification_uses_grok_provider_factory(self):
         grok = self.accounts.add("grok", "Personal Grok")
         candidate = Mock(
-            authenticate=Mock(return_value=SessionStatus(SessionState.AUTHENTICATED, True)),
-            close=Mock(),
+            authenticate=AsyncMock(return_value=SessionStatus(SessionState.AUTHENTICATED, True)),
+            close=AsyncMock(),
         )
         with (
             patch("accounts.sessions.import_cookies", return_value=("chromium", {"sso-rw": "new"})),
-            patch("accounts.sessions.WebAIProvider", return_value=candidate) as create,
+            patch("accounts.sessions.AsyncWebAIProvider", return_value=candidate) as create,
         ):
-            state = self.accounts.session_action(grok, "verify_profile")
+            state = run_sync(self.accounts.session_action(grok, "verify_profile"))
 
         self.assertTrue(state["authenticated"])
         self.assertEqual(create.call_args.args[0].id, self.accounts.item(grok)["id"])
@@ -92,8 +96,8 @@ class ProfileAccountTests(unittest.TestCase):
     def test_browser_verification_persists_only_provider_scoped_allowed_cookies(self):
         claude = self.accounts.add("claude", "Personal Claude")
         provider = Mock(
-            close=Mock(),
-            authenticate=Mock(return_value=SessionStatus(SessionState.AUTHENTICATED, True)),
+            close=AsyncMock(),
+            authenticate=AsyncMock(return_value=SessionStatus(SessionState.AUTHENTICATED, True)),
         )
         self.accounts._providers[claude] = provider
         self.accounts.status = lambda _: {"authenticated": True}
@@ -110,7 +114,7 @@ class ProfileAccountTests(unittest.TestCase):
             patch("accounts.sessions.read_provider_cookies", return_value=browser_cookies),
             patch.object(self.accounts, "provider", return_value=provider),
         ):
-            self.accounts.session_action(claude, "verify")
+            run_sync(self.accounts.session_action(claude, "verify"))
 
         self.assertEqual(
             self.accounts.credentials(claude).load(),
@@ -131,7 +135,7 @@ class ProfileAccountTests(unittest.TestCase):
             patch.object(self.accounts, "provider") as provider,
         ):
             with self.assertRaisesRegex(RuntimeError, "No active provider session"):
-                self.accounts.session_action(self.gemini, "verify")
+                run_sync(self.accounts.session_action(self.gemini, "verify"))
 
         provider.assert_not_called()
         self.assertEqual(self.accounts.credentials(self.gemini).load(), previous)
@@ -140,7 +144,7 @@ class ProfileAccountTests(unittest.TestCase):
         self.accounts._sending[self.gemini] = 1
         with patch("accounts.sessions.import_cookies") as read:
             with self.assertRaises(RuntimeError):
-                self.accounts.session_action(self.gemini, "verify_profile")
+                run_sync(self.accounts.session_action(self.gemini, "verify_profile"))
         read.assert_not_called()
 
 
@@ -167,7 +171,7 @@ class ProfileUiTests(unittest.IsolatedAsyncioTestCase):
             view.session_dialog.buttons["verify_profile"].handler()
             self.assertTrue(view.session_dialog.loading)
             read, success = pending.pop()
-            success(read())
+            success(run_sync(read))
             self.assertFalse(view.session_dialog.loading)
             self.assertTrue(view.session_state["authenticated"])
             self.assertIn("chromium", view.session_dialog.message)
@@ -199,7 +203,6 @@ class ProfileUiTests(unittest.IsolatedAsyncioTestCase):
             provider.close()
 
     async def test_profile_action_is_visible_in_resized_accounts_panel(self):
-        import asyncio
 
         from tests.tui_support import ResizableOutput, immediate, terminal, wait_until
 

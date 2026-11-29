@@ -17,6 +17,7 @@ from urllib.parse import unquote as decode_id
 from curl_cffi.requests.exceptions import RequestException
 from webaiprovider.transport.downloader import NativeDownloadClient, _shares_cookie_scope
 
+from utils.async_work import blocking
 from utils.paths import downloads_dir
 
 
@@ -262,7 +263,7 @@ class Downloads:
         path = Path(value).expanduser()
         return (path if path.is_absolute() else self.root / path).resolve()
 
-    def fetch(
+    async def fetch(
         self,
         key,
         url,
@@ -285,27 +286,14 @@ class Downloads:
         report = self._progress_callback(record_id, progress)
 
         try:
-            self._create_record(record_id, key, conversation_id, title)
-            source = self.accounts.resolve_download(key, url, conversation_id, message_id)
+            await blocking(self._create_record, record_id, key, conversation_id, title)
+            source = await self.accounts.resolve_download(key, url, conversation_id, message_id)
             if force_download:
                 from dataclasses import replace
 
                 source = replace(source, force_download=True, filename=source.filename or filename)
             try:
-                result = self._fetch(source, report)
-                if result["kind"] == "file":
-                    self._update(
-                        record_id,
-                        persist=True,
-                        state="completed",
-                        path=result["path"],
-                        name=Path(result["path"]).name,
-                        size=result["size"],
-                        total=result["size"],
-                    )
-                else:
-                    self.remove_page(record_id)
-                return result
+                return await blocking(self._fetch_and_record, source, report, record_id)
             except RequestException:
                 raise ValueError(
                     "Dosya aktarımı kesildi; bağlantıyı kontrol edip yeniden deneyin"
@@ -316,14 +304,32 @@ class Downloads:
                         "Dosya aktarımı kesildi; bağlantıyı kontrol edip yeniden deneyin"
                     ) from None
                 raise
-        except Exception:
-            if record_id in self._records:
-                self._update(record_id, persist=True, state="failed", error="download_failed")
+        except BaseException:
+            if self._records.get(record_id, {}).get("state") in ("preparing", "downloading"):
+                await blocking(
+                    self._update, record_id, persist=True, state="failed", error="download_failed"
+                )
             raise
         finally:
             with self._lock:
                 self._active.discard(identity)
             self._gate.release()
+
+    def _fetch_and_record(self, source, progress, record_id):
+        result = self._fetch(source, progress)
+        if result["kind"] == "file":
+            self._update(
+                record_id,
+                persist=True,
+                state="completed",
+                path=result["path"],
+                name=Path(result["path"]).name,
+                size=result["size"],
+                total=result["size"],
+            )
+        else:
+            self.remove_page(record_id)
+        return result
 
     def save_export(self, key, conversation_id, title, filename, chunks):
         """Atomically save generated conversation content through download history."""

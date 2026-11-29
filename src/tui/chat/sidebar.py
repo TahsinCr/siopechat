@@ -10,6 +10,7 @@ from webaiprovider import Capability
 
 from accounts import origin
 from accounts.shared import provider_capabilities
+from utils.async_work import invoke
 
 from ..library import build_sidebar_rows, merge_chat_listing
 from ..styles import ICONS
@@ -325,13 +326,31 @@ class SidebarComponent:
         self.sidebar_loading = True
         self.app.invalidate()
 
-        def load() -> None:
+        async def load() -> None:
             conversations: list[dict[str, Any]] = []
             cursor = None
-            workspaces: list[dict[str, Any]] = []
             sidebar_error = None
             partial_error = None
             workspace_error = None
+
+            try:
+                workspaces = [
+                    dict(item, kind="workspace")
+                    for item in await invoke(self.list_workspaces)
+                    if isinstance(item, dict)
+                ]
+            except Exception as error:
+                workspace_error = str(error)
+            else:
+
+                def apply_workspaces():
+                    if generation != self.sidebar_refresh_generation:
+                        return
+                    chats = [item for item in self.sidebar_items if item.get("kind") != "workspace"]
+                    self.sidebar_items = chats + workspaces
+                    self.filter_sidebar()
+
+                self._dispatch_ui(apply_workspaces)
 
             def on_account_page(account, page):
                 if generation != self.sidebar_refresh_generation:
@@ -364,13 +383,15 @@ class SidebarComponent:
 
             try:
                 page = (
-                    self.list_history_page(None, on_account_page=on_account_page)
+                    await invoke(self.list_history_page, None, on_account_page=on_account_page)
                     if self.list_history_page
                     else None
                 )
                 conversations = [
                     item
-                    for item in (page["items"] if page is not None else self.list_conversations())
+                    for item in (
+                        page["items"] if page is not None else await invoke(self.list_conversations)
+                    )
                     if isinstance(item, dict)
                 ]
                 cursor = page.get("cursor") if page is not None else None
@@ -385,10 +406,6 @@ class SidebarComponent:
                     )
             except Exception as error:
                 sidebar_error = str(error)
-            try:
-                workspaces = [item for item in self.list_workspaces() if isinstance(item, dict)]
-            except Exception as error:
-                workspace_error = str(error)
 
             def apply_results() -> None:
                 if generation != self.sidebar_refresh_generation:
@@ -408,11 +425,9 @@ class SidebarComponent:
                     chats = list(by_id.values())
                 else:
                     chats = [item for item in self.sidebar_items if item.get("kind") != "workspace"]
-                saved_workspaces = (
-                    [dict(item, kind="workspace") for item in workspaces]
-                    if workspace_error is None
-                    else [item for item in self.sidebar_items if item.get("kind") == "workspace"]
-                )
+                saved_workspaces = [
+                    item for item in self.sidebar_items if item.get("kind") == "workspace"
+                ]
                 if sidebar_error is None:
                     self.history_cursor = cursor
                 self.sidebar_items = chats + saved_workspaces
@@ -436,7 +451,9 @@ class SidebarComponent:
             self.sidebar_loading = False
             self.status = self.tr("Arka plan iş kuyruğu dolu; yeniden deneyin")
 
-    def _read_in_background(self, read, success, failure, session_bound=True, *, cpu=False) -> None:
+    def _read_in_background(
+        self, read, success, failure, session_bound=True, *, cpu=False, mutate=False
+    ) -> None:
         if self.event_loop is None:
             self.event_loop = getattr(self.app, "loop", None)
         epoch = self.session_epoch
@@ -450,9 +467,9 @@ class SidebarComponent:
             if not session_bound or epoch == self.session_epoch:
                 original_failure(reason)
 
-        def work():
+        async def work():
             try:
-                result = read()
+                result = await invoke(read)
             except Exception as error:
                 reason = str(error)
                 self._dispatch_ui(lambda: failure(reason))
@@ -466,7 +483,7 @@ class SidebarComponent:
 
                 self._dispatch_ui(deliver)
 
-        pool = self._render_reads if cpu else self._reads
+        pool = self._render_reads if cpu else (self._operations if mutate else self._reads)
         if not pool.submit(work):
             self._dispatch_ui(
                 lambda: failure(self.tr("Arka plan iş kuyruğu dolu; yeniden deneyin"))

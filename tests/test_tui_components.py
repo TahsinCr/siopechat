@@ -2,6 +2,7 @@ import asyncio
 import json
 import threading
 import unittest
+from functools import partial
 from unittest.mock import Mock, patch
 
 from prompt_toolkit.application import Application
@@ -11,6 +12,7 @@ from webaiprovider.resources.model.model import ModelCatalogState
 
 from accounts.shared import AccountCatalog, CatalogChoice, CatalogModel
 from settings import DEFAULTS, Settings, keybinding_conflicts
+from tests.async_support import inline, run_sync
 from tests.tui_support import terminal
 from tui.chat import ChatView
 from tui.chat.stream import _SendStream
@@ -127,9 +129,7 @@ class CliComponentTests(unittest.TestCase):
                 view.focus_sidebar()
                 self.assertTrue(view.sidebar_visible)
                 self.assertIs(view.app.layout.current_control, view.sidebar_control)
-                with patch.object(
-                    view._reads, "submit", side_effect=lambda target: target() or True
-                ):
+                with patch.object(view._reads, "submit", side_effect=inline):
                     view.open_sidebar_search()
                 self.assertIs(view.app.layout.current_control, view.sidebar_search.control)
                 view.sidebar_items = [
@@ -192,9 +192,7 @@ class CliComponentTests(unittest.TestCase):
                 )
                 previous = {"id": "known", "title": "Keep visible"}
                 view.sidebar_items = [previous]
-                with patch.object(
-                    view._reads, "submit", side_effect=lambda target: target() or True
-                ):
+                with patch.object(view._reads, "submit", side_effect=inline):
                     view.refresh_sidebar()
                 self.assertEqual(view.sidebar_items, [previous])
                 self.assertEqual(view.sidebar_error, "offline")
@@ -242,7 +240,7 @@ class CliComponentTests(unittest.TestCase):
                 view.busy_tab_index = 0
                 view.tabs[0]["busy"] = True
                 worker = threading.Thread(
-                    target=view.run_send,
+                    target=partial(run_sync, view.run_send),
                     args=("question", [], 0, first_messages, None, "model-a", "extended"),
                 )
                 worker.start()
@@ -276,18 +274,20 @@ class CliComponentTests(unittest.TestCase):
 
             view._dispatch_ui = lambda callback: callback()
             with patch.object(asyncio, "get_running_loop", return_value=loop):
-                view.run_send(
-                    "question",
-                    [],
-                    0,
-                    [
-                        {"role": "user", "text": "question"},
-                        {"role": "assistant", "text": ""},
-                    ],
-                    None,
-                    "flash",
-                    None,
-                    send_callback=send,
+                run_sync(
+                    view.run_send(
+                        "question",
+                        [],
+                        0,
+                        [
+                            {"role": "user", "text": "question"},
+                            {"role": "assistant", "text": ""},
+                        ],
+                        None,
+                        "flash",
+                        None,
+                        send_callback=send,
+                    )
                 )
 
             record = next(item for item in view.sidebar_items if item["id"] == target_id)
@@ -309,15 +309,17 @@ class CliComponentTests(unittest.TestCase):
                 raise RuntimeError("stream interrupted")
 
             view._dispatch_ui = lambda callback: callback()
-            view.run_send(
-                "question",
-                [],
-                0,
-                [{"role": "user", "text": "question"}, {"role": "assistant", "text": ""}],
-                None,
-                "flash",
-                None,
-                send_callback=send,
+            run_sync(
+                view.run_send(
+                    "question",
+                    [],
+                    0,
+                    [{"role": "user", "text": "question"}, {"role": "assistant", "text": ""}],
+                    None,
+                    "flash",
+                    None,
+                    send_callback=send,
+                )
             )
 
             self.assertEqual(view.tabs[0]["conversation_id"], conversation_id)

@@ -15,6 +15,7 @@ from webaiprovider.providers.chatgpt.client import ChatGPTClient
 from webaiprovider.transport.base import Transport
 
 from bootstrap import create_application
+from tests.async_support import run_sync
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -58,12 +59,12 @@ class ApplicationTests(unittest.TestCase):
 
         captured = {}
 
-        def fake_run(view):
+        async def fake_run(view):
             captured["view"] = view
             captured["rows"] = view.settings_rows()
-            captured["updated"] = view.change_setting("application", "language", "tr")
-            captured["workspaces"] = view.list_workspaces()
-            captured["layout_list"] = view.invoke_action("layout.list")
+            captured["updated"] = await view.change_setting("application", "language", "tr")
+            captured["workspaces"] = await view.list_workspaces()
+            captured["layout_list"] = await view.invoke_action("layout.list")
             captured["actions"] = view.list_actions()
             captured["sidebar_caps"] = view._sidebar_provider_capabilities("chatgpt")
             captured["grok_caps"] = view._sidebar_provider_capabilities("grok")
@@ -77,7 +78,7 @@ class ApplicationTests(unittest.TestCase):
             ),
             patch.object(ChatView, "run", fake_run),
         ):
-            result = run_fullscreen(self.app)
+            result = run_sync(run_fullscreen(self.app))
 
         self.assertEqual(result, 0)
         view = captured["view"]
@@ -104,7 +105,7 @@ class ApplicationTests(unittest.TestCase):
         self.app.accounts.select(key)
         captured = {}
 
-        def fake_run(view):
+        async def fake_run(view):
             captured["view"] = view
 
         with (
@@ -116,7 +117,7 @@ class ApplicationTests(unittest.TestCase):
             ),
             patch.object(ChatView, "run", fake_run),
         ):
-            result = run_fullscreen(self.app)
+            result = run_sync(run_fullscreen(self.app))
 
         self.assertEqual(result, 0)
         view = captured["view"]
@@ -135,7 +136,7 @@ class ApplicationTests(unittest.TestCase):
 
         stdout = StringIO()
         with patch("sys.stdout", stdout):
-            code = cli_main(self.app, ["providers"])
+            code = run_sync(cli_main(self.app, ["providers"]))
         self.assertEqual(code, 0)
         providers = {item["id"]: item for item in json.loads(stdout.getvalue())}
         self.assertIn("effort", providers["chatgpt"]["capabilities"])

@@ -12,6 +12,7 @@ from webaiprovider.resources.model.model import ModelCatalogState
 
 from accounts.shared import AccountCatalog, CatalogChoice, CatalogModel
 from tests.account_fixture import configured_application as create_application
+from tests.async_support import inline, run_sync
 from tests.provider_fakes import CATALOG
 from tests.tui_support import immediate, terminal
 
@@ -94,15 +95,17 @@ class ProviderUiTests(unittest.TestCase):
             def fail(*_args, **_kwargs):
                 raise SentinelCompatibilityError("private signer detail")
 
-            view.run_send(
-                "hello",
-                [],
-                0,
-                view.messages,
-                None,
-                "account-thinking",
-                "standard",
-                send_callback=fail,
+            run_sync(
+                view.run_send(
+                    "hello",
+                    [],
+                    0,
+                    view.messages,
+                    None,
+                    "account-thinking",
+                    "standard",
+                    send_callback=fail,
+                )
             )
 
             self.assertEqual(view.status, view.tr("Message not sent"))
@@ -310,7 +313,7 @@ class ProviderUiTests(unittest.TestCase):
                     view.choose_project("@" + gemini + "/notebooks%2Fabcdef")
                     self.assertEqual(view.current_project["name"], "Gemini notebook")
             finally:
-                api.runtime.close()
+                run_sync(api.runtime.aclose)
 
     def test_loading_next_project_page_keeps_previous_pages_and_other_accounts(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -327,7 +330,7 @@ class ProviderUiTests(unittest.TestCase):
                     }
                     view.project_cursor = json.dumps({"chatgpt/default": "page-2"})
                     view._read_in_background = lambda read, success, _failure, **_kwargs: success(
-                        read()
+                        run_sync(read)
                     )
 
                     def load_next(cursor, *, account_keys=None, on_account=None):
@@ -341,7 +344,7 @@ class ProviderUiTests(unittest.TestCase):
 
                     self.assertEqual(set(view.project_items), {first_id, next_id, other_id})
             finally:
-                api.runtime.close()
+                run_sync(api.runtime.aclose)
 
     def test_catalog_and_project_failures_keep_last_good_data_and_offer_retry(self):
         with terminal(
@@ -374,7 +377,7 @@ class ProviderUiTests(unittest.TestCase):
                 "project_id": "g-p-work",
                 "messages": [],
             }
-            with patch.object(view._reads, "submit", side_effect=lambda target: target() or True):
+            with patch.object(view._reads, "submit", side_effect=inline):
                 view.resume_conversation("c1")
             self.assertEqual(view.model, "account-thinking")
             self.assertEqual(view.current_project["name"], "Work")
@@ -413,7 +416,11 @@ class ProviderUiTests(unittest.TestCase):
                     ],
                 },
             }
-            view.run_send("question", [], 0, view.messages, None, "account-thinking", "standard")
+            run_sync(
+                view.run_send(
+                    "question", [], 0, view.messages, None, "account-thinking", "standard"
+                )
+            )
             self.assertEqual(view.model, "account-thinking")
             self.assertEqual(view.last_response_model, "actual-engine")
             self.assertIn("answer", view.render_transcript())
@@ -428,7 +435,7 @@ class ProviderUiTests(unittest.TestCase):
             view.show_project_details("g-p-work")
             view.open_palette()
             read, success = pending.pop()
-            success(read())
+            success(run_sync(read))
             self.assertIs(view.app.layout.current_control, view.palette_search.control)
             self.assertTrue(view.palette_visible)
             view.close_palette()
@@ -438,5 +445,5 @@ class ProviderUiTests(unittest.TestCase):
                 view.resume_conversation("chat")
                 load = submit.call_args.args[0]
             view.open_palette()
-            load()
+            run_sync(load)
             self.assertIs(view.app.layout.current_control, view.palette_search.control)

@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
-import threading
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from itertools import islice
 from typing import Any
 
@@ -17,6 +16,8 @@ from webaiprovider import (
     ThinkingPart,
     WebAIProviderError,
 )
+
+from utils.async_work import blocking, completed
 
 from .shared import (
     _shallow_dataclass,
@@ -301,43 +302,31 @@ class AccountsHistory:
 
     def queue_active(self, key: str, value: str | None) -> None:
         _, remote = origin(value, key)
-        with self._lock:
-            previous = self._active_values.get(key)
-            self._active_pending[key] = remote
-            self._active_values[key] = remote
-            if previous == remote and key in self._active_pending:
-                return
-            self._ensure_active_writer()
-
-    def _ensure_active_writer(self) -> None:
-        if self._active_writer_running or self.closed:
+        if (
+            self.closing
+            or self.closed
+            or (key in self._active_values and self._active_values[key] == remote)
+        ):
             return
-        self._active_writer_running = True
+        self._active_pending[key] = remote
+        self._active_values[key] = remote
+        if self._active_writer_task is None:
+            self._active_writer_task = asyncio.create_task(self._write_active())
 
-        def drain() -> None:
-            while True:
-                with self._lock:
-                    if not self._active_pending:
-                        self._active_writer_running = False
-                        self._active_writer_thread = None
-                        return
-                    account = next(iter(self._active_pending))
-                    target = self._active_pending.pop(account)
+    async def _write_active(self):
+        try:
+            while self._active_pending:
+                account = next(iter(self._active_pending))
+                target = self._active_pending.pop(account)
                 try:
-                    self.set_active(account, target)
+                    await blocking(self.set_active, account, target)
                 except (OSError, ValueError):
                     pass
                 finally:
-                    with self._lock:
-                        if (
-                            account not in self._active_pending
-                            and self._active_values.get(account) == target
-                        ):
-                            self._active_values.pop(account, None)
-
-        thread = threading.Thread(target=drain, name="siope-active-writer", daemon=True)
-        self._active_writer_thread = thread
-        thread.start()
+                    if account not in self._active_pending:
+                        self._active_values.pop(account, None)
+        finally:
+            self._active_writer_task = None
 
     def set_active(self, key: str, value: str | None) -> None:
         _, remote = origin(value, key)
@@ -412,7 +401,7 @@ class AccountsHistory:
         }
         return record
 
-    def list_chats(
+    async def list_chats(
         self,
         selected=None,
         cursor=None,
@@ -429,14 +418,13 @@ class AccountsHistory:
             and (cursors is None or item["key"] in cursors)
         ]
 
-        def page_for(account):
+        async def page_for(account):
             key = account["key"]
             page_cursor = cursors.get(key) if cursors else None
 
-            def fetch():
-                page = self.open_provider(key).chats._fetch_page(
-                    page_cursor, 50, include_projects=True
-                )
+            async def fetch():
+                prov = await self.open_provider(key)
+                page = await prov.chats._fetch_page(page_cursor, 50, include_projects=True)
                 return {
                     "items": [self.chat_record(key, chat) for chat in page.items],
                     "cursor": page.next_cursor,
@@ -445,8 +433,8 @@ class AccountsHistory:
                     and len(page.items) < 50,
                 }
 
-            page = self.read_record(key, "chats", page_cursor, fetch, force, fresh=force)
-            return page if page is not None else fetch()
+            page = await self.read_record(key, "chats", page_cursor, fetch, force, fresh=force)
+            return page if page is not None else await fetch()
 
         def unlisted_pending(items, pending):
             known = {
@@ -456,22 +444,15 @@ class AccountsHistory:
                 item for item in pending if (item.get("remote_id") or item.get("id")) not in known
             ]
 
-        futures_map = {}
         pages_map = {}
-        with ThreadPoolExecutor(max_workers=min(6, max(1, len(accounts)))) as pool:
-            for account in accounts:
-                fut = pool.submit(page_for, account)
-                futures_map[fut] = account
-            for future in as_completed(futures_map):
-                acc = futures_map[future]
-                try:
-                    res = future.result()
-                except Exception as error:
-                    res = error
+        async with completed(accounts, page_for, limit=6) as outcomes:
+            async for acc, res in outcomes:
                 pages_map[acc["key"]] = res
                 if on_account_page is not None and isinstance(res, dict):
                     delivered = dict(res)
-                    pending = self._pending_local_branches(acc["key"], res.get("items", ()))
+                    pending = await blocking(
+                        self._pending_local_branches, acc["key"], res.get("items", ())
+                    )
                     if pending and (not cursors or not cursors.get(acc["key"])):
                         extra = unlisted_pending(res.get("items", ()), pending)
                         if extra:
@@ -480,16 +461,16 @@ class AccountsHistory:
                         on_account_page(acc, delivered)
                     except Exception:
                         pass
-        pages = [pages_map[account["key"]] for account in accounts]
         items, errors, next_cursors, failed = [], [], {}, []
-        for account, page in zip(accounts, pages):
+        for account in accounts:
+            page = pages_map[account["key"]]
             if isinstance(page, BaseException):
                 errors.append(account["label"])
                 failed.append(account["key"])
-                items.extend(self._pending_local_branches(account["key"], ()))
+                items.extend(await blocking(self._pending_local_branches, account["key"], ()))
                 continue
             items.extend(page["items"])
-            pending = self._pending_local_branches(account["key"], page["items"])
+            pending = await blocking(self._pending_local_branches, account["key"], page["items"])
             if not cursors or not cursors.get(account["key"]):
                 items.extend(unlisted_pending(page["items"], pending))
             if page["cursor"] is not None:
@@ -501,7 +482,7 @@ class AccountsHistory:
             "failed_accounts": failed,
         }
 
-    def load(
+    async def load(
         self, value: str, key: str, force: bool = False, *, window: bool = False, window_limit=None
     ):
         key, remote = origin(value, key)
@@ -510,32 +491,33 @@ class AccountsHistory:
         if archive and archive.deleted(key, "conversation", remote):
             raise RemoteNotFound("Bu sohbet sağlayıcıdan silindi")
 
-        cached = self.cached_window(key, remote, limit=window_limit) if archive else None
+        cached = (
+            await blocking(self.cached_window, key, remote, limit=window_limit) if archive else None
+        )
         pending_branch = bool(
             cached
             and isinstance(cached.get("pending_branch"), dict)
             and cached.get("branch_unanswered", True)
             and archive
             and remote
-            and archive.is_pending_branch(key, remote)
+            and await blocking(archive.is_pending_branch, key, remote)
         )
         if cached and pending_branch:
             return cached
 
-        def fetch():
+        async def fetch():
             try:
-                prov = self.open_provider(key)
-                chat, responses = prov.chats.get_with_responses(
+                prov = await self.open_provider(key)
+                chat, responses = await prov.chats.get_with_responses(
                     remote, limit=None, include_projects=True
                 )
             except RemoteNotFound:
                 if archive:
-                    archive.delete(key, "conversation", remote)
+                    await blocking(archive.delete, key, "conversation", remote)
                 raise
-            self._cache_chat_handle(key, chat)
-            return self._record_from_chat(key, remote, chat, responses)
+            return await blocking(self._record_from_chat, key, remote, chat, responses)
 
-        return self.read_record(
+        return await self.read_record(
             key, "conversation", remote, fetch, force, window=window, window_limit=window_limit
         )
 
@@ -548,7 +530,7 @@ class AccountsHistory:
             record["project_id"] = previous.get("project_id")
         return record
 
-    def delete(self, value: str, key: str, kind: str = "conversation"):
+    async def delete(self, value: str, key: str, kind: str = "conversation"):
         context, remote = origin(value, key)
         if context != key or kind not in ("conversation", "container") or not remote:
             raise ValueError("Silinecek kayıt seçili hesaba ait olmalı")
@@ -562,25 +544,25 @@ class AccountsHistory:
 
         archive = self.archive()
         members = (
-            archive.repository.container_members(key, remote)
+            await blocking(archive.repository.container_members, key, remote)
             if kind == "container" and archive
             else set()
         )
         confirmed_children = None
 
-        with self._account_gate(key):
-            prov = self.open_provider(key)
+        async with self._account_gate(key):
+            prov = await self.open_provider(key)
             try:
                 if kind == "conversation":
-                    prov.chats.delete(remote)
+                    await prov.chats.delete(remote)
                 else:
-                    prov.projects.delete(remote)
+                    await prov.projects.delete(remote)
             except RemoteNotFound:
                 try:
                     if kind == "conversation":
-                        prov.chats.get(remote, include_projects=True, metadata_only=True)
+                        await prov.chats.get(remote, include_projects=True, metadata_only=True)
                     else:
-                        prov.projects.get(remote)
+                        await prov.projects.get(remote)
                 except RemoteNotFound:
                     pass
                 else:
@@ -591,9 +573,11 @@ class AccountsHistory:
                 self._forget_chat_handle(key, remote)
             elif kind == "container" and members:
 
-                def confirm(child):
+                async def confirm(child):
                     try:
-                        chat = prov.chats.get(child, include_projects=True, metadata_only=True)
+                        chat = await prov.chats.get(
+                            child, include_projects=True, metadata_only=True
+                        )
                         return child if chat.metadata.get("is_visible") is False else None
                     except RemoteNotFound:
                         return child
@@ -603,14 +587,15 @@ class AccountsHistory:
                 confirmed_children = set()
                 children = iter(members)
                 while batch := tuple(islice(children, 4)):
-                    with ThreadPoolExecutor(max_workers=len(batch)) as pool:
-                        for child, res in zip(batch, pool.map(confirm, batch)):
-                            if res is not None:
-                                confirmed_children.add(res)
+                    confirmed_children.update(
+                        result
+                        for result in await asyncio.gather(*(confirm(c) for c in batch))
+                        if result is not None
+                    )
 
         try:
             removed = (
-                archive.delete(key, kind, remote, children=confirmed_children)
+                await blocking(archive.delete, key, kind, remote, children=confirmed_children)
                 if archive
                 else [(key, kind, remote)]
             )
@@ -620,9 +605,11 @@ class AccountsHistory:
                         self._chat_projects.pop(member_key, None)
             for _, target_kind, target in removed:
                 if target_kind == "conversation":
-                    pointer = archive.get(key, "pointer", "active") if archive else None
+                    pointer = (
+                        await blocking(archive.get, key, "pointer", "active") if archive else None
+                    )
                     if isinstance(pointer, dict) and pointer.get("remote") == target:
-                        self.set_active(key, None)
+                        await blocking(self.set_active, key, None)
                     self._chat_projects.pop((key, target), None)
         except OSError as error:
             raise RuntimeError(
@@ -630,7 +617,7 @@ class AccountsHistory:
             ) from error
         return {"removed": [identity(a, r) for a, _, r in removed], "kind": kind}
 
-    def branch_chat(self, key: str, conversation_id: str, message_id: str):
+    async def branch_chat(self, key: str, conversation_id: str, message_id: str):
         context, remote = origin(conversation_id, key)
         if context != key or not remote:
             raise ValueError("The conversation belongs to a different account")
@@ -641,21 +628,21 @@ class AccountsHistory:
         archive = self.archive()
         if archive and archive.deleted(key, "conversation", remote):
             raise RemoteNotFound("The conversation was deleted")
-        source = self.cached_window(key, remote) or {}
+        source = await blocking(self.cached_window, key, remote) or {}
         with self._lock:
             if key in self._session_changes:
                 raise RuntimeError("Account verification is still running")
             self._sending[key] = self._sending.get(key, 0) + 1
 
         try:
-            with self._account_gate(key):
+            async with self._account_gate(key):
                 if not self.enabled(key.split("/")[0]):
                     raise ValueError("Provider is disabled")
                 if archive and archive.deleted(key, "conversation", remote):
                     raise RemoteNotFound("The conversation was deleted")
-                chat = self._chat_handle(key, remote)
-                branched = chat.branch(message_id)
-            record = self.chat_record(key, branched)
+                chat = await self._chat_handle(key, remote)
+                branched = await chat.branch(message_id)
+            record = await blocking(self.chat_record, key, branched)
             if record["remote_id"] == remote:
                 raise WebAIProviderError("The provider did not create a separate conversation")
             if not record["messages"] and source.get("messages"):
@@ -682,9 +669,9 @@ class AccountsHistory:
             native_preview = isinstance(record.get("pending_branch"), dict)
             if native_preview:
                 record["branch_unanswered"] = True
-            self.cache_conversation(key, record, make_active=False)
+            await blocking(self.cache_conversation, key, record, make_active=False)
             if archive and native_preview:
-                archive.mark_pending_branch(key, record["remote_id"])
+                await blocking(archive.mark_pending_branch, key, record["remote_id"])
             return record
         finally:
             with self._lock:

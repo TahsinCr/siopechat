@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import json
-import threading
 import time
 import uuid
 from datetime import datetime
 
 from accounts import origin
 from utils import clipboard
+from utils.async_work import blocking, invoke
 
 from ..markdown import (
     artifact_items,
@@ -73,10 +73,10 @@ class MessageComponent:
         self.background_jobs += 1
         self.app.invalidate()
 
-        def rename() -> None:
+        async def rename() -> None:
             error_text = None
             try:
-                rename_callback(conversation_id, title)
+                await invoke(rename_callback, conversation_id, title)
             except Exception as error:
                 error_text = str(error)
 
@@ -124,9 +124,9 @@ class MessageComponent:
         self.status = self.tr("Reading image from clipboard…")
         self.app.invalidate()
 
-        def upload() -> None:
+        async def upload() -> None:
             try:
-                data = clipboard.read_png()
+                data = await blocking(clipboard.read_png)
                 if len(data) < 24:
                     raise RuntimeError("clipboard PNG is truncated")
                 width = int.from_bytes(data[16:20], "big")
@@ -134,7 +134,7 @@ class MessageComponent:
                 if width < 1 or height < 1:
                     raise RuntimeError("clipboard PNG has invalid dimensions")
                 name = datetime.now().strftime("clipboard-%Y%m%d-%H%M%S.png")
-                attachment = upload_image(data, name, "image/png", width, height)
+                attachment = await invoke(upload_image, data, name, "image/png", width, height)
                 if not isinstance(attachment, dict) or not attachment.get("id"):
                     raise RuntimeError("image upload returned no file ID")
                 message = None
@@ -845,9 +845,11 @@ class MessageComponent:
         self.status = self.tr("Creating branch…")
         self.app.invalidate()
 
-        def work():
+        async def work():
             try:
-                record = self.account_service.branch_chat(key, conversation_id, message["id"])
+                record = await invoke(
+                    self.account_service.branch_chat, key, conversation_id, message["id"]
+                )
             except Exception as error:
                 reason = str(error)
 
@@ -898,9 +900,7 @@ class MessageComponent:
             provider_id = key.split("/", 1)[0]
 
             def read():
-                return service.list_chats(selected={provider_id}, force=True, account_keys={key})[
-                    "items"
-                ]
+                return service.list_chats(selected={provider_id}, force=True, account_keys={key})
 
         def listed(result):
             items = result.get("items", []) if isinstance(result, dict) else result
@@ -991,8 +991,7 @@ class MessageComponent:
             else self.tr("Sending edited message…")
         )
         self.scroll_bottom()
-        thread = threading.Thread(
-            target=self.run_send,
+        self._start_send(
             args=(
                 prompt.strip(),
                 [],
@@ -1011,6 +1010,4 @@ class MessageComponent:
                 "message_id": message["id"],
                 "rollback": rollback,
             },
-            daemon=True,
         )
-        thread.start()

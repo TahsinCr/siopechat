@@ -148,6 +148,8 @@ class ChatView(
         self.change_setting = change_setting
         self.load_preferences = load_preferences
         self.session_store = None
+        self._pending_session: dict | None = None
+        self._session_writer: asyncio.Task | None = None
         self.session_restored = False
         self._restoring_session = False
         self.session_action = session_action
@@ -231,6 +233,7 @@ class ChatView(
         self.stop_confirmation_tab_id: str | None = None
         from ..background import BackgroundReads
 
+        self._send_tasks: set[asyncio.Task] = set()
         self._reads = BackgroundReads()
         self._render_reads = BackgroundReads(workers=4, capacity=32)
         self._operations = BackgroundReads(workers=2, capacity=16)
@@ -398,7 +401,7 @@ class ChatView(
     def render_prompt(self) -> FormattedText:
         return FormattedText([("class:prompt", " › ")])
 
-    def run(self) -> None:
+    async def run(self) -> None:
         def started() -> None:
             self.event_loop = asyncio.get_running_loop()
             self.app.create_background_task(self.animate_activity())
@@ -439,48 +442,38 @@ class ChatView(
             from prompt_toolkit.patch_stdout import patch_stdout
 
             with patch_stdout(raw=True):
-                self.app.run(pre_run=started)
+                await self.app.run_async(pre_run=started)
         finally:
             try:
-                self.close_background_work(wait=False)
+                await self.close_background_work()
                 self._persist_session()
-                if self.forget_temporary and not self.busy:
-                    temp_ids = [
-                        tab["conversation_id"]
-                        for tab in self.tabs
-                        if tab.get("temporary") and tab.get("conversation_id")
-                    ]
-                    if len(temp_ids) == 1:
-                        try:
-                            self.forget_temporary(temp_ids[0])
-                        except Exception:
-                            pass
-                    elif temp_ids:
-                        from concurrent.futures import ThreadPoolExecutor
-
-                        def _forget(cid: str) -> None:
-                            try:
-                                self.forget_temporary(cid)
-                            except Exception:
-                                pass
-
-                        with ThreadPoolExecutor(max_workers=min(4, len(temp_ids))) as pool:
-                            list(pool.map(_forget, temp_ids))
+                if self._session_writer is not None:
+                    await self._session_writer
+                if self.forget_temporary:
+                    for tab in self.tabs:
+                        if tab.get("temporary") and tab.get("conversation_id"):
+                            self.forget_temporary(tab["conversation_id"])
             finally:
-                if self.account_service and hasattr(self.account_service, "begin_shutdown"):
-                    self.account_service.begin_shutdown()
-                self.close_background_work(wait=True)
                 if self.action_cleanup:
                     self.action_cleanup()
 
-    def close_background_work(self, *, wait=False) -> None:
-        """Stop TUI-owned work before its application services are closed."""
-        self._reads.close(wait=wait)
-        self._render_reads.close(wait=wait)
-        self._operations.close(wait=wait)
+    async def close_background_work(self) -> None:
+        """Drain terminal mutations and cancel reads before closing its services."""
+        self._reads.close(cancel=True)
+        self._render_reads.close(cancel=True)
+        self._operations.close()
+        for tab in self.tabs + self.background_tabs:
+            self._cancel_connection(tab.get("connection"))
+        await asyncio.gather(
+            self._reads.drain(),
+            self._render_reads.drain(),
+            self._operations.drain(),
+            *self._send_tasks,
+            return_exceptions=True,
+        )
 
 
-def run_tui(
+async def run_tui(
     list_conversations: ListConversations,
     load_conversation: LoadConversation,
     send_prompt: SendPrompt,
@@ -534,7 +527,7 @@ def run_tui(
     if initial_session is not None:
         view.restore_session(initial_session)
     initial_messages = None
-    view.run()
+    await view.run()
     from .sending import send_timing_report, timing_enabled
 
     if timing_enabled():

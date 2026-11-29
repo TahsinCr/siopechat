@@ -3,9 +3,9 @@
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
-from webaiprovider import GeminiWebAIProvider, WebAIAccount
+from webaiprovider import AsyncGeminiWebAIProvider, WebAIAccount
 from webaiprovider.resources.message.protocol import (
     ConversationBound,
     ResponseComplete,
@@ -13,6 +13,8 @@ from webaiprovider.resources.message.protocol import (
 )
 from webaiprovider.resources.model.model import EffortOption, Model, ModelCatalog, ModelCatalogState
 from webaiprovider.resources.project.types import ProjectData
+
+from tests.async_support import run_sync
 
 
 class AccountNativeTests(unittest.TestCase):
@@ -27,13 +29,15 @@ class AccountNativeTests(unittest.TestCase):
             try:
                 accounts = api.get("accounts")
                 key = accounts.add("gemini", "Native fixture")
-                provider = GeminiWebAIProvider(
+                provider = AsyncGeminiWebAIProvider(
                     WebAIAccount(key.split("/")[1], "gemini", accounts.credentials(key)),
-                    notebooks=SimpleNamespace(get=lambda pid: ProjectData(pid, "Notebook")),
+                    notebooks=SimpleNamespace(
+                        get=AsyncMock(side_effect=lambda pid: ProjectData(pid, "Notebook"))
+                    ),
                 )
                 provider._opened = True
                 provider._connect = Mock(side_effect=AssertionError("SDK must not send"))
-                provider._load_catalog = Mock(
+                provider._load_catalog = AsyncMock(
                     return_value=ModelCatalog(
                         ModelCatalogState.AVAILABLE,
                         (
@@ -48,7 +52,7 @@ class AccountNativeTests(unittest.TestCase):
                 )
                 requests = []
 
-                def stream(request):
+                async def stream(request):
                     requests.append(request)
                     if not request.conversation_id:
                         self.assertEqual(request.project_id, "notebooks/abcdef")
@@ -61,16 +65,18 @@ class AccountNativeTests(unittest.TestCase):
                 provider._temporary["temporary_fixture"] = ["temporary_fixture"]
                 accounts._providers[key] = provider
                 delivered = []
-                result = accounts.send(
-                    key,
-                    None,
-                    "Question",
-                    [],
-                    delivered.append,
-                    lambda _: None,
-                    model="gemini-flash",
-                    effort="standard",
-                    project_id=identity(key, "notebooks/abcdef"),
+                result = run_sync(
+                    accounts.send(
+                        key,
+                        None,
+                        "Question",
+                        [],
+                        delivered.append,
+                        lambda _: None,
+                        model="gemini-flash",
+                        effort="standard",
+                        project_id=identity(key, "notebooks/abcdef"),
+                    )
                 )
                 self.assertIsNone(result["cache_warning"])
                 record = accounts.cached(key, "c_abcdef")
@@ -88,15 +94,17 @@ class AccountNativeTests(unittest.TestCase):
                     ),
                     "Answer",
                 )
-                accounts.send(
-                    key,
-                    result["conversation_id"],
-                    "Follow-up",
-                    [],
-                    delivered.append,
-                    lambda _: None,
-                    model="gemini-flash",
-                    effort="standard",
+                run_sync(
+                    accounts.send(
+                        key,
+                        result["conversation_id"],
+                        "Follow-up",
+                        [],
+                        delivered.append,
+                        lambda _: None,
+                        model="gemini-flash",
+                        effort="standard",
+                    )
                 )
                 continued = accounts.cached(key, "c_abcdef")
                 self.assertEqual(continued["project_id"], identity(key, "notebooks/abcdef"))
@@ -108,4 +116,4 @@ class AccountNativeTests(unittest.TestCase):
                 accounts.callbacks(key)["forget_temporary"](identity(key, "temporary_fixture"))
                 self.assertNotIn("temporary_fixture", provider._temporary)
             finally:
-                api.runtime.close()
+                run_sync(api.runtime.aclose)

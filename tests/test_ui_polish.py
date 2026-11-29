@@ -7,7 +7,7 @@ import unittest
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 from prompt_toolkit.application.current import set_app
 from prompt_toolkit.data_structures import Point
@@ -25,6 +25,7 @@ from webaiprovider.transport.base import Transport
 
 from bootstrap import create_application
 from tests import tui_support as interaction
+from tests.async_support import run_sync
 from tests.tui_support import ResizableOutput, click, immediate, terminal
 from tui.styles import ICONS
 from tui.widgets import TranscriptControl, TranscriptGutter
@@ -339,17 +340,21 @@ class PolishTests(unittest.TestCase):
                 key = accounts.add("chatgpt", "ChatGPT")
                 accounts.set_active(key, "other")
                 chat = Mock()
-                chat._move_to = Mock(return_value=SimpleNamespace(id="chat"))
-                chat.move_to = Mock(return_value=SimpleNamespace(id="chat"))
-                prov = Mock(opened=True, capabilities={Capability.PROJECT_MEMBERSHIP}, close=Mock())
+                chat._move_to = AsyncMock(return_value=SimpleNamespace(id="chat"))
+                chat.move_to = AsyncMock(return_value=SimpleNamespace(id="chat"))
+                prov = Mock(
+                    opened=True, capabilities={Capability.PROJECT_MEMBERSHIP}, close=AsyncMock()
+                )
                 accounts._providers[key] = prov
                 accounts._chats[key, "chat"] = chat
                 chat.provider = prov
-                accounts.callbacks(key)["move_conversation"](f"@{key}/chat", f"@{key}/g-p-work")
+                run_sync(
+                    accounts.callbacks(key)["move_conversation"](f"@{key}/chat", f"@{key}/g-p-work")
+                )
                 chat.move_to.assert_called_once_with("g-p-work")
                 self.assertEqual(accounts.active_conversation(key), "other")
             finally:
-                api.runtime.close()
+                run_sync(api.runtime.aclose)
 
 
 class FocusTests(unittest.IsolatedAsyncioTestCase):

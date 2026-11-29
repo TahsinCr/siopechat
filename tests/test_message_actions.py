@@ -1,12 +1,14 @@
 """Message mutation durability, tab ownership and asynchronous UI behavior."""
 
+import asyncio
 import json
 import tempfile
 import threading
 import unittest
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from webaiprovider.core.timing import SendTiming
 from webaiprovider.resources.chat.types import Conversation
@@ -21,6 +23,7 @@ from webaiprovider.resources.project.types import ProjectData
 
 from archive import Archive, Files, SQLiteRepository, merge_conversation
 from tests.account_fixture import configured_application
+from tests.async_support import async_fake, inline, run_sync
 from tests.tui_support import immediate, terminal
 from tui.markdown import transcript_fragments, visible_chat_message, visible_chat_messages
 
@@ -31,7 +34,7 @@ class MutationArchiveTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         root = Path(folder.name)
         self.archive = Archive(SQLiteRepository(root / "archive.sqlite3"), Files(root / "files"))
-        self.addCleanup(self.archive.close)
+        self.addCleanup(run_sync, self.archive.aclose)
 
     def test_provider_refresh_keeps_reply_settings_and_files_through_sqlite_reload(self):
 
@@ -155,12 +158,16 @@ class MutationArchiveTests(unittest.TestCase):
                 raise RuntimeError("test release timeout")
             return old
 
-        self.archive.read("chatgpt/default", "conversation", "chat", fetch, force=True, wait=False)
+        run_sync(
+            self.archive.read(
+                "chatgpt/default", "conversation", "chat", async_fake(fetch), force=True, wait=False
+            )
+        )
         self.assertTrue(started.wait(2))
         future = next(iter(self.archive._pending.values()))
         self.archive.replace_history("chatgpt/default", "chat", fresh)
         release.set()
-        future.result(timeout=3)
+        run_sync(asyncio.wait_for(future, 3))
         self.assertEqual(
             self.archive.get("chatgpt/default", "conversation", "chat")["messages"],
             fresh["messages"],
@@ -449,7 +456,7 @@ class MutationAccountsTests(unittest.TestCase):
                 received = []
                 edited = False
 
-                def stream(request):
+                async def stream(request):
                     nonlocal edited
                     received.append(request)
                     edited = True
@@ -501,17 +508,19 @@ class MutationAccountsTests(unittest.TestCase):
                 provider = accounts.provider("chatgpt/default")
                 provider._opened = True
                 provider._stream_provider_events = stream
-                provider._get_chat_data = get_chat
+                provider._get_chat_data = async_fake(get_chat)
                 accounts._providers["chatgpt/default"] = provider
-                result = accounts.send(
-                    "chatgpt/default",
-                    "chat",
-                    "Changed",
-                    [],
-                    lambda event: None,
-                    lambda connection: None,
-                    action="edit",
-                    message_id="old-user",
+                result = run_sync(
+                    accounts.send(
+                        "chatgpt/default",
+                        "chat",
+                        "Changed",
+                        [],
+                        lambda event: None,
+                        lambda connection: None,
+                        action="edit",
+                        message_id="old-user",
+                    )
                 )
                 self.assertEqual(received[0].action, MessageAction.EDIT)
                 saved = archive.get("chatgpt/default", "conversation", "chat")
@@ -520,7 +529,7 @@ class MutationAccountsTests(unittest.TestCase):
                 self.assertEqual(result["conversation_id"], "@chatgpt/default/chat")
                 self.assertEqual(result["history"]["messages"][-1]["text"], "New answer")
             finally:
-                api.runtime.close()
+                run_sync(api.runtime.aclose)
 
     def test_grok_confirmed_edit_replaces_archive_and_preserves_tree(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -556,7 +565,7 @@ class MutationAccountsTests(unittest.TestCase):
                 received = []
                 edited = False
 
-                def stream(request):
+                async def stream(request):
                     nonlocal edited
                     received.append(request)
                     edited = True
@@ -607,17 +616,19 @@ class MutationAccountsTests(unittest.TestCase):
                 provider = accounts.provider(grok)
                 provider._opened = True
                 provider._stream_provider_events = stream
-                provider._get_chat_data = get_chat
+                provider._get_chat_data = async_fake(get_chat)
                 accounts._providers[grok] = provider
-                result = accounts.send(
-                    grok,
-                    "grok-chat",
-                    "Edited question",
-                    [],
-                    lambda event: None,
-                    lambda connection: None,
-                    action="edit",
-                    message_id="u0",
+                result = run_sync(
+                    accounts.send(
+                        grok,
+                        "grok-chat",
+                        "Edited question",
+                        [],
+                        lambda event: None,
+                        lambda connection: None,
+                        action="edit",
+                        message_id="u0",
+                    )
                 )
                 self.assertEqual(received[0].action, MessageAction.EDIT)
                 self.assertEqual(received[0].message_id, "u0")
@@ -628,7 +639,7 @@ class MutationAccountsTests(unittest.TestCase):
                 self.assertEqual(result["history"]["messages"][0]["actions"], ["edit"])
                 self.assertEqual(result["history"]["messages"][1]["actions"], ["retry"])
             finally:
-                api.runtime.close()
+                run_sync(api.runtime.aclose)
 
     def test_pending_branch_reopens_offline_and_binds_only_after_accepted_first_turn(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -651,7 +662,7 @@ class MutationAccountsTests(unittest.TestCase):
                     metadata={"pending_branch": {"conversation_id": cid, "message_id": mid}},
                 )
 
-            def stream(request):
+            async def stream(request):
                 requests.append(request)
                 yield ConversationBound("persisted")
                 yield TextReplacement("New answer", "final")
@@ -673,21 +684,25 @@ class MutationAccountsTests(unittest.TestCase):
 
             provider = accounts.provider("chatgpt/default")
             provider._opened = True
-            provider._branch_chat_data = branch_chat
+            provider._branch_chat_data = async_fake(branch_chat)
             provider._stream_provider_events = stream
-            provider._get_chat_data = get_chat
+            provider._get_chat_data = async_fake(get_chat)
             accounts._providers["chatgpt/default"] = provider
-            record = accounts.branch_chat("chatgpt/default", "source", "a")
-            reopened = accounts.load(record["id"], "chatgpt/default", force=True, window=True)
+            record = run_sync(accounts.branch_chat("chatgpt/default", "source", "a"))
+            reopened = run_sync(
+                accounts.load(record["id"], "chatgpt/default", force=True, window=True)
+            )
             self.assertEqual(reopened["messages"][0]["text"], "Original")
             self.assertEqual(reads, [])
-            result = accounts.send(
-                "chatgpt/default",
-                record["id"],
-                "Continue",
-                [],
-                lambda event: None,
-                lambda connection: None,
+            result = run_sync(
+                accounts.send(
+                    "chatgpt/default",
+                    record["id"],
+                    "Continue",
+                    [],
+                    lambda event: None,
+                    lambda connection: None,
+                )
             )
             self.assertEqual(requests[0].conversation_id, "preview")
             self.assertEqual(
@@ -738,10 +753,10 @@ class MutationAccountsTests(unittest.TestCase):
 
             provider = accounts.provider(key)
             provider._opened = True
-            provider._branch_chat_data = branch_chat
-            provider._get_chat_data = get_chat
+            provider._branch_chat_data = async_fake(branch_chat)
+            provider._get_chat_data = async_fake(get_chat)
             accounts._providers[key] = provider
-            branch = accounts.branch_chat(key, "c_source", "answer")
+            branch = run_sync(accounts.branch_chat(key, "c_source", "answer"))
             self.assertFalse(branch.get("pending_local_branch"))
             self.assertEqual(archive.pending_branches(key), [])
 
@@ -749,11 +764,11 @@ class MutationAccountsTests(unittest.TestCase):
             archive.mark_pending_branch(key, "c_branch")
             self.assertEqual(accounts._pending_local_branches(key, []), [])
 
-            def fetch_now(account, kind, remote, fetch, force=False, **options):
-                return fetch()
+            async def fetch_now(account, kind, remote, fetch, force=False, **options):
+                return await fetch()
 
             with patch.object(accounts, "read_record", side_effect=fetch_now):
-                reopened = accounts.load(branch["id"], key, force=True, window=True)
+                reopened = run_sync(accounts.load(branch["id"], key, force=True, window=True))
             self.assertEqual(reads, ["c_branch"])
             self.assertEqual(reopened["remote_id"], "c_branch")
 
@@ -777,7 +792,7 @@ class MutationAccountsTests(unittest.TestCase):
             requests = []
             retried = False
 
-            def stream(request):
+            async def stream(request):
                 nonlocal retried
                 requests.append(request)
                 retried = True
@@ -815,17 +830,19 @@ class MutationAccountsTests(unittest.TestCase):
             provider = accounts.provider("chatgpt/default")
             provider._opened = True
             provider._stream_provider_events = stream
-            provider._get_chat_data = get_chat
+            provider._get_chat_data = async_fake(get_chat)
             accounts._providers["chatgpt/default"] = provider
-            result = accounts.send(
-                "chatgpt/default",
-                "chat",
-                "",
-                [],
-                lambda event: None,
-                lambda connection: None,
-                action="retry",
-                message_id="a",
+            result = run_sync(
+                accounts.send(
+                    "chatgpt/default",
+                    "chat",
+                    "",
+                    [],
+                    lambda event: None,
+                    lambda connection: None,
+                    action="retry",
+                    message_id="a",
+                )
             )
             self.assertEqual(requests[0].action, MessageAction.RETRY)
             self.assertEqual(requests[0].prompt, "Original")
@@ -857,7 +874,7 @@ class MessageToolbarTests(unittest.TestCase):
         with terminal(initial_messages=messages) as (view, _):
             tab = view.tabs[view.active_tab]
             target = view.messages[4]
-            with patch("tui.chat.messages.threading.Thread") as worker:
+            with patch.object(view, "_start_send") as worker:
                 view._submit_message_action(tab, target, "retry", "Retry this prompt")
 
             submitted = worker.call_args.kwargs["args"][3]
@@ -871,14 +888,14 @@ class MessageToolbarTests(unittest.TestCase):
                 [message.get("id") for message in view.messages[:-1]],
                 ["user-0", "answer-0", "user-1"],
             )
-            worker.return_value.start.assert_called_once_with()
+            worker.assert_called_once()
 
     def test_conversation_copy_reads_all_sql_pages_and_runs_in_background(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         root = Path(folder.name)
         archive = Archive(SQLiteRepository(root / "archive.sqlite3"), Files(root / "files"))
-        self.addCleanup(archive.close)
+        self.addCleanup(partial(run_sync, archive.aclose))
         key, conversation_id = "chatgpt/default", "@chatgpt/default/chat"
         archived = [
             {
@@ -1023,19 +1040,21 @@ class MessageToolbarTests(unittest.TestCase):
             other["messages"] = [{"role": "user", "text": "Other chat"}]
             view._dispatch_ui = lambda callback: callback()
             target.update(messages=pending, busy=True)
-            view.run_send(
-                "",
-                [],
-                0,
-                pending,
-                "chat",
-                "model",
-                None,
-                target_tab=target,
-                send_callback=Mock(side_effect=RuntimeError("provider refused")),
-                message_action="retry",
-                message_id="a",
-                rollback=(original, None),
+            run_sync(
+                view.run_send(
+                    "",
+                    [],
+                    0,
+                    pending,
+                    "chat",
+                    "model",
+                    None,
+                    target_tab=target,
+                    send_callback=Mock(side_effect=RuntimeError("provider refused")),
+                    message_action="retry",
+                    message_id="a",
+                    rollback=(original, None),
+                )
             )
             self.assertEqual(target["messages"], original)
             self.assertEqual(other["messages"][0]["text"], "Other chat")
@@ -1118,7 +1137,7 @@ class MessageToolbarTests(unittest.TestCase):
             raw_answer = dict(message)
             view.tabs[0]["messages"][0] = raw_answer
             view.messages = view.tabs[0]["messages"]
-            view.forms.open = Mock()
+            view.forms.open = AsyncMock()
             open_link_list = view.forms.open_link_list
             captured = {}
 
@@ -1302,7 +1321,7 @@ class MessageToolbarTests(unittest.TestCase):
                 }
             )
             view._dispatch_ui = lambda callback: callback()
-            with patch.object(view._reads, "submit", side_effect=lambda read: read() or True):
+            with patch.object(view._reads, "submit", side_effect=inline):
                 view.resume_conversation("saved")
 
             self.assertEqual(view.conversation_id, "saved")

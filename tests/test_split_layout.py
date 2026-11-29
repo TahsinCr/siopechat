@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from tests import tui_support as interaction
-from tui.workspaces.panes import SplitLayout, _Pane
+from tui.workspaces import SplitLayout, _Pane
 
 
 class SplitTests(unittest.IsolatedAsyncioTestCase):
@@ -27,8 +27,7 @@ class SplitTests(unittest.IsolatedAsyncioTestCase):
                 await self.settle(lambda: v.transcript_window.render_info is not None)
                 self.assertEqual(v.layout_controller.columns(), 2)
                 pane = next(iter(v.layout_controller._panes.values()))
-                pane.transcript_rows(1)
-                self.assertTrue(pane.message_ranges)
+                await self.settle(lambda: pane.message_ranges)
                 self.assertEqual(pane.body.left_margins, [])
                 self.assertIs(pane.body.get_line_prefix, pane.transcript_gutter)
                 self.assertLess(v.main_width(), v.workspace_width())

@@ -37,7 +37,7 @@ class TabSessionStore:
             "layout": layout if isinstance(layout, dict) else None,
         }
 
-    def save(self, tabs: list[dict], active_tab: int, layout: dict | None = None) -> None:
+    def snapshot(self, tabs: list[dict], active_tab: int, layout: dict | None = None) -> dict:
         saved = [
             (index, descriptor)
             for index, tab in enumerate(tabs)
@@ -53,14 +53,17 @@ class TabSessionStore:
             )
         else:
             active_index = 0
+        return {
+            "version": _VERSION,
+            "tabs": [descriptor for _, descriptor in saved],
+            "active_tab": active_index,
+            "layout": layout,
+        }
+
+    def write(self, snapshot: dict) -> None:
         atomic_json_write(
             self.path,
-            {
-                "version": _VERSION,
-                "tabs": [descriptor for _, descriptor in saved],
-                "active_tab": active_index,
-                "layout": layout,
-            },
+            snapshot,
             separators=(",", ":"),
             allow_nan=False,
             prefix=".session-",

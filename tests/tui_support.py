@@ -10,6 +10,7 @@ from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.mouse_events import MouseButton, MouseEvent, MouseEventType
 from prompt_toolkit.output import DummyOutput
 
+from tests.async_support import run_sync
 from tui.chat import ChatView
 
 
@@ -26,14 +27,42 @@ def terminal(output=None, **callbacks):
     ):
         view = ChatView(lambda: [], lambda _: {}, lambda *_: {}, **callbacks)
         try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = None
+
+        operations = view._operations
+        original_queue = None
+        if loop is None:
+            queue = getattr(view.account_service, "queue_active", None)
+            if callable(queue):
+                original_queue = queue
+                view.account_service.queue_active = lambda *a: run_sync(queue, *a)
+            for background in (view._reads, view._render_reads, view._operations):
+                submit = background.submit
+                background.submit = lambda work, submit=submit: run_sync(submit, work)
+            start = view._start_send
+            view._start_send = lambda **options: run_sync(start, **options)
+        try:
             yield view, pipe
         finally:
-            view.close_background_work(wait=True)
+            if loop is None:
+                view._operations = (
+                    operations if not hasattr(view._operations, "drain") else view._operations
+                )
+                try:
+                    run_sync(view.close_background_work)
+                finally:
+                    if original_queue is not None:
+                        view.account_service.queue_active = original_queue
+            else:
+                for background in (view._reads, view._render_reads, view._operations):
+                    background.close(cancel=True)
 
 
 def immediate(read, success, failure, **kwargs):
     try:
-        success(read())
+        success(run_sync(read))
     except Exception as error:
         failure(str(error))
 

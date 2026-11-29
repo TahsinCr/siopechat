@@ -5,10 +5,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from webaiprovider import ClaudeWebAIProvider
+from webaiprovider import AsyncClaudeWebAIProvider
 from webaiprovider.providers.claude.records import conversation
 
 from tests.account_fixture import configured_application as create_application
+from tests.async_support import run_sync
 
 CHAT = "12345678-abcd-1234-abcd-123456789abc"
 PROJECT = "87654321-abcd-1234-abcd-123456789abc"
@@ -74,14 +75,16 @@ class ClaudeAccountsTests(unittest.TestCase):
                     "accounts.sessions._launch_or_open_cdp_browser",
                     return_value={"opened": True},
                 ) as launch:
-                    self.assertTrue(accounts.session_action(key, "connect_browser")["opened"])
+                    self.assertTrue(
+                        run_sync(accounts.session_action(key, "connect_browser"))["opened"]
+                    )
                     launch.assert_called_once_with(
                         accounts._cdp_url_for("chatgpt/default"),
                         accounts.directory(key) / "chrome-profile",
                         "https://claude.ai/",
                     )
             finally:
-                api.runtime.close()
+                run_sync(api.runtime.aclose)
 
     def test_shared_browser_has_independent_account_records_and_verification(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -94,7 +97,7 @@ class ClaudeAccountsTests(unittest.TestCase):
                     accounts._cdp_url_for("chatgpt/default"),
                 )
                 self.assertNotEqual(accounts.directory(key), accounts.directory("chatgpt/default"))
-                self.assertIsInstance(accounts.provider(key), ClaudeWebAIProvider)
+                self.assertIsInstance(accounts.provider(key), AsyncClaudeWebAIProvider)
                 accounts.credentials(key).save({})
                 accounts._remember_verification(key)
                 with patch.object(accounts, "browser_connected", return_value=False):
@@ -105,4 +108,4 @@ class ClaudeAccountsTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     accounts.add("claude", "Wrong", browser_account=key)
             finally:
-                api.runtime.close()
+                run_sync(api.runtime.aclose)

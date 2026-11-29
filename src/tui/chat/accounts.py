@@ -7,6 +7,7 @@ from webaiprovider.resources.model.model import ModelCatalogState
 
 from accounts import origin
 from accounts.shared import PROVIDERS, AccountCatalog
+from utils.async_work import invoke
 
 from ..library import SORT_OPTIONS
 from ..styles import ICONS
@@ -55,9 +56,16 @@ class AccountComponent:
             self.set_active_conversation = lambda value: self.account_service.queue_active(
                 key, value
             )
-        self.list_conversations = lambda: self.account_service.list_chats(
-            self.provider_filter, account_keys=self.account_filter
-        )["items"]
+
+        async def list_conversations():
+            page = await invoke(
+                self.account_service.list_chats,
+                self.provider_filter,
+                account_keys=self.account_filter,
+            )
+            return page["items"]
+
+        self.list_conversations = list_conversations
         self.list_history_page = lambda cursor=None, on_account_page=None: (
             self.account_service.list_chats(
                 self.provider_filter,
@@ -266,6 +274,7 @@ class AccountComponent:
                 success,
                 lambda reason: setattr(self, "status", self.tr("Silme işlemi: ") + reason),
                 session_bound=False,
+                mutate=True,
             )
 
         self.forms.confirm(title, submit)

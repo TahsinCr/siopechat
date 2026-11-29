@@ -4,6 +4,7 @@ from webaiprovider import Capability
 
 from accounts import origin
 from accounts.shared import PROVIDERS
+from utils.async_work import invoke
 
 from .file_selection import browse_form_field
 from .styles import ICONS
@@ -26,7 +27,7 @@ class ProjectPanel:
     def can_create(self):
         return bool(self.accounts())
 
-    def work(self, title, read, success):
+    def work(self, title, read, success, *, mutate=False):
         v = self.view
         if self.pending:
             v.status = self.view.tr("Proje işlemi sürüyor")
@@ -46,7 +47,7 @@ class ProjectPanel:
             v.status = self.view.tr("Proje işlemi: ") + str(reason)
             v.app.invalidate()
 
-        v._read_in_background(read, completed, failed, session_bound=False)
+        v._read_in_background(read, completed, failed, session_bound=False, mutate=mutate)
 
     def label(self, key):
         account = next(i for i in self.view.account_service.items() if i["key"] == key)
@@ -90,6 +91,7 @@ class ProjectPanel:
                         values.get("memory", "default"),
                     ),
                     self.updated,
+                    mutate=True,
                 )
 
             self.view.forms.open(self.view.tr("Yeni proje · ") + self.label(key), fields, submit)
@@ -121,10 +123,14 @@ class ProjectPanel:
             return
         key, _ = origin(value, v.account_key)
 
-        def read():
+        async def read():
             service = v.account_service
-            details = project if project is not None else service.project_details(key, value)
-            return details, service.project_options(key, value)
+            details = (
+                project
+                if project is not None
+                else await invoke(service.project_details, key, value)
+            )
+            return details, await invoke(service.project_options, key, value)
 
         self.work(
             self.view.tr("Proje seçenekleri okunuyor…"),
@@ -171,6 +177,7 @@ class ProjectPanel:
                     self.view.tr("Proje kaydediliyor…"),
                     lambda: self.view.account_service.change_project(key, value, **changes),
                     self.updated,
+                    mutate=True,
                 )
 
             self.view.forms.open(
@@ -235,6 +242,7 @@ class ProjectPanel:
                             key, value, "add_source", kind=kind, **values
                         ),
                         self.updated,
+                        mutate=True,
                     )
 
                 actions = (
@@ -284,6 +292,7 @@ class ProjectPanel:
                         key, value, "remove_source", resource_id=values["resource"]
                     ),
                     self.updated,
+                    mutate=True,
                 )
 
             self.view.forms.open(

@@ -6,6 +6,14 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 Release versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html);
 Python distributions use the corresponding PEP 440 version (`1.6.1b0` for `v1.6.1-beta`).
 
+## [Unreleased]
+
+### Changed
+
+- Run terminal, CLI, and provider operations on a shared asynchronous event loop. Stream replies through the native asynchronous WebAI Provider client and keep account refresh concurrency bounded.
+- Keep blocking SQLite, browser integration, and rendering work off the event loop. Coalesce tab-session saves and keep remotely fetched full histories out of the application chat handle cache.
+- Cancel background reads during terminal shutdown and finish accepted writes before closing the archive.
+
 ## [1.6.1-beta] - 2026-11-28
 
 ### Added

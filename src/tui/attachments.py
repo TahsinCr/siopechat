@@ -7,6 +7,8 @@ from pathlib import Path
 
 from webaiprovider.resources.message.attachment import fit_attachments
 
+from utils.async_work import blocking, invoke
+
 from .file_selection import browse_form_field
 
 
@@ -337,7 +339,7 @@ class AttachmentPicker:
         view.background_jobs += 1
         view.status = view.tr("Dosya yükleniyor") + "…"
 
-        def work():
+        async def work():
             uploaded, errors = [], []
             for index, item in enumerate(selected, 1):
                 view._dispatch_ui(
@@ -351,10 +353,10 @@ class AttachmentPicker:
                     )
                 )
                 try:
-                    current = Path(item["path"]).stat()
+                    current = await blocking(Path(item["path"]).stat)
                     if self._stat_signature(current) != item.get("source_signature"):
                         raise ValueError("Dosya ön kontrolden sonra değişti; yeniden seçin")
-                    result = callback(item["path"])
+                    result = await invoke(callback, item["path"])
                     if not isinstance(result, dict):
                         raise TypeError("Sağlayıcı dosya kaydı döndürmedi")
                     result = dict(result)
@@ -403,7 +405,7 @@ class AttachmentPicker:
             view.status = str(reason)
             view.app.invalidate()
 
-        view._read_in_background(work, success, failure, session_bound=False)
+        view._read_in_background(work, success, failure, session_bound=False, mutate=True)
 
     @staticmethod
     def _size(value):

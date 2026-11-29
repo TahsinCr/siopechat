@@ -171,7 +171,7 @@ class AsyncPagingUITests(unittest.IsolatedAsyncioTestCase):
                         view._render_reads.close()
                         view._operations.close()
             finally:
-                archive.close()
+                (await archive.aclose())
 
     async def test_short_thought_page_stays_still_after_leaving_large_answer(self):
         import asyncio
@@ -243,7 +243,7 @@ class AsyncPagingUITests(unittest.IsolatedAsyncioTestCase):
                         view._render_reads.close()
                         view._operations.close()
             finally:
-                archive.close()
+                (await archive.aclose())
 
     async def test_running_terminal_pages_both_edges_and_keeps_the_draft(self):
         import asyncio

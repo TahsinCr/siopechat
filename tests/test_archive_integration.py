@@ -6,7 +6,7 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from webaiprovider.resources.chat.types import Conversation
 from webaiprovider.resources.message.protocol import (
@@ -17,6 +17,7 @@ from webaiprovider.resources.message.protocol import (
 
 from accounts.shared import AccountCatalog, CatalogChoice, CatalogModel, ModelCatalogState
 from tests.account_fixture import configured_application as create_application
+from tests.async_support import async_fake, inline, run_sync
 from tests.tui_support import immediate, terminal
 from tui.history import prepare_archive_snapshot
 
@@ -26,7 +27,7 @@ class ArchiveIntegrationTests(unittest.TestCase):
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.api = create_application(Path(self.folder.name))
-        self.addCleanup(self.api.runtime.close)
+        self.addCleanup(run_sync, self.api.runtime.aclose)
         self.accounts = self.api.get("accounts")
         self.gemini = self.accounts.add("gemini", "Gemini")
 
@@ -54,7 +55,7 @@ class ArchiveIntegrationTests(unittest.TestCase):
                 }
 
             view.list_history_page = list_page
-            with patch.object(view._reads, "submit", side_effect=lambda work: (work(), True)[1]):
+            with patch.object(view._reads, "submit", side_effect=inline):
                 view.refresh_sidebar()
             self.assertEqual(observed, [1, 1])
             self.assertEqual(
@@ -73,14 +74,18 @@ class ArchiveIntegrationTests(unittest.TestCase):
         provider = Mock(
             _opened=True,
             opened=True,
-            chats=Mock(get_with_responses=Mock(return_value=(SimpleNamespace(metadata={}), []))),
+            chats=Mock(
+                get_with_responses=AsyncMock(return_value=(SimpleNamespace(metadata={}), []))
+            ),
         )
         with (
             patch.object(self.accounts, "provider", return_value=provider),
             patch.object(self.accounts, "chat_record", return_value=record),
         ):
-            page = self.accounts.callbacks("chatgpt/default")["load_conversation"](
-                "@chatgpt/default/cold"
+            page = run_sync(
+                self.accounts.callbacks("chatgpt/default")["load_conversation"](
+                    "@chatgpt/default/cold"
+                )
             )
         self.assertEqual([m["id"] for m in page["messages"]], [str(i) for i in range(75, 100)])
         self.assertEqual(page["history_window"], {"start": 75, "end": 100, "total": 100})
@@ -96,7 +101,7 @@ class ArchiveIntegrationTests(unittest.TestCase):
                 patch.object(
                     self.accounts, "cached_window", side_effect=TypeError("broken cache")
                 ) as read,
-                patch.object(view._reads, "submit", side_effect=lambda work: (work(), True)[1]),
+                patch.object(view._reads, "submit", side_effect=inline),
             ):
                 view.resume_conversation("@chatgpt/default/cold")
             read.assert_called_once_with("chatgpt/default", "cold", limit=25)
@@ -113,7 +118,7 @@ class ArchiveIntegrationTests(unittest.TestCase):
             with (
                 patch.object(self.accounts, "cached_window", return_value=None),
                 patch.object(view, "load_conversation", return_value=record),
-                patch.object(view._reads, "submit", side_effect=lambda work: (work(), True)[1]),
+                patch.object(view._reads, "submit", side_effect=inline),
             ):
                 view.resume_conversation("@chatgpt/default/cold")
             self.assertEqual(len(view.messages), 35)
@@ -205,7 +210,7 @@ class ArchiveIntegrationTests(unittest.TestCase):
                 "items": [plain],
                 "cursor": None,
             }
-            with patch.object(view._reads, "submit", side_effect=lambda work: work() or True):
+            with patch.object(view._reads, "submit", side_effect=inline):
                 view.refresh_sidebar()
             self.assertEqual(view.sidebar_items[0]["project_id"], pid)
             view.history_cursor = "next"
@@ -388,9 +393,7 @@ class ArchiveIntegrationTests(unittest.TestCase):
                 with (
                     patch.object(self.accounts, "cached", return_value=cached),
                     patch.object(self.accounts, "load", return_value=body),
-                    patch.object(
-                        view._reads, "submit", side_effect=lambda target: target() or True
-                    ),
+                    patch.object(view._reads, "submit", side_effect=inline),
                 ):
                     view.resume_conversation(body["id"])
                 self.assertEqual(view.account_key, key)
@@ -408,11 +411,10 @@ class ArchiveIntegrationTests(unittest.TestCase):
             view.input.text = "Hello"
             sent = Mock(return_value={"conversation_id": "new"})
             view.send_prompt = sent
-            with patch(
-                "tui.chat.composer.threading.Thread",
-                side_effect=lambda **kw: Mock(
-                    start=lambda: kw["target"](*kw.get("args", ()), **kw.get("kwargs", {}))
-                ),
+            with patch.object(
+                view,
+                "_start_send",
+                side_effect=lambda *, args, kwargs: run_sync(view.run_send, *args, **kwargs),
             ):
                 view.submit_prompt()
             sent.assert_called_once()
@@ -455,7 +457,7 @@ class ArchiveIntegrationTests(unittest.TestCase):
         provider = self.accounts.provider(self.gemini)
         provider._opened = True
 
-        def stream(request):
+        async def stream(request):
             yield TextReplacement("Answer")
             yield ConversationBound("one")
             yield ResponseComplete()
@@ -464,7 +466,7 @@ class ArchiveIntegrationTests(unittest.TestCase):
         self.accounts._providers[self.gemini] = provider
         archive = self.api.get("archive")
         archive.repository.append_turn = Mock(side_effect=OSError("disk full"))
-        result = self.accounts.send(self.gemini, None, "Question", [], Mock(), Mock())
+        result = run_sync(self.accounts.send(self.gemini, None, "Question", [], Mock(), Mock()))
         self.assertTrue(result["conversation_id"].endswith("/one"))
         self.assertTrue(result["cache_warning"])
 
@@ -473,7 +475,7 @@ class ArchiveIntegrationTests(unittest.TestCase):
         source = root / "notes.txt"
         source.write_text("Research source")
 
-        def stream(request):
+        async def stream(request):
             self.assertNotIn("path", request.attachments[0])
             yield TextReplacement("Answer")
             yield ConversationBound("one")
@@ -485,13 +487,15 @@ class ArchiveIntegrationTests(unittest.TestCase):
         provider.attachment_policy = lambda: {"max_files": 10, "max_bytes": 1024}
         self.accounts._providers["chatgpt/default"] = provider
         self.accounts._attachment_paths["chatgpt/default", "file1"] = str(source)
-        self.accounts.send(
-            "chatgpt/default",
-            None,
-            "Question",
-            [{"id": "file1", "name": "notes.txt"}],
-            Mock(),
-            Mock(),
+        run_sync(
+            self.accounts.send(
+                "chatgpt/default",
+                None,
+                "Question",
+                [{"id": "file1", "name": "notes.txt"}],
+                Mock(),
+                Mock(),
+            )
         )
         archive = self.api.get("archive")
         resource = archive.resources("chatgpt/default", "conversation", "one")[0]
@@ -502,7 +506,7 @@ class ArchiveIntegrationTests(unittest.TestCase):
         self.assertTrue(source.exists())
 
     def test_cached_startup_revalidates_active_chat_without_resetting_draft(self):
-        self.accounts.load = Mock(return_value={"id": "one", "messages": []})
+        self.accounts.load = AsyncMock(return_value={"id": "one", "messages": []})
         with terminal(account_service=self.accounts) as (view, _):
             view._read_in_background = immediate
             view.apply_archive_updates = Mock()
@@ -519,7 +523,7 @@ class ArchiveIntegrationTests(unittest.TestCase):
     def test_delayed_refresh_uses_its_original_conversation_and_account(self):
         active_id = "@chatgpt/default/active"
         target_id = f"@{self.gemini}/new-chat"
-        self.accounts.load = Mock(return_value={"id": target_id, "messages": []})
+        self.accounts.load = AsyncMock(return_value={"id": target_id, "messages": []})
         with terminal(account_service=self.accounts) as (view, _):
             view.conversation_id = active_id
             view.account_key = "chatgpt/default"
@@ -582,11 +586,11 @@ class ArchiveIntegrationTests(unittest.TestCase):
                 "history_window": {"start": 0, "end": 0, "total": 0},
             }
         )
-        self.accounts.load = Mock(return_value={"id": conversation_id, "messages": []})
+        self.accounts.load = AsyncMock(return_value={"id": conversation_id, "messages": []})
         with terminal(account_service=self.accounts) as (view, _):
             view._read_in_background = immediate
             view._dispatch_ui = lambda callback: callback()
-            with patch.object(view._reads, "submit", side_effect=lambda work: (work(), True)[1]):
+            with patch.object(view._reads, "submit", side_effect=inline):
                 view.resume_conversation(conversation_id)
 
         self.accounts.load.assert_called_once_with(
@@ -613,7 +617,7 @@ class ArchiveIntegrationTests(unittest.TestCase):
                 "messages": [{"id": "old", "role": "assistant", "text": "Cached"}],
             }
         )
-        self.accounts.load = Mock(
+        self.accounts.load = AsyncMock(
             return_value={
                 "id": conversation_id,
                 "title": "Cached chat",
@@ -626,7 +630,7 @@ class ArchiveIntegrationTests(unittest.TestCase):
         with terminal(account_service=self.accounts) as (view, _):
             view._dispatch_ui = lambda callback: callback()
             view.archive_service = Mock(return_value=None)
-            with patch.object(view._reads, "submit", side_effect=lambda work: (work(), True)[1]):
+            with patch.object(view._reads, "submit", side_effect=inline):
                 view.resume_conversation(conversation_id)
 
         self.accounts.load.assert_called_once_with(
@@ -690,11 +694,11 @@ class ArchiveIntegrationTests(unittest.TestCase):
 
         provider = self.accounts.provider(self.gemini)
         provider._opened = True
-        provider._get_chat_data = get_chat
+        provider._get_chat_data = async_fake(get_chat)
         self.accounts._providers[self.gemini] = provider
         started = time.monotonic()
         try:
-            self.assertEqual(self.accounts.load("one", self.gemini)["title"], "Saved")
+            self.assertEqual(run_sync(self.accounts.load("one", self.gemini))["title"], "Saved")
             self.assertLess(time.monotonic() - started, 0.1)
         finally:
             release.set()

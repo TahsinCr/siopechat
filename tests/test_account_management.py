@@ -4,10 +4,11 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from settings import Settings
 from tests.account_fixture import configured_application as create_application
+from tests.async_support import run_sync
 from tests.tui_support import immediate, terminal
 
 
@@ -43,7 +44,7 @@ class EmptyAccountStartupTests(unittest.TestCase):
                     "Personal",
                 )
             finally:
-                api.runtime.close()
+                run_sync(api.runtime.aclose)
 
 
 class AccountManagementTests(unittest.TestCase):
@@ -51,7 +52,7 @@ class AccountManagementTests(unittest.TestCase):
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.api = create_application(Path(self.folder.name))
-        self.addCleanup(self.api.runtime.close)
+        self.addCleanup(run_sync, self.api.runtime.aclose)
         self.accounts = self.api.get("accounts")
         self.gemini = self.accounts.add("gemini", "Gemini personal")
 
@@ -91,8 +92,10 @@ class AccountManagementTests(unittest.TestCase):
         self.accounts._providers[self.gemini] = Mock(
             capabilities=frozenset({Capability.PROJECTS}),
             opened=True,
-            forget_session=Mock(return_value=SessionStatus(SessionState.LOGIN_REQUIRED, False)),
-            close=Mock(),
+            forget_session=AsyncMock(
+                return_value=SessionStatus(SessionState.LOGIN_REQUIRED, False)
+            ),
+            close=AsyncMock(),
             transport=Mock(authenticated=True),
         )
 
@@ -101,14 +104,15 @@ class AccountManagementTests(unittest.TestCase):
 
         with patch.object(self.accounts, "read_record", side_effect=cached_read):
             self.assertEqual(
-                self.accounts.list_chats(account_keys={self.gemini})["items"], chat_page["items"]
+                run_sync(self.accounts.list_chats(account_keys={self.gemini}))["items"],
+                chat_page["items"],
             )
             self.assertEqual(
-                self.accounts.all_projects(account_keys={self.gemini})["items"],
+                run_sync(self.accounts.all_projects(account_keys={self.gemini}))["items"],
                 project_page["items"],
             )
 
-        self.accounts.session_action(self.gemini, "logout")
+        run_sync(self.accounts.session_action(self.gemini, "logout"))
 
         self.assertFalse(self.accounts.status(self.gemini)["authenticated"])
         self.assertEqual(archive.get(self.gemini, "chats", ""), chat_page)
@@ -120,7 +124,7 @@ class AccountManagementTests(unittest.TestCase):
         )
         self.assertIsNone(self.accounts.cached(self.gemini, "chat"))
         with self.assertRaisesRegex(ValueError, "yeniden doğrulanmalı"):
-            self.accounts.load("chat", self.gemini)
+            run_sync(self.accounts.load, "chat", self.gemini)
         with terminal(account_service=self.accounts) as (view, _):
             view.restore_session(
                 {
@@ -136,16 +140,21 @@ class AccountManagementTests(unittest.TestCase):
             self.assertNotEqual(view.tabs[view.active_tab]["tab_id"], "logged-out-tab")
             self.assertIsNone(view.tabs[view.active_tab]["conversation_id"])
         with patch.object(self.accounts, "read_record", side_effect=cached_read):
-            self.assertEqual(self.accounts.list_chats(account_keys={self.gemini})["items"], [])
-            self.assertEqual(self.accounts.all_projects(account_keys={self.gemini})["items"], [])
+            self.assertEqual(
+                run_sync(self.accounts.list_chats(account_keys={self.gemini}))["items"], []
+            )
+            self.assertEqual(
+                run_sync(self.accounts.all_projects(account_keys={self.gemini}))["items"], []
+            )
 
         self.accounts._remember_verification(self.gemini)
         with patch.object(self.accounts, "read_record", side_effect=cached_read):
             self.assertEqual(
-                self.accounts.list_chats(account_keys={self.gemini})["items"], chat_page["items"]
+                run_sync(self.accounts.list_chats(account_keys={self.gemini}))["items"],
+                chat_page["items"],
             )
             self.assertEqual(
-                self.accounts.all_projects(account_keys={self.gemini})["items"],
+                run_sync(self.accounts.all_projects(account_keys={self.gemini}))["items"],
                 project_page["items"],
             )
 
@@ -179,7 +188,9 @@ class AccountManagementTests(unittest.TestCase):
             )
             self.assertEqual(archive.get(self.gemini, "chats", ""), chat_page)
             with patch.object(self.accounts, "read_record", side_effect=cached_read):
-                self.assertEqual(self.accounts.list_chats(account_keys={self.gemini})["items"], [])
+                self.assertEqual(
+                    run_sync(self.accounts.list_chats(account_keys={self.gemini}))["items"], []
+                )
             self.assertIn("devre dışı", view.session_dialog.render_state().casefold())
 
             view.session_dialog.action_layout()
@@ -188,7 +199,8 @@ class AccountManagementTests(unittest.TestCase):
         self.assertTrue(self.accounts.item(self.gemini)["account_enabled"])
         with patch.object(self.accounts, "read_record", side_effect=cached_read):
             self.assertEqual(
-                self.accounts.list_chats(account_keys={self.gemini})["items"], chat_page["items"]
+                run_sync(self.accounts.list_chats(account_keys={self.gemini}))["items"],
+                chat_page["items"],
             )
 
     def test_rename_preserves_identity_credentials_and_preferences(self):
@@ -242,7 +254,7 @@ class AccountManagementTests(unittest.TestCase):
         keep.parent.mkdir(parents=True, exist_ok=True)
         keep.write_text("local history")
         self.accounts._remember_verification(key)
-        self.accounts.remove(key)
+        run_sync(self.accounts.remove(key))
         self.assertFalse(path.exists())
         self.assertTrue(keep.exists())
         data = Settings(self.api.settings.path).snapshot()["accounts"]
@@ -261,7 +273,7 @@ class AccountManagementTests(unittest.TestCase):
             patch.object(self.accounts.settings, "_commit", side_effect=OSError("disk full")),
         ):
             with self.assertRaisesRegex(OSError, "disk full"):
-                self.accounts.remove(self.gemini)
+                run_sync(self.accounts.remove(self.gemini))
 
         delete.assert_not_called()
         self.assertIn(self.gemini, [item["key"] for item in self.accounts.items()])
@@ -271,7 +283,7 @@ class AccountManagementTests(unittest.TestCase):
         before = self.accounts.settings.snapshot()["accounts"]
         with patch.object(self.accounts.repository, "delete", side_effect=OSError("db locked")):
             with self.assertRaisesRegex(OSError, "db locked"):
-                self.accounts.remove(self.gemini)
+                run_sync(self.accounts.remove(self.gemini))
 
         self.assertEqual(self.accounts.settings.snapshot()["accounts"], before)
         self.assertIn(self.gemini, [item["key"] for item in self.accounts.items()])
@@ -279,11 +291,11 @@ class AccountManagementTests(unittest.TestCase):
     def test_last_enabled_account_and_busy_account_are_not_removed(self):
         self.accounts._sending[self.gemini] = 1
         with self.assertRaises(RuntimeError):
-            self.accounts.remove(self.gemini)
+            run_sync(self.accounts.remove(self.gemini))
         self.accounts._sending[self.gemini] = 0
-        self.accounts.remove(self.gemini)
+        run_sync(self.accounts.remove(self.gemini))
         with self.assertRaisesRegex(ValueError, "Son etkin hesap"):
-            self.accounts.remove("chatgpt/default")
+            run_sync(self.accounts.remove("chatgpt/default"))
         self.assertEqual(len(self.accounts.items()), 1)
 
     def test_account_click_updates_index_focus_and_target_for_profile_actions(self):

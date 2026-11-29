@@ -1,5 +1,6 @@
 """Account identity, cache isolation and terminal routing without real sessions."""
 
+import asyncio
 import json
 import os
 import subprocess
@@ -8,10 +9,11 @@ import time
 import unittest
 from concurrent.futures import CancelledError, ThreadPoolExecutor
 from dataclasses import asdict
+from functools import partial
 from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from webaiprovider import AccountPaused, RateLimited
 from webaiprovider.collections import Page
@@ -28,6 +30,7 @@ from webaiprovider.resources.project.types import ProjectData
 
 from accounts import Accounts, identity, origin
 from tests.account_fixture import configured_application as create_application
+from tests.async_support import async_fake, run_sync
 
 
 class AccountTests(unittest.TestCase):
@@ -35,7 +38,7 @@ class AccountTests(unittest.TestCase):
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.api = create_application(Path(self.folder.name))
-        self.addCleanup(self.api.runtime.close)
+        self.addCleanup(run_sync, self.api.runtime.aclose)
         self.accounts = self.api.get("accounts")
         self.gemini = self.accounts.add("gemini", "Personal Gemini")
 
@@ -51,10 +54,10 @@ class AccountTests(unittest.TestCase):
             return set_active(key, value)
 
         with patch.object(self.accounts, "set_active", side_effect=pause_write):
-            self.accounts.queue_active(self.gemini, "chat-selected-last")
+            run_sync(self.accounts.queue_active, self.gemini, "chat-selected-last")
             self.assertTrue(entered.wait(2))
             closer = ThreadPoolExecutor(max_workers=1)
-            closing = closer.submit(self.accounts.close)
+            closing = closer.submit(partial(run_sync, self.accounts.aclose))
             try:
                 release.set()
                 closing.result(5)
@@ -62,13 +65,13 @@ class AccountTests(unittest.TestCase):
                 release.set()
                 closer.shutdown(wait=True)
 
-        self.api.runtime.close()
+        run_sync(self.api.runtime.aclose)
         restarted = create_application(Path(self.folder.name))
         try:
             fresh_accounts = restarted.get("accounts")
             self.assertEqual(fresh_accounts.active_conversation(self.gemini), "chat-selected-last")
         finally:
-            restarted.runtime.close()
+            run_sync(restarted.runtime.aclose)
 
     def test_project_refresh_reports_each_provider_as_soon_as_it_finishes(self):
         fast_key, slow_key = "chatgpt/fast", "claude/slow"
@@ -79,9 +82,9 @@ class AccountTests(unittest.TestCase):
         slow_release, fast_ready = Event(), Event()
         reported = []
 
-        def list_projects(key, cursor, force):
+        async def list_projects(key, cursor, force):
             if key == slow_key:
-                slow_release.wait(2)
+                await asyncio.to_thread(slow_release.wait, 2)
             return {"items": [{"id": f"@{key}/project", "name": key}], "cursor": None}
 
         service = SimpleNamespace(
@@ -99,7 +102,9 @@ class AccountTests(unittest.TestCase):
                 fast_ready.set()
 
         with ThreadPoolExecutor(max_workers=1) as caller:
-            pending = caller.submit(Accounts.all_projects, service, on_account=on_account)
+            pending = caller.submit(
+                partial(run_sync, Accounts.all_projects), service, on_account=on_account
+            )
             self.assertTrue(fast_ready.wait(1))
             self.assertFalse(pending.done())
             slow_release.set()
@@ -137,7 +142,7 @@ class AccountTests(unittest.TestCase):
         archive.put(self.gemini, "container", remote, cached)
 
         with patch.object(self.accounts, "provider", side_effect=AssertionError("network")):
-            result = self.accounts.project_details(self.gemini, project_id)
+            result = run_sync(self.accounts.project_details(self.gemini, project_id))
 
         self.assertEqual(result["name"], "Cached project")
         self.assertTrue(result["requires_auth"])
@@ -160,7 +165,7 @@ class AccountTests(unittest.TestCase):
     def test_begin_shutdown_cancels_active_provider_stream_promptly(self):
         started, cancelled = Event(), Event()
 
-        def stream(_request):
+        async def stream(_request):
             started.set()
             try:
                 deadline = time.monotonic() + 5.0
@@ -177,7 +182,7 @@ class AccountTests(unittest.TestCase):
                     if stop:
                         break
                     yield TextDelta("", "final")
-                    time.sleep(0.01)
+                    await asyncio.sleep(0.01)
             finally:
                 cancelled.set()
             yield TextDelta("unreachable")
@@ -190,15 +195,21 @@ class AccountTests(unittest.TestCase):
 
         with ThreadPoolExecutor(max_workers=1) as pool:
             pending = pool.submit(
-                self.accounts.send, self.gemini, None, "Question", [], Mock(), Mock()
+                partial(run_sync, self.accounts.send),
+                self.gemini,
+                None,
+                "Question",
+                [],
+                Mock(),
+                Mock(),
             )
             self.assertTrue(started.wait(1))
             self.accounts.begin_shutdown()
-            with self.assertRaises(CancelledError):
+            with self.assertRaises((CancelledError, asyncio.CancelledError)):
                 pending.result(timeout=2)
 
         self.assertTrue(cancelled.wait(1))
-        self.assertEqual(self.accounts._sending.get(self.gemini), 0)
+        self.assertEqual(self.accounts._sending.get(self.gemini, 0), 0)
 
     def test_verification_survives_closed_browser_and_account_service_restart(self):
         self.accounts.credentials(self.gemini).save({"session": "verified test session"})
@@ -216,14 +227,14 @@ class AccountTests(unittest.TestCase):
         self.accounts._remember_verification(self.gemini)
         provider = self.accounts.provider(self.gemini)
         provider._opened = True
-        provider.models = Mock(refresh=Mock(side_effect=RuntimeError("connection refused")))
+        provider.models = Mock(refresh=AsyncMock(side_effect=RuntimeError("connection refused")))
         self.accounts._providers[self.gemini] = provider
         with self.assertRaisesRegex(RuntimeError, "connection refused"):
-            self.accounts.models(self.gemini, force=True)
+            run_sync(self.accounts.models(self.gemini, force=True))
         self.assertTrue(self.accounts.status(self.gemini)["authenticated"])
         provider.models.refresh.side_effect = AccountPaused("Sign in required")
         with self.assertRaises(AccountPaused):
-            self.accounts.models(self.gemini, force=True)
+            run_sync(self.accounts.models(self.gemini, force=True))
         self.assertFalse(self.accounts.status(self.gemini)["authenticated"])
         self.assertTrue(
             self.accounts.repository.get(self.gemini, "verification")["requires_verification"]
@@ -246,18 +257,18 @@ class AccountTests(unittest.TestCase):
         provider = self.accounts.provider(self.gemini)
         provider._opened = True
         provider.models = Mock(
-            list=Mock(side_effect=discover),
-            refresh=Mock(side_effect=discover),
+            list=AsyncMock(side_effect=discover),
+            refresh=AsyncMock(side_effect=discover),
         )
         self.accounts._providers[self.gemini] = provider
         with ThreadPoolExecutor(3) as pool:
-            values = list(pool.map(lambda _: self.accounts.models(self.gemini), range(3)))
+            values = list(pool.map(lambda _: run_sync(self.accounts.models(self.gemini)), range(3)))
         self.assertEqual(provider.models.list.call_count, 1)
         self.assertEqual(values[0].chat_models[0].id, "gemini-test")
         self.assertTrue(all(v == values[0] for v in values))
-        self.assertEqual(self.accounts.models(self.gemini), values[0])
+        self.assertEqual(run_sync(self.accounts.models(self.gemini)), values[0])
         self.assertEqual(provider.models.list.call_count, 1)
-        self.accounts.models(self.gemini, force=True)
+        run_sync(self.accounts.models(self.gemini, force=True))
         self.assertEqual(provider.models.refresh.call_count, 1)
         fresh = Accounts(self.api)
         self.assertEqual(fresh.cached_models(self.gemini), values[0])
@@ -270,7 +281,7 @@ class AccountTests(unittest.TestCase):
             patch("accounts.service.session_exists", return_value=False),
             patch.object(self.accounts, "provider", side_effect=AssertionError("no session")),
         ):
-            self.assertEqual(self.accounts.prepare_enabled(), {})
+            self.assertEqual(run_sync(self.accounts.prepare_enabled()), {})
 
     def test_background_preparation_reports_each_account_without_raising(self):
         selected_key, failed_key = "chatgpt/default", "claude/default"
@@ -281,21 +292,25 @@ class AccountTests(unittest.TestCase):
         ]
         self.accounts.set_active(selected_key, "active-chat")
         self.accounts.set_active(self.gemini, "other-chat")
-        selected = Mock(opened=False, open=Mock(), models=Mock(list=Mock(return_value=[])))
-        other = Mock(opened=False, open=Mock(), models=Mock(list=Mock(return_value=[])))
+        selected = Mock(
+            opened=False, open=AsyncMock(), models=Mock(list=AsyncMock(return_value=[]))
+        )
+        other = Mock(opened=False, open=AsyncMock(), models=Mock(list=AsyncMock(return_value=[])))
         failed = Mock(
             opened=False,
-            open=Mock(side_effect=RuntimeError("offline")),
-            models=Mock(list=Mock(return_value=[])),
+            open=AsyncMock(side_effect=RuntimeError("offline")),
+            models=Mock(list=AsyncMock(return_value=[])),
         )
         providers = {selected_key: selected, self.gemini: other, failed_key: failed}
+        for provider in providers.values():
+            provider.close = AsyncMock()
         self.accounts._providers.update(providers)
         with (
             patch.object(self.accounts, "items", return_value=items),
             patch("accounts.service.session_exists", return_value=True),
             patch.object(self.accounts, "prepare_chat") as prepare_chat,
         ):
-            failures = self.accounts.prepare_enabled(selected_key=selected_key)
+            failures = run_sync(self.accounts.prepare_enabled(selected_key=selected_key))
         self.assertEqual(failures, {failed_key: "offline"})
         selected.open.assert_called_once_with()
         selected.models.list.assert_called_once_with()
@@ -309,24 +324,24 @@ class AccountTests(unittest.TestCase):
         provider = self.accounts.provider(self.gemini)
         provider._opened = True
         provider.models = Mock(
-            list=Mock(return_value=refs),
-            refresh=Mock(side_effect=RuntimeError("offline")),
+            list=AsyncMock(return_value=refs),
+            refresh=AsyncMock(side_effect=RuntimeError("offline")),
         )
         self.accounts._providers[self.gemini] = provider
-        good = self.accounts.models(self.gemini)
+        good = run_sync(self.accounts.models(self.gemini))
         with self.assertRaisesRegex(RuntimeError, "offline"):
-            self.accounts.models(self.gemini, force=True)
+            run_sync(self.accounts.models(self.gemini, force=True))
         self.assertIs(self.accounts.cached_models(self.gemini), good)
 
     def test_failed_catalog_discovery_releases_lock_for_retry(self):
         provider = self.accounts.provider(self.gemini)
         provider._opened = True
-        provider.models = Mock(list=Mock(side_effect=TimeoutError("timed out")))
+        provider.models = Mock(list=AsyncMock(side_effect=TimeoutError("timed out")))
         self.accounts._providers[self.gemini] = provider
         with self.assertRaises(TimeoutError):
-            self.accounts.models(self.gemini)
-        provider.models = Mock(list=Mock(return_value=[ModelRef("gemini", "m", "M")]))
-        self.assertEqual(self.accounts.models(self.gemini).chat_models[0].id, "m")
+            run_sync(self.accounts.models(self.gemini))
+        provider.models = Mock(list=AsyncMock(return_value=[ModelRef("gemini", "m", "M")]))
+        self.assertEqual(run_sync(self.accounts.models(self.gemini)).chat_models[0].id, "m")
 
     def test_history_timeout_isolated_from_other_account(self):
         self.accounts.status = lambda key: {"saved_snapshot": True}
@@ -334,12 +349,12 @@ class AccountTests(unittest.TestCase):
             provider = self.accounts.provider(key)
             provider._opened = True
             provider._list_chats_data = (
-                Mock(side_effect=TimeoutError("timed out"))
+                AsyncMock(side_effect=TimeoutError("timed out"))
                 if key == self.gemini
-                else Mock(return_value=Page((Conversation("chat", "GPT"),)))
+                else AsyncMock(return_value=Page((Conversation("chat", "GPT"),)))
             )
             self.accounts._providers[key] = provider
-        page = self.accounts.list_chats()
+        page = run_sync(self.accounts.list_chats())
         self.assertEqual(len(page["items"]), 1)
         self.assertEqual(page["errors"], ["Personal Gemini"])
 
@@ -351,6 +366,16 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(config["accounts"]["active"], self.gemini)
         self.assertNotIn("default", config["providers"])
         self.assertNotIn("cookie", json.dumps(config))
+
+    def test_chat_handle_cache_evicts_wrappers_that_have_accumulated_history(self):
+        chat = SimpleNamespace(
+            remote_id="old-chat", temporary=False, responses=SimpleNamespace(_turns=[])
+        )
+        self.accounts._cache_chat_handle(self.gemini, chat)
+        self.assertIs(self.accounts._chats[self.gemini, "old-chat"], chat)
+        chat.responses._turns.extend(range(8))
+        self.accounts._cache_chat_handle(self.gemini, chat)
+        self.assertNotIn((self.gemini, "old-chat"), self.accounts._chats)
 
     def test_late_session_result_does_not_change_another_account(self):
         from tests.tui_support import terminal
@@ -376,7 +401,8 @@ class AccountTests(unittest.TestCase):
     def test_default_browser_launch_suppresses_child_output_from_terminal(self):
         with patch("accounts.sessions.subprocess.run", return_value=Mock(returncode=0)) as launch:
             self.assertEqual(
-                self.accounts.session_action(self.gemini, "default_browser"), {"opened": True}
+                run_sync(self.accounts.session_action(self.gemini, "default_browser")),
+                {"opened": True},
             )
         args, kwargs = launch.call_args
         self.assertEqual(args[0][1:4], ["-m", "webbrowser", "-t"])
@@ -393,17 +419,17 @@ class AccountTests(unittest.TestCase):
     def test_default_browser_launch_failure_is_reported(self):
         with patch("accounts.sessions.subprocess.run", return_value=Mock(returncode=1)):
             with self.assertRaisesRegex(RuntimeError, "Tarayıcı açılamadı"):
-                self.accounts.session_action(self.gemini, "default_browser")
+                run_sync(self.accounts.session_action(self.gemini, "default_browser"))
 
     def test_accounts_without_saved_sessions_are_reported_instead_of_silently_omitted(self):
         self.accounts.status = lambda _: {"saved_snapshot": False}
         for key in ("chatgpt/default", self.gemini):
             provider = self.accounts.provider(key)
             provider._opened = True
-            provider._list_chats_data = Mock(side_effect=RuntimeError("No saved session"))
-            provider._list_projects_data = Mock(side_effect=RuntimeError("No saved session"))
+            provider._list_chats_data = AsyncMock(side_effect=RuntimeError("No saved session"))
+            provider._list_projects_data = AsyncMock(side_effect=RuntimeError("No saved session"))
             self.accounts._providers[key] = provider
-        for page in (self.accounts.list_chats(), self.accounts.all_projects()):
+        for page in (run_sync(self.accounts.list_chats()), run_sync(self.accounts.all_projects())):
             self.assertEqual(set(page["failed_accounts"]), {"chatgpt/default", self.gemini})
             self.assertEqual(len(page["errors"]), 2)
             self.assertEqual(page["items"], [])
@@ -419,7 +445,7 @@ class AccountTests(unittest.TestCase):
         for key in ("chatgpt/default", self.gemini):
             provider = self.accounts.provider(key)
             provider._opened = True
-            provider._list_chats_data = Mock(
+            provider._list_chats_data = AsyncMock(
                 return_value=Page(
                     (Conversation("same", key),),
                     "50" if key.startswith("chatgpt") else None,
@@ -427,17 +453,19 @@ class AccountTests(unittest.TestCase):
             )
             self.accounts._providers[key] = provider
         delivered = []
-        page = self.accounts.list_chats(
-            on_account_page=lambda account, value: delivered.append(
-                (account["key"], value["items"])
+        page = run_sync(
+            self.accounts.list_chats(
+                on_account_page=lambda account, value: delivered.append(
+                    (account["key"], value["items"])
+                )
             )
         )
         self.assertEqual(len({item["id"] for item in page["items"]}), 2)
         self.assertEqual({key for key, _ in delivered}, {"chatgpt/default", self.gemini})
         self.assertTrue(all(items for _, items in delivered))
-        filtered = self.accounts.list_chats({"gemini"})
+        filtered = run_sync(self.accounts.list_chats({"gemini"}))
         self.assertEqual([item["provider_id"] for item in filtered["items"]], ["gemini"])
-        self.accounts.list_chats(cursor=page["cursor"])
+        run_sync(self.accounts.list_chats(cursor=page["cursor"]))
         self.accounts._providers["chatgpt/default"]._list_chats_data.assert_called_with(
             cursor="50", limit=50
         )
@@ -457,15 +485,17 @@ class AccountTests(unittest.TestCase):
                 side_effect=[[known, first], [known, first, later]],
             ),
         ):
-            page = self.accounts.list_chats(
-                account_keys=["chatgpt/default"],
-                on_account_page=lambda _account, value: delivered.append(value["items"]),
+            page = run_sync(
+                self.accounts.list_chats(
+                    account_keys=["chatgpt/default"],
+                    on_account_page=lambda _account, value: delivered.append(value["items"]),
+                )
             )
         self.assertEqual([item["id"] for item in delivered[0]], ["known", "first"])
         self.assertEqual([item["id"] for item in page["items"]], ["known", "first", "later"])
 
     def test_send_cache_and_temporary_mode_are_account_scoped(self):
-        def stream(request):
+        async def stream(request):
             yield TextReplacement("Answer")
             yield ConversationBound("same")
             yield ResponseComplete()
@@ -474,12 +504,14 @@ class AccountTests(unittest.TestCase):
         provider._opened = True
         provider._stream_provider_events = stream
         self.accounts._providers[self.gemini] = provider
-        result = self.accounts.send(self.gemini, None, "Q", [], Mock(), Mock())
+        result = run_sync(self.accounts.send(self.gemini, None, "Q", [], Mock(), Mock()))
         self.assertEqual(origin(result["conversation_id"])[0], self.gemini)
         cached = self.accounts.cached(self.gemini, "same")
         self.assertEqual(cached["provider_id"], "gemini")
         self.assertIsNone(self.accounts.cached("chatgpt/default", "same"))
-        self.accounts.send(self.gemini, None, "Private", [], Mock(), Mock(), temporary=True)
+        run_sync(
+            self.accounts.send(self.gemini, None, "Private", [], Mock(), Mock(), temporary=True)
+        )
         # Temporary sends must not replace the durable archived conversation.
         archived = self.accounts.cached(self.gemini, "same")
         self.assertEqual(archived["messages"][0]["text"], "Q")
@@ -490,7 +522,7 @@ class AccountTests(unittest.TestCase):
         self.accounts._remember_verification(self.gemini)
         calls = 0
 
-        def stream(_request):
+        async def stream(_request):
             nonlocal calls
             calls += 1
             if calls == 1:
@@ -505,18 +537,19 @@ class AccountTests(unittest.TestCase):
         self.accounts._providers[self.gemini] = provider
 
         with self.assertRaises(RateLimited):
-            self.accounts.send(self.gemini, None, "Q", [], Mock(), Mock())
+            run_sync(self.accounts.send(self.gemini, None, "Q", [], Mock(), Mock()))
         self.assertTrue(self.accounts.status(self.gemini)["authenticated"])
 
-        provider._stream_provider_events = Mock(side_effect=RateLimited())
+        provider._stream_provider_events = stream
+        calls = 0
         with self.assertRaises(RateLimited) as blocked:
-            self.accounts.send(self.gemini, None, "Q", [], Mock(), Mock())
+            run_sync(self.accounts.send(self.gemini, None, "Q", [], Mock(), Mock()))
         self.assertEqual(blocked.exception.code, "rate_limited")
         self.assertTrue(self.accounts.status(self.gemini)["authenticated"])
         self.assertNotIn(self.gemini, self.accounts._verification_required)
 
     def test_view_callback_failure_does_not_truncate_archived_text_or_reasoning(self):
-        def stream(_request):
+        async def stream(_request):
             yield ConversationBound("callback-case")
             yield TextDelta("old thought", channel="analysis", part_id="thoughts")
             yield TextDelta("discarded", part_id="answer")
@@ -537,7 +570,7 @@ class AccountTests(unittest.TestCase):
             raise RuntimeError("view closed during stream")
 
         with self.assertLogs("accounts", level="WARNING") as logs:
-            self.accounts.send(self.gemini, None, "Question", [], failing_view, Mock())
+            run_sync(self.accounts.send(self.gemini, None, "Question", [], failing_view, Mock()))
             messages = self.accounts.cached(self.gemini, "callback-case")["messages"]
 
         self.assertIn("Detached failing stream observer", logs.output[0])
@@ -552,7 +585,7 @@ class AccountTests(unittest.TestCase):
         )
 
     def test_local_history_failure_keeps_successful_send_and_conversation_identity(self):
-        def stream(_request):
+        async def stream(_request):
             yield ConversationBound("archive-failure")
             yield TextReplacement("accepted response")
             yield ResponseComplete()
@@ -565,7 +598,7 @@ class AccountTests(unittest.TestCase):
         with patch.object(
             self.accounts, "cached_window", side_effect=RuntimeError("local read failed")
         ):
-            result = self.accounts.send(self.gemini, None, "Question", [], Mock(), Mock())
+            result = run_sync(self.accounts.send(self.gemini, None, "Question", [], Mock(), Mock()))
 
         self.assertEqual(result["conversation_id"], identity(self.gemini, "archive-failure"))
         self.assertEqual(result["cache_warning"], "Yanıt alındı ancak yerel geçmiş okunamadı")
@@ -583,7 +616,7 @@ class AccountTests(unittest.TestCase):
                 upload_cancelled.set()
                 return {"id": "uploaded"}
 
-            def stream(_request):
+            async def stream(_request):
                 stream_started.set()
                 yield ConversationBound("should-not-send")
                 yield ResponseComplete()
@@ -594,7 +627,7 @@ class AccountTests(unittest.TestCase):
                 "max_files": 10,
                 "max_bytes": 20 * 1024 * 1024,
             }
-            provider.upload_file = upload
+            provider.upload_file = async_fake(upload)
             provider._stream_provider_events = stream
             self.accounts._providers[self.gemini] = provider
             connections = []
@@ -611,7 +644,7 @@ class AccountTests(unittest.TestCase):
 
             with ThreadPoolExecutor(max_workers=1) as pool:
                 future = pool.submit(
-                    self.accounts.send,
+                    partial(run_sync, self.accounts.send),
                     self.gemini,
                     None,
                     "Question",
@@ -630,21 +663,23 @@ class AccountTests(unittest.TestCase):
                 self.assertTrue(upload_started.wait(2))
                 self.assertEqual(len(connections), 1)
                 connections[0].close()
-                with self.assertRaises(CancelledError):
+                with self.assertRaises((CancelledError, asyncio.CancelledError)):
                     future.result(timeout=3)
 
             self.assertTrue(upload_cancelled.wait(1))
             self.assertFalse(stream_started.is_set())
-            self.assertEqual(self.accounts._sending.get(self.gemini), 0)
+            self.assertEqual(self.accounts._sending.get(self.gemini, 0), 0)
 
     def test_cross_account_project_move_fails_before_provider_call(self):
         provider = self.accounts.provider(self.gemini)
         provider._opened = True
-        provider._move_chat_data = Mock()
+        provider._move_chat_data = AsyncMock()
         self.accounts._providers[self.gemini] = provider
         with self.assertRaises(ValueError):
-            self.accounts.callbacks(self.gemini)["move_conversation"](
-                identity(self.gemini, "chat"), identity("chatgpt/default", "g-p-work")
+            run_sync(
+                self.accounts.callbacks(self.gemini)["move_conversation"](
+                    identity(self.gemini, "chat"), identity("chatgpt/default", "g-p-work")
+                )
             )
         provider._move_chat_data.assert_not_called()
 
@@ -652,7 +687,7 @@ class AccountTests(unittest.TestCase):
         from webaiprovider import AccountPaused
 
         with self.assertRaises(AccountPaused):
-            self.accounts.models(self.gemini)
+            run_sync(self.accounts.models(self.gemini))
         self.assertNotIn(self.gemini, self.accounts._verification_required)
         self.assertIsNone(self.accounts.repository.get(self.gemini, "verification"))
         self.assertTrue(self.accounts.account_is_visible(self.gemini))
@@ -668,11 +703,11 @@ class AccountTests(unittest.TestCase):
             remote_id = "c-1"
             temporary = False
 
-            def prepare(self):
+            async def prepare(self):
                 nonlocal calls
                 calls += 1
                 entered.set()
-                release.wait(2)
+                await asyncio.to_thread(release.wait, 2)
 
         provider = self.accounts.provider(self.gemini)
         provider._opened = True
@@ -681,12 +716,12 @@ class AccountTests(unittest.TestCase):
         setattr(self.accounts._chats[self.gemini, "c-1"], "provider", provider)
 
         t1 = threading.Thread(
-            target=self.accounts.prepare_chat,
+            target=partial(run_sync, self.accounts.prepare_chat),
             args=(self.gemini, identity(self.gemini, "c-1")),
         )
         t1.start()
         self.assertTrue(entered.wait(2))
-        self.accounts.prepare_chat(self.gemini, identity(self.gemini, "c-1"))
+        run_sync(self.accounts.prepare_chat(self.gemini, identity(self.gemini, "c-1")))
         release.set()
         t1.join(timeout=2)
         self.assertEqual(calls, 1)
@@ -694,7 +729,7 @@ class AccountTests(unittest.TestCase):
         with self.accounts._lock:
             self.accounts._sending[self.gemini] = 1
         try:
-            self.accounts.prepare_chat(self.gemini, identity(self.gemini, "c-1"))
+            run_sync(self.accounts.prepare_chat(self.gemini, identity(self.gemini, "c-1")))
         finally:
             with self.accounts._lock:
                 self.accounts._sending[self.gemini] = 0
@@ -748,4 +783,4 @@ class AccountTests(unittest.TestCase):
             self.assertEqual(len(prepared), 2)
             self.assertEqual(prepared[1], (self.gemini, None, identity(self.gemini, "p-1")))
         finally:
-            view.close_background_work(wait=True)
+            run_sync(view.close_background_work())

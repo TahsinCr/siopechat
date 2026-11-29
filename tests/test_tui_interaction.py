@@ -1,7 +1,6 @@
 """Keyboard, input and navigation behavior through Prompt Toolkit."""
 
 import asyncio
-import threading
 import unittest
 from contextlib import nullcontext
 from unittest.mock import Mock, patch
@@ -62,14 +61,14 @@ class InputTests(unittest.IsolatedAsyncioTestCase):
             view.refresh_open_conversation = Mock()
             view.app.create_background_task = lambda coroutine: coroutine.close()
 
-            def run(*, pre_run):
+            async def run(*, pre_run):
                 pre_run()
 
-            view.app.run = run
+            view.app.run_async = run
             with patch(
                 "prompt_toolkit.patch_stdout.patch_stdout", return_value=nullcontext()
             ) as stdout_patch:
-                view.run()
+                (await view.run())
             stdout_patch.assert_called_once_with(raw=True)
 
         service.prepare_enabled.assert_not_called()
@@ -78,50 +77,30 @@ class InputTests(unittest.IsolatedAsyncioTestCase):
         view.refresh_provider_catalog.assert_called_once_with()
         view.refresh_sidebar.assert_called_once_with()
 
-    async def test_shutdown_cancels_provider_work_before_draining_tui_workers(self):
+    async def test_shutdown_cancels_reads_and_drains_started_mutations(self):
         with terminal() as (view, _pipe):
+            started, read_started, released = (asyncio.Event() for _ in range(3))
             steps = []
-            view.account_service = Mock()
-            started, cancelled = threading.Event(), threading.Event()
 
-            def operation():
+            async def operation():
                 started.set()
-                if cancelled.wait(3):
-                    steps.append("operation finished")
+                await released.wait()
+                steps.append("write")
 
-            def cancel():
-                steps.append("cancel")
-                cancelled.set()
+            async def read():
+                read_started.set()
+                try:
+                    await asyncio.Future()
+                finally:
+                    steps.append("read cancelled")
+                    released.set()
 
-            view.account_service.begin_shutdown.side_effect = cancel
-            self.assertTrue(view._operations.submit(operation))
-            self.assertTrue(started.wait(2))
-            view._persist_session = Mock(side_effect=lambda: steps.append("persist"))
-            view.action_cleanup = Mock(side_effect=lambda: steps.append("actions"))
-            close_background_work = view.close_background_work
-
-            def close_workers(*, wait=False):
-                steps.append(("workers", wait))
-                close_background_work(wait=wait)
-
-            view.close_background_work = close_workers
-            view.app.run = lambda **_kwargs: None
-
-            with patch("prompt_toolkit.patch_stdout.patch_stdout", return_value=nullcontext()):
-                view.run()
-
-            self.assertEqual(
-                [step for step in steps if step != "operation finished"],
-                [
-                    ("workers", False),
-                    "persist",
-                    "cancel",
-                    ("workers", True),
-                    "actions",
-                ],
-            )
-            self.assertLess(steps.index("cancel"), steps.index("operation finished"))
-            self.assertLess(steps.index("operation finished"), steps.index("actions"))
+            view._operations.submit(operation)
+            view._reads.submit(read)
+            await started.wait()
+            await read_started.wait()
+            await view.close_background_work()
+            self.assertEqual(steps, ["read cancelled", "write"])
 
     async def test_settings_tab_can_switch_reopen_and_close_with_global_keys(self):
         with terminal(settings_rows=lambda: []) as (view, pipe):

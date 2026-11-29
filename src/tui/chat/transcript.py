@@ -842,6 +842,7 @@ class TranscriptComponent:
             completed,
             failed,
             session_bound=False,
+            mutate=True,
         )
 
     def select_message(self, index):

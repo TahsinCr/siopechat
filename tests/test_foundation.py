@@ -13,7 +13,7 @@ from settings import Settings
 from tui.application import register_workspace_actions
 from tui.lang import Catalog
 from tui.settings import SettingsPanel
-from tui.workspaces import Workspaces
+from workspaces import Workspaces
 
 
 class FoundationTests(unittest.TestCase):

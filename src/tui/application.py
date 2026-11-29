@@ -27,13 +27,13 @@ def register_workspace_actions(api, workspaces) -> None:
             Action(
                 action_id,
                 f"Workspace: {command}",
-                lambda cmd=command, **kwargs: workspaces.execute_sync(cmd, **kwargs),
+                lambda cmd=command, **kwargs: workspaces.execute(cmd, **kwargs),
                 parameters=parameters,
             ),
         )
 
 
-def run_fullscreen(
+async def run_fullscreen(
     api,
     socket_path: Path | None = None,
     conversation_id: str | None = None,
@@ -42,13 +42,15 @@ def run_fullscreen(
 ) -> int:
     del socket_path
     from accounts import identity, origin
+    from utils.async_work import blocking
+    from workspaces import Workspaces
 
     from .actions import action_title
     from .chat import run_tui
     from .lang import load_catalog
     from .settings import SettingsPanel
     from .tab_session import TabSessionStore
-    from .workspaces import Workspaces
+    from .workspaces import SplitLayout
 
     accounts = api.get("accounts")
     accounts.cdp_url = cdp_url
@@ -57,7 +59,9 @@ def run_fullscreen(
         cached_conversation, conversation_id = None, None
     session_store = TabSessionStore(api.get("state_root") / "session.json")
     initial_session = (
-        session_store.load() if conversation_id is None and cached_conversation is None else None
+        await blocking(session_store.load)
+        if conversation_id is None and cached_conversation is None
+        else None
     )
     cached = {
         name: value
@@ -66,7 +70,7 @@ def run_fullscreen(
     }
     cached_conversation = None
     if not conversation_id and initial_session is None:
-        candidate = accounts.active_conversation(key)
+        candidate = await blocking(accounts.active_conversation, key)
         conversation_id = candidate if isinstance(candidate, str) else cached.get("id")
 
     languages = load_catalog()
@@ -80,12 +84,12 @@ def run_fullscreen(
             "translations": languages.merged(config["application"]["language"]),
         }
 
-    def change_setting(section, name, value):
-        api.actions.invoke_sync("settings.change", section=section, key=name, value=value)
+    async def change_setting(section, name, value):
+        await api.actions.invoke("settings.change", section=section, key=name, value=value)
         return preferences()
 
     def layout_factory(view):
-        return workspaces.create_layout(view)
+        return SplitLayout(view)
 
     def action_host(view):
         from actions import Action
@@ -111,8 +115,12 @@ def run_fullscreen(
 
     callbacks = accounts.callbacks(key)
     settings_panel = SettingsPanel(api, languages=languages)
-    run_tui(
-        lambda: accounts.list_chats()["items"],
+
+    async def list_conversations():
+        return (await accounts.list_chats())["items"]
+
+    await run_tui(
+        list_conversations,
         callbacks["load_conversation"],
         callbacks["send_prompt"],
         conversation_id=identity(key, origin(conversation_id or cached.get("id"), key)[1]),
@@ -134,7 +142,7 @@ def run_fullscreen(
         settings_rows=settings_panel.rows,
         change_setting=change_setting,
         load_preferences=preferences,
-        list_workspaces=lambda: workspaces.execute_sync("list"),
+        list_workspaces=lambda: workspaces.execute("list"),
         list_actions=lambda: [
             {
                 "id": action.id,
@@ -153,7 +161,7 @@ def run_fullscreen(
             }
             for action in api.actions.catalog()
         ],
-        invoke_action=lambda action_id, arguments=None: api.actions.invoke_sync(
+        invoke_action=lambda action_id, arguments=None: api.actions.invoke(
             action_id, **(arguments or {})
         ),
         move_conversation=callbacks.get("move_conversation"),

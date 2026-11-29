@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from tests.account_fixture import configured_application as create_application
+from tests.async_support import run_sync
 from tests.tui_support import terminal
 from tui.markdown import MessageRenderer
 
@@ -70,7 +71,7 @@ class OpeningPerformanceTests(unittest.IsolatedAsyncioTestCase):
                         release.set()
                         v.app.exit()
                         await run
-                        await asyncio.to_thread(v.close_background_work, wait=True)
+                        await v.close_background_work()
             finally:
                 release.set()
                 await api.runtime.aclose()
@@ -98,17 +99,17 @@ class OpeningPerformanceTests(unittest.IsolatedAsyncioTestCase):
             accounts.set_active = Mock(side_effect=write)
             try:
                 start = time.monotonic()
-                accounts.queue_active("chatgpt/default", "one")
+                run_sync(accounts.queue_active, "chatgpt/default", "one")
                 self.assertLess(time.monotonic() - start, 0.15)
                 self.assertTrue(entered.wait(1))
                 for _ in range(50):
-                    accounts.queue_active("chatgpt/default", "two")
+                    run_sync(accounts.queue_active, "chatgpt/default", "two")
                 release.set()
-                api.runtime.close()
+                run_sync(api.runtime.aclose)
                 self.assertEqual(calls, ["one", "two"])
             finally:
                 release.set()
-                api.runtime.close()
+                run_sync(api.runtime.aclose)
 
 
 class ArchivePollingPerformanceTests(unittest.IsolatedAsyncioTestCase):

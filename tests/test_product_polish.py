@@ -15,6 +15,7 @@ from actions import Action
 from settings import DEFAULT_KEYBINDINGS
 from tests import tui_support as interaction
 from tests.account_fixture import configured_application as create_application
+from tests.async_support import run_sync
 from tests.tui_support import immediate
 from tui.settings import SettingsCatalog
 
@@ -25,7 +26,7 @@ class ProductServicesTests(unittest.TestCase):
         self.addCleanup(self.folder.cleanup)
         self.root = Path(self.folder.name)
         self.api = create_application(self.root)
-        self.addCleanup(self.api.runtime.close)
+        self.addCleanup(run_sync, self.api.runtime.aclose)
         self.accounts = self.api.get("accounts")
         self.gemini = self.accounts.add("gemini", "Gemini")
 
@@ -157,6 +158,8 @@ class ProductServicesTests(unittest.TestCase):
     def test_application_composition_does_not_import_cli(self):
         script = """import builtins,tempfile
 from pathlib import Path
+
+from tests.async_support import run_sync
 original = builtins.__import__
 def guarded(name,*args,**kwargs):
     if not (args[3] if len(args) > 3 else kwargs.get('level', 0)) and (name == 'cli' or name == 'tui' or name.startswith('tui.')):

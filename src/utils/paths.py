@@ -21,46 +21,39 @@ def portable_mode() -> bool:
     return os.environ.get("SIOPECHAT_PORTABLE", "").strip().casefold() in _PORTABLE_VALUES
 
 
-def _default(root: Path | None, portable_name: str, standard: Path) -> Path:
-    return _root(root) / portable_name if root is not None or portable_mode() else standard
-
-
-def _path(variable: str, default: Path, root: Path | None) -> Path:
-    value = os.environ.get(variable)
-    if not value:
-        return default
-    path = Path(value).expanduser()
-    return (path if path.is_absolute() else _root(root) / path).resolve()
+def _path(
+    variable: str, root: Path | None, portable_name: str, standard_dir: str, *parts: str
+) -> Path:
+    if value := os.environ.get(variable):
+        path = Path(value).expanduser()
+        return (path if path.is_absolute() else _root(root) / path).resolve()
+    if root is not None or portable_mode():
+        return _root(root) / portable_name
+    return getattr(_APP_DIRS, standard_dir).joinpath(*parts)
 
 
 def config_path(root: Path | None = None) -> Path:
-    default = _default(root, "config.json", _APP_DIRS.user_config_path / "config.json")
-    return _path("SIOPECHAT_CONFIG_PATH", default, root)
+    return _path("SIOPECHAT_CONFIG_PATH", root, "config.json", "user_config_path", "config.json")
 
 
 def data_dir(root: Path | None = None) -> Path:
-    default = _default(root, "data", _APP_DIRS.user_data_path)
-    return _path("SIOPECHAT_DATA_DIR", default, root)
+    return _path("SIOPECHAT_DATA_DIR", root, "data", "user_data_path")
 
 
 def state_dir(root: Path | None = None) -> Path:
-    default = _default(root, "data", _APP_DIRS.user_state_path)
-    return _path("SIOPECHAT_STATE_DIR", default, root)
+    return _path("SIOPECHAT_STATE_DIR", root, "data", "user_state_path")
 
 
 def downloads_dir(root: Path | None = None) -> Path:
-    default = _default(root, "downloads", _APP_DIRS.user_downloads_path)
-    return _path("SIOPECHAT_DOWNLOADS_DIR", default, root)
+    return _path("SIOPECHAT_DOWNLOADS_DIR", root, "downloads", "user_downloads_path")
 
 
 def cache_dir(root: Path | None = None) -> Path:
-    default = _default(root, ".cache", _APP_DIRS.user_cache_path)
-    return _path("SIOPECHAT_CACHE_DIR", default, root)
+    return _path("SIOPECHAT_CACHE_DIR", root, ".cache", "user_cache_path")
 
 
 def runtime_dir(root: Path | None = None) -> Path:
-    default = _default(root, ".runtime", _APP_DIRS.user_runtime_path)
-    return _path("SIOPECHAT_RUNTIME_DIR", default, root)
+    return _path("SIOPECHAT_RUNTIME_DIR", root, ".runtime", "user_runtime_path")
 
 
 def ensure_private_dir(path: Path) -> Path:

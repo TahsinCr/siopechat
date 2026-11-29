@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import asyncio
 import json
 import os
 import sqlite3
@@ -14,6 +13,7 @@ from webaiprovider import ChatGPTError, WebAIProviderError, WebAIProviderType
 from webaiprovider.providers.chatgpt.constants import DEFAULT_CDP_URL, DEFAULT_PAGE_SIZE
 
 from accounts.shared import PROVIDERS, provider_capabilities
+from utils.async_work import blocking
 
 
 def print_conversation_list(items: list[dict[str, Any]], output: str) -> None:
@@ -51,7 +51,7 @@ def print_conversation(conversation: dict[str, Any], output: str) -> None:
             print(f"\n## {heading}\n\n{text}")
 
 
-def stream_prompt(
+async def stream_prompt(
     accounts,
     account_key: str,
     conversation_id: str | None,
@@ -79,7 +79,7 @@ def stream_prompt(
                 print(("\n" if rendered else "") + text, end="", flush=True)
                 rendered = text
 
-    result = accounts.send(
+    result = await accounts.send(
         account_key,
         conversation_id,
         prompt,
@@ -162,7 +162,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _provider_main(app, argv: list[str] | None = None) -> int:
+async def _provider_main(app, argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     accounts = app.accounts
     accounts.cdp_url = args.cdp_url
@@ -176,44 +176,48 @@ def _provider_main(app, argv: list[str] | None = None) -> int:
                 )
             from tui.application import run_fullscreen
 
-            return run_fullscreen(app, cdp_url=args.cdp_url)
+            return await run_fullscreen(app, cdp_url=args.cdp_url)
         if args.command == "resume":
             from tui.application import run_fullscreen
 
-            return run_fullscreen(app, conversation_id=args.conversation_id, cdp_url=args.cdp_url)
+            return await run_fullscreen(
+                app, conversation_id=args.conversation_id, cdp_url=args.cdp_url
+            )
 
         if not key:
             raise ValueError("Önce hesap ekleyin")
 
         if args.command == "login":
             print(
-                json.dumps(accounts.session_action(key, "connect_browser"), separators=(",", ":"))
+                json.dumps(
+                    await accounts.session_action(key, "connect_browser"), separators=(",", ":")
+                )
             )
         elif args.command == "logout":
-            print(json.dumps(accounts.session_action(key, "logout"), separators=(",", ":")))
+            print(json.dumps(await accounts.session_action(key, "logout"), separators=(",", ":")))
         elif args.command == "auth":
             action = "verify" if args.refresh else "status"
-            result = accounts.session_action(key, action)
+            result = await accounts.session_action(key, action)
             if not args.refresh and not result.get("authenticated"):
-                result = accounts.session_action(key, "verify")
+                result = await accounts.session_action(key, "verify")
             print(json.dumps(result, separators=(",", ":")))
         elif args.command == "status":
-            state = accounts.status(key)
-            state["browser_connected"] = accounts.browser_connected(key)
+            state = await blocking(accounts.status, key)
+            state["browser_connected"] = await blocking(accounts.browser_connected, key)
             print(json.dumps(state, separators=(",", ":")))
         elif args.command == "list":
             if args.limit is not None and args.limit < 1:
                 raise ValueError("--limit must be greater than zero")
-            items = accounts.list_chats(account_keys={key}, force=True).get("items", [])
+            items = (await accounts.list_chats(account_keys={key}, force=True)).get("items", [])
             if not args.all and args.limit is not None:
                 items = items[: args.limit]
             print_conversation_list(items, args.output)
         elif args.command == "show":
-            conversation = accounts.load(args.conversation_id, key, force=True)
+            conversation = await accounts.load(args.conversation_id, key, force=True)
             print_conversation(conversation, args.output)
         elif args.command == "rename":
             title = " ".join(args.title).strip()
-            accounts.callbacks(key)["rename_conversation"](args.conversation_id, title)
+            await accounts.callbacks(key)["rename_conversation"](args.conversation_id, title)
             print(
                 json.dumps(
                     {"conversation_id": args.conversation_id, "title": title},
@@ -227,7 +231,7 @@ def _provider_main(app, argv: list[str] | None = None) -> int:
                 prompt = sys.stdin.read().strip()
             if not prompt:
                 raise ValueError("provide a prompt argument or pipe one on stdin")
-            result = stream_prompt(
+            result = await stream_prompt(
                 accounts,
                 key,
                 args.conversation_id if args.command == "send" else None,
@@ -245,8 +249,8 @@ def _provider_main(app, argv: list[str] | None = None) -> int:
     return 0
 
 
-def _workspace(app, argv: list[str]) -> int:
-    from tui.workspaces import Workspaces
+async def _workspace(app, argv: list[str]) -> int:
+    from workspaces import Workspaces
 
     parser = argparse.ArgumentParser(prog="siopechat workspace")
     parser.add_argument("--db")
@@ -263,7 +267,7 @@ def _workspace(app, argv: list[str]) -> int:
     if args.command in ("show", "delete"):
         kwargs["workspace_id"] = args.id
     try:
-        result = service.execute_sync(args.command, **kwargs)
+        result = await service.execute(args.command, **kwargs)
         print(json.dumps(result, ensure_ascii=False))
         return 0
     except (LookupError, ValueError, OSError, sqlite3.Error) as error:
@@ -273,7 +277,7 @@ def _workspace(app, argv: list[str]) -> int:
 async def _management(app, argv: list[str]) -> int:
     try:
         if argv[0] == "workspace":
-            return _workspace(app, argv[1:])
+            return await _workspace(app, argv[1:])
         if argv[0] == "settings":
             if len(argv) > 1:
                 if len(argv) != 4 or argv[1] != "set":
@@ -330,19 +334,11 @@ async def _management(app, argv: list[str]) -> int:
     return 0
 
 
-def main(app, argv: list[str] | None = None) -> int:
+async def main(app, argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
-    management = {"workspace", "settings", "actions", "action", "providers"}
-    if args and args[0] in management:
-
-        async def execute() -> int:
-            try:
-                return await _management(app, args)
-            finally:
-                await app.runtime.aclose()
-
-        return asyncio.run(execute())
     try:
-        return _provider_main(app, args)
+        if args and args[0] in {"workspace", "settings", "actions", "action", "providers"}:
+            return await _management(app, args)
+        return await _provider_main(app, args)
     finally:
-        app.runtime.close()
+        await app.runtime.aclose()

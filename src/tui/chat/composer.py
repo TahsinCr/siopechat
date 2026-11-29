@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import threading
 import time
 import uuid
 
@@ -220,8 +219,7 @@ class ComposerComponent:
         self.last_elapsed = None
         self.status = self.tr("Yanıt bekleniyor…")
         self.scroll_bottom()
-        threading.Thread(
-            target=self.run_send,
+        self._start_send(
             kwargs={
                 "send_callback": self.send_prompt,
                 "target_tab": self.tabs[self.active_tab],
@@ -238,8 +236,7 @@ class ComposerComponent:
                 self.current_project.get("id"),
                 self.temporary,
             ),
-            daemon=True,
-        ).start()
+        )
 
     def switch_saved_draft(self) -> None:
         tab = self.tabs[self.active_tab]

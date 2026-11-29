@@ -19,6 +19,7 @@ from webaiprovider.resources.model.model import ModelCatalogState
 
 from accounts.shared import AccountCatalog, CatalogChoice, CatalogModel
 from bootstrap import create_application
+from tests.async_support import inline, run_sync
 from tests.tui_support import ResizableOutput, click, immediate, terminal, wait_until
 from tui.lang import load_catalog
 from tui.settings import SettingsPanel
@@ -471,7 +472,7 @@ class UiControlsTests(unittest.TestCase):
             )
             view.refresh_projects = lambda: None
             view._dispatch_ui = lambda callback: callback()
-            view._reads.submit = lambda work: (work(), True)[1]
+            view._reads.submit = inline
 
             view.refresh_sidebar()
 
@@ -523,7 +524,7 @@ class UiControlsTests(unittest.TestCase):
         with terminal(list_history_page=fetch) as (view, _):
             view.refresh_projects = lambda: None
             view._dispatch_ui = lambda callback: callback()
-            view._reads.submit = lambda work: (work(), True)[1]
+            view._reads.submit = inline
             view.refresh_sidebar()
 
         self.assertEqual(calls, [None])
@@ -539,7 +540,7 @@ class UiControlsTests(unittest.TestCase):
         with terminal(list_history_page=fetch) as (view, _):
             view.refresh_projects = lambda: None
             view._dispatch_ui = lambda callback: callback()
-            view._reads.submit = lambda work: (work(), True)[1]
+            view._reads.submit = inline
             view.refresh_sidebar()
 
         self.assertEqual(calls, [None])
@@ -631,10 +632,8 @@ class UiControlsTests(unittest.TestCase):
                     "translations": languages.merged(config["application"]["language"]),
                 }
 
-            def change(section, key, value):
-                asyncio.run(
-                    api.actions.invoke("settings.change", section=section, key=key, value=value)
-                )
+            async def change(section, key, value):
+                await api.actions.invoke("settings.change", section=section, key=key, value=value)
                 return preferences()
 
             panel = SettingsPanel(api, languages=languages)
@@ -861,7 +860,7 @@ class ToolbarMouseIntegrationTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 view.app.exit()
                 await asyncio.wait_for(app_task, 2)
-                await asyncio.to_thread(view.close_background_work, wait=True)
+                await view.close_background_work()
 
 
 class DialogInputTests(unittest.IsolatedAsyncioTestCase):
@@ -1053,7 +1052,7 @@ class SessionSecurityTests(unittest.TestCase):
                 with patch(
                     "accounts.sessions.subprocess.run", return_value=Mock(returncode=0)
                 ) as ran:
-                    result = api.accounts.session_action(key, "default_browser")
+                    result = run_sync(api.accounts.session_action(key, "default_browser"))
                 self.assertEqual(result, {"opened": True})
                 cmd = ran.call_args.args[0]
                 self.assertIn("webbrowser", cmd)
@@ -1089,7 +1088,7 @@ class SessionSecurityTests(unittest.TestCase):
                 key = api.accounts.add("claude", "Claude")
                 api.accounts.credentials(key).save({"sessionKey": "fixture"})
                 api.accounts._remember_verification(key)
-                result = api.accounts.session_action(key, "logout")
+                result = run_sync(api.accounts.session_action(key, "logout"))
                 self.assertTrue(result["logged_out"])
                 self.assertFalse(api.accounts.credentials(key).exists())
             finally:

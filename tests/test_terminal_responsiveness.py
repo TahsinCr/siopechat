@@ -1,6 +1,7 @@
 """Resize and SDK output regressions without account requests."""
 
 import asyncio
+import inspect
 import threading
 import unittest
 
@@ -8,9 +9,11 @@ from prompt_toolkit.data_structures import Point
 from prompt_toolkit.layout.controls import FormattedTextControl
 
 from tests import tui_support as interaction
+from tests.async_support import run_sync
 from tests.tui_support import ResizableOutput, immediate
 from tui.background import BackgroundReads
 from tui.widgets import BoundedTextControl
+from utils.async_work import invoke
 
 
 class CursorRenderingTests(unittest.TestCase):
@@ -99,11 +102,12 @@ class BackgroundCapacityTests(unittest.TestCase):
             raise ValueError("background job failed")
 
         try:
-            self.assertTrue(pool.submit(fail))
-            self.assertTrue(pool.submit(finished.set))
+            self.assertTrue(run_sync(pool.submit, fail))
+            self.assertTrue(run_sync(pool.submit, finished.set))
             self.assertTrue(finished.wait(2))
         finally:
-            pool.close(wait=True)
+            run_sync(pool.close)
+            run_sync(pool.drain)
 
     def test_metadata_queue_is_bounded_and_shutdown_rejects_new_work(self):
         pool = BackgroundReads(workers=1, capacity=2)
@@ -116,14 +120,37 @@ class BackgroundCapacityTests(unittest.TestCase):
             finished.set()
 
         try:
-            self.assertTrue(pool.submit(work))
+            self.assertTrue(run_sync(pool.submit, work))
             self.assertTrue(started.wait(1))
-            self.assertTrue(pool.submit(lambda: queued.append(True)))
-            self.assertFalse(pool.submit(lambda: None))
+            self.assertTrue(run_sync(pool.submit, lambda: queued.append(True)))
+            self.assertFalse(run_sync(pool.submit, lambda: None))
             pool.close()
-            self.assertFalse(pool.submit(lambda: None))
+            self.assertFalse(run_sync(pool.submit, lambda: None))
         finally:
             release.set()
             self.assertTrue(finished.wait(2))
             pool.close()
         self.assertEqual(queued, [])
+
+
+class BackgroundCancellationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_cancel_closes_coroutine_returned_by_a_sync_callback(self):
+        entered, release = threading.Event(), threading.Event()
+
+        async def unused():
+            self.fail("cancelled work must not start")
+
+        coroutine = unused()
+
+        def callback():
+            entered.set()
+            release.wait(2)
+            return coroutine
+
+        task = asyncio.create_task(invoke(callback))
+        self.assertTrue(await asyncio.to_thread(entered.wait, 2))
+        task.cancel()
+        release.set()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        self.assertEqual(inspect.getcoroutinestate(coroutine), inspect.CORO_CLOSED)

@@ -1,11 +1,12 @@
 """One action dispatch path for command palette and keyboard calls."""
 
-import asyncio
 import inspect
 from dataclasses import dataclass
 from typing import Any, Callable
 
 from flowevent import EventBus
+
+from utils.async_work import invoke
 
 
 @dataclass(frozen=True)
@@ -67,8 +68,7 @@ class ActionService:
             raise ValueError("action is currently unavailable")
         self._emit(action_id, "running")
         try:
-            result = action.callback(**arguments)
-            result = await result if inspect.isawaitable(result) else result
+            result = await invoke(action.callback, **arguments)
         except BaseException:
             self._emit(action_id, "failed")
             raise
@@ -83,7 +83,9 @@ class ActionService:
         try:
             result = action.callback(**arguments)
             if inspect.isawaitable(result):
-                result = asyncio.run(result)
+                if inspect.iscoroutine(result):
+                    result.close()
+                raise RuntimeError("use await invoke() for an asynchronous action")
         except BaseException:
             self._emit(action_id, "failed")
             raise

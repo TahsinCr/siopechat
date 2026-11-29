@@ -13,11 +13,13 @@ from webaiprovider import Capability
 from webaiprovider.resources.message.attachment import fit_attachments
 from webaiprovider.transport.downloader import DownloadSource
 
+from utils.async_work import blocking
+
 from .shared import origin
 
 
 class AccountsTransfers:
-    def _prepare_attachments(
+    async def _prepare_attachments(
         self, key: str, attachments, *, conversation_id=None, cancel_event=None
     ):
         """Fit staged files to the destination account and re-upload foreign IDs."""
@@ -30,9 +32,9 @@ class AccountsTransfers:
         policy = policy.as_dict() if hasattr(policy, "as_dict") else dict(policy)
 
         if policy.get("max_files_scope") == "conversation" and conversation_id:
-            prov = self.open_provider(key)
+            prov = await self.open_provider(key)
             try:
-                used_files = prov.conversation_attachment_count(conversation_id)
+                used_files = await prov.conversation_attachment_count(conversation_id)
             except Exception as error:
                 raise ValueError(
                     "Claude sohbetindeki mevcut dosya sayısı doğrulanamadı; ekler gönderilmedi"
@@ -45,6 +47,44 @@ class AccountsTransfers:
             if policy["max_files"] == 0:
                 raise ValueError("Bu sohbetin dosya ekleme kotası dolu; yeni ekler gönderilmedi")
 
+        normalized = await blocking(self._local_attachment_metadata, key, attachments)
+        selected, omitted = fit_attachments(normalized, policy)
+        if not selected:
+            raise ValueError("Ekler bu sağlayıcının tür veya boyut sınırlarına uymuyor")
+
+        prepared = []
+        for attachment in selected:
+            if cancel_event is not None and cancel_event.is_set():
+                raise CancelledError()
+            resource = dict(attachment)
+            source_key = resource.get("source_account_key") or key
+            if source_key != key:
+                path = resource.get("path")
+                if not path or not Path(path).is_file():
+                    raise ValueError(
+                        f"{resource.get('name') or 'Dosya'} hedef hesap için yeniden yüklenemiyor"
+                    )
+                uploaded = dict(
+                    await self.attach_file(key, path, cancel_event=cancel_event)
+                    if cancel_event is not None
+                    else await self.attach_file(key, path)
+                )
+                for name in (
+                    "queue_id",
+                    "source_tab_id",
+                    "path",
+                    "name",
+                    "size_bytes",
+                    "mime_type",
+                ):
+                    if name in resource:
+                        uploaded[name] = resource[name]
+                uploaded["source_account_key"] = key
+                resource = uploaded
+            prepared.append(resource)
+        return prepared, omitted
+
+    def _local_attachment_metadata(self, key, attachments):
         normalized = []
         for attachment in attachments:
             resource = dict(attachment)
@@ -63,58 +103,26 @@ class AccountsTransfers:
                     if resource.get("size_bytes") is None:
                         resource["size_bytes"] = size
             normalized.append(resource)
-        selected, omitted = fit_attachments(normalized, policy)
-        if not selected:
-            raise ValueError("Ekler bu sağlayıcının tür veya boyut sınırlarına uymuyor")
+        return normalized
 
-        prepared = []
-        for attachment in selected:
-            if cancel_event is not None and cancel_event.is_set():
-                raise CancelledError()
-            resource = dict(attachment)
-            source_key = resource.get("source_account_key") or key
-            if source_key != key:
-                path = resource.get("path")
-                if not path or not Path(path).is_file():
-                    raise ValueError(
-                        f"{resource.get('name') or 'Dosya'} hedef hesap için yeniden yüklenemiyor"
-                    )
-                uploaded = dict(
-                    self.attach_file(key, path, cancel_event=cancel_event)
-                    if cancel_event is not None
-                    else self.attach_file(key, path)
-                )
-                for name in (
-                    "queue_id",
-                    "source_tab_id",
-                    "path",
-                    "name",
-                    "size_bytes",
-                    "mime_type",
-                ):
-                    if name in resource:
-                        uploaded[name] = resource[name]
-                uploaded["source_account_key"] = key
-                resource = uploaded
-            prepared.append(resource)
-        return prepared, omitted
-
-    def resolve_download(
+    async def resolve_download(
         self, key: str, url: str, conversation_id: str | None = None, message_id: str | None = None
     ):
         context, remote = origin(conversation_id, key)
         if context != key:
             raise ValueError("Dosya seçili hesaba ait olmalı")
         if key:
-            prov = self.open_provider(key)
-            source = prov._resolve_download_data(url, conversation_id=remote, message_id=message_id)
+            prov = await self.open_provider(key)
+            source = await prov._resolve_download_data(
+                url, conversation_id=remote, message_id=message_id
+            )
             if source is not None:
                 return source
         if urlsplit(url).scheme not in ("http", "https"):
             raise ValueError("Bu dosya sağlayıcı tarafından çözümlenemedi")
         return DownloadSource(url)
 
-    def download(
+    async def download(
         self,
         key: str,
         url: str,
@@ -154,7 +162,9 @@ class AccountsTransfers:
             (data,),
         )
 
-    def upload_image(self, key: str, data: bytes, name: str, mime: str, width: int, height: int):
+    async def upload_image(
+        self, key: str, data: bytes, name: str, mime: str, width: int, height: int
+    ):
         if key.startswith("claude/") and Capability.ATTACHMENTS not in self.capabilities(key):
             raise ValueError("Claude dosya ekleme henüz kullanılamıyor")
         limit = 30 if key.startswith("claude/") else 20
@@ -163,11 +173,11 @@ class AccountsTransfers:
         path = self.directory(key) / "attachments" / (uuid.uuid4().hex + ".png")
         path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
         if key.startswith("chatgpt/"):
-            path.write_bytes(data)
+            await blocking(path.write_bytes, data)
             try:
-                prov = self.open_provider(key)
-                with prov._activity(), prov._client_scope() as client:
-                    result = client.upload_image(name, mime, data, width, height)
+                prov = await self.open_provider(key)
+                async with prov._activity(), prov._client_scope() as client:
+                    result = await client.upload_image(name, mime, data, width, height)
                 result.update(
                     path=str(path),
                     size_bytes=len(data),
@@ -184,7 +194,7 @@ class AccountsTransfers:
             stream.write(data)
         if key.startswith("claude/"):
             try:
-                result = self.attach_file(key, path)
+                result = await self.attach_file(key, path)
                 result["name"] = name
                 result["mime_type"] = mime
                 result["size_bytes"] = len(data)
@@ -202,20 +212,20 @@ class AccountsTransfers:
             "temporary_local": True,
         }
 
-    def attach_file(self, key: str, path, *, cancel_event=None):
-        path = Path(path).expanduser().resolve(strict=True)
+    async def attach_file(self, key: str, path, *, cancel_event=None):
+        path = await blocking(Path(path).expanduser().resolve, strict=True)
         if not path.is_file() or path.stat().st_size <= 0:
             raise ValueError("Dosya boş olmamalı")
-        prov = self.open_provider(key)
+        prov = await self.open_provider(key)
         if Capability.ATTACHMENTS not in prov.capabilities:
             raise ValueError("Bu sağlayıcıda dosya ekleme kullanılamıyor")
         if cancel_event is not None and cancel_event.is_set():
             raise CancelledError()
         if key.startswith("chatgpt/"):
-            with prov._activity():
-                result = prov._upload_file(path, cancel_event=cancel_event)
+            async with prov._activity():
+                result = await prov._upload_file(path, cancel_event=cancel_event)
         else:
-            result = prov.upload_file(path)
+            result = await prov.upload_file(path)
         if key.startswith("gemini/"):
             return result
         remote = result.get("id") or result.get("file_id")
@@ -251,14 +261,14 @@ class AccountsTransfers:
             return None
         return prov.attachment_policy()
 
-    def synchronize(self, scope: str = "all", key: str | None = None, conversation_id=None):
+    async def synchronize(self, scope: str = "all", key: str | None = None, conversation_id=None):
         """One explicit revalidation entry point for every frontend."""
         if scope not in ("all", "library", "conversation"):
             raise ValueError("Unknown synchronization scope")
         if scope == "conversation":
             if not key or not conversation_id:
                 raise ValueError("Account and conversation are required")
-            return self.load(conversation_id, key, force=True, window=True, window_limit=25)
+            return await self.load(conversation_id, key, force=True, window=True, window_limit=25)
         targets = (
             [self.item(key)]
             if key
@@ -269,10 +279,10 @@ class AccountsTransfers:
             with self._lock:
                 self._catalogs.pop(account["key"], None)
             try:
-                self.models(account["key"], force=True)
+                await self.models(account["key"], force=True)
             except Exception as error:
                 results["models"][account["key"]] = str(error)
         keys = [account["key"] for account in targets]
-        results["chats"] = self.list_chats(force=True, account_keys=keys)
-        results["projects"] = self.all_projects(force=True, account_keys=keys)
+        results["chats"] = await self.list_chats(force=True, account_keys=keys)
+        results["projects"] = await self.all_projects(force=True, account_keys=keys)
         return results

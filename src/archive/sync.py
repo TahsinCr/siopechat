@@ -6,9 +6,10 @@ import json
 import threading
 import time
 from collections import OrderedDict
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from urllib.parse import unquote
+
+from utils.async_work import blocking
 
 from .adapters import MAPPINGS, Mapping
 from .history import MERGE_WINDOW, merge_conversation
@@ -38,7 +39,7 @@ class Archive:
         self._hot, self._size = OrderedDict(), 0
         self._lock = threading.RLock()
         self._write_lock = threading.RLock()
-        self._pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix="archive-sync")
+        self._refresh_slots = asyncio.Semaphore(3)
         self._pending, self._states, self._checked, self._versions = {}, OrderedDict(), {}, {}
         self._fetchers = OrderedDict()
         self._rewritten = {}
@@ -417,7 +418,7 @@ class Archive:
                 self._checked.pop(next(iter(self._checked)))
         return True
 
-    def read(
+    async def read(
         self,
         account,
         kind,
@@ -440,10 +441,10 @@ class Archive:
             if window
             else (lambda: self.get(*key))
         )
-        value = saved()
+        value = await blocking(saved)
         base_window = value if window and kind == "conversation" and value else None
         if kind == "conversation" and base_window is None:
-            base_window = self.conversation_window(account, remote)
+            base_window = await blocking(self.conversation_window, account, remote)
         base_end = (
             (base_window.get("history_window") or {}).get(
                 "total", len(base_window.get("messages", []))
@@ -472,132 +473,131 @@ class Archive:
                 self._state(key, "syncing")
                 state_version = self._states[key]["version"]
 
-                def work():
-                    try:
-                        self.repository.state(*key, "syncing")
-                        result = fetch()
-                        with self._write_lock:
-                            if self._rewritten.get(key, 0) > generation:
-                                return
-                            with self._lock:
-                                accept = (
-                                    not self.closed and self._versions.get(key, 0) == generation
-                                )
-                            if key in self._deleted:
-                                return None
-                            partial_written = False
-                            deferred_partial = False
-                            if (
-                                kind == "conversation"
-                                and "messages" in result
-                                and result.get("history_complete", True) is False
-                            ):
-                                current = self.conversation_window(account, remote)
-                                if not accept and current is not None:
-                                    result = dict(result, title=current.get("title"))
-                                partial_written = self._merge_partial_history(
-                                    account, remote, result, current, base_end
-                                )
-                                if partial_written:
-                                    accept = True
-                                elif current is not None:
-                                    # A partial page that cannot prove contiguous coverage
-                                    # must never replace the durable transcript. A later
-                                    # refresh can retry without risking an SQL suffix delete.
-                                    deferred_partial = True
-                                    with self._lock:
-                                        self._checked[key] = time.monotonic()
-                            if (
-                                not partial_written
-                                and not deferred_partial
-                                and not accept
-                                and kind == "conversation"
-                                and "messages" in result
-                            ):
-                                current = self.conversation_window(account, remote)
-                                current_total = (
-                                    (current.get("history_window") or {}).get(
-                                        "total", len(current.get("messages", []))
-                                    )
-                                    if current
-                                    else 0
-                                )
-                                # A local send can finish while provider history is in
-                                # flight. Align against only the local tail that could
-                                # have changed instead of loading a second full history.
-                                offset = max(0, min(base_end, current_total) - SYNC_MERGE_OVERLAP)
-                                local_tail = []
-                                while offset < current_total:
-                                    batch = self.repository.messages(
-                                        account,
-                                        remote,
-                                        limit=min(500, current_total - offset),
-                                        offset=offset,
-                                    )
-                                    if not batch:
-                                        break
-                                    local_tail.extend(batch)
-                                    offset += len(batch)
-                                merged = merge_conversation(
-                                    result, dict(current or {}, messages=local_tail)
-                                )
-                                if current:
-                                    header = dict(current)
-                                    header.pop("messages", None)
-                                    header.pop("history_window", None)
-                                    result = dict(
-                                        header,
-                                        messages=merged["messages"],
-                                        history_complete=merged.get(
-                                            "history_complete",
-                                            current.get("history_complete", True),
-                                        ),
-                                    )
-                                else:
-                                    result = merged
+                def apply(result):
+                    with self._write_lock:
+                        if self._rewritten.get(key, 0) > generation:
+                            return
+                        with self._lock:
+                            accept = not self.closed and self._versions.get(key, 0) == generation
+                        if key in self._deleted:
+                            return None
+                        partial_written = False
+                        deferred_partial = False
+                        if (
+                            kind == "conversation"
+                            and "messages" in result
+                            and result.get("history_complete", True) is False
+                        ):
+                            current = self.conversation_window(account, remote)
+                            if not accept and current is not None:
+                                result = dict(result, title=current.get("title"))
+                            partial_written = self._merge_partial_history(
+                                account, remote, result, current, base_end
+                            )
+                            if partial_written:
                                 accept = True
-                            if accept and not partial_written and not deferred_partial:
-                                self.put(*key, result)
+                            elif current is not None:
+                                # A partial page that cannot prove contiguous coverage
+                                # must never replace the durable transcript. A later
+                                # refresh can retry without risking an SQL suffix delete.
+                                deferred_partial = True
                                 with self._lock:
                                     self._checked[key] = time.monotonic()
-                                    if len(self._checked) > 2048:
-                                        self._checked.pop(next(iter(self._checked)))
-                        self.repository.state(*key, "ready")
-                    except Exception as error:
-                        with self._write_lock:
+                        if (
+                            not partial_written
+                            and not deferred_partial
+                            and not accept
+                            and kind == "conversation"
+                            and "messages" in result
+                        ):
+                            current = self.conversation_window(account, remote)
+                            current_total = (
+                                (current.get("history_window") or {}).get(
+                                    "total", len(current.get("messages", []))
+                                )
+                                if current
+                                else 0
+                            )
+                            # A local send can finish while provider history is in
+                            # flight. Align against only the local tail that could
+                            # have changed instead of loading a second full history.
+                            offset = max(0, min(base_end, current_total) - SYNC_MERGE_OVERLAP)
+                            local_tail = []
+                            while offset < current_total:
+                                batch = self.repository.messages(
+                                    account,
+                                    remote,
+                                    limit=min(500, current_total - offset),
+                                    offset=offset,
+                                )
+                                if not batch:
+                                    break
+                                local_tail.extend(batch)
+                                offset += len(batch)
+                            merged = merge_conversation(
+                                result, dict(current or {}, messages=local_tail)
+                            )
+                            if current:
+                                header = dict(current)
+                                header.pop("messages", None)
+                                header.pop("history_window", None)
+                                result = dict(
+                                    header,
+                                    messages=merged["messages"],
+                                    history_complete=merged.get(
+                                        "history_complete",
+                                        current.get("history_complete", True),
+                                    ),
+                                )
+                            else:
+                                result = merged
+                            accept = True
+                        if accept and not partial_written and not deferred_partial:
+                            self.put(*key, result)
                             with self._lock:
-                                if key in self._deleted:
-                                    raise
                                 self._checked[key] = time.monotonic()
                                 if len(self._checked) > 2048:
                                     self._checked.pop(next(iter(self._checked)))
-                                publish_error = (
-                                    self._states.get(key, {}).get("version") == state_version
-                                )
-                            if publish_error:
-                                self.repository.state(*key, "error", str(error))
-                        raise
+                    self.repository.state(*key, "ready")
 
-                future = self._pool.submit(work)
+                def failed(error):
+                    with self._write_lock:
+                        with self._lock:
+                            if key in self._deleted:
+                                return
+                            self._checked[key] = time.monotonic()
+                            if len(self._checked) > 2048:
+                                self._checked.pop(next(iter(self._checked)))
+                            publish_error = (
+                                self._states.get(key, {}).get("version") == state_version
+                            )
+                        if publish_error:
+                            self.repository.state(*key, "error", str(error))
+
+                async def work():
+                    async with self._refresh_slots:
+                        try:
+                            await blocking(self.repository.state, *key, "syncing")
+                            await blocking(apply, await fetch())
+                        except Exception as error:
+                            await blocking(failed, error)
+                            raise
+
+                future = asyncio.create_task(work())
                 self._pending[key] = future
                 started = True
 
                 def done(completed):
+                    error = completed.exception() if not completed.cancelled() else None
                     with self._lock:
                         self._pending.pop(key, None)
                         if not self.closed and key not in self._deleted:
-                            error = (
-                                completed.exception()
-                                if not completed.cancelled()
-                                else RuntimeError("İptal edildi")
-                            )
                             if self._states.get(key, {}).get("version") == state_version:
                                 self._state(
                                     key,
                                     "error" if error else "ready",
                                     str(error) if error else None,
                                 )
-                    self._maybe_close_repository()
 
         # add_done_callback may execute immediately in this caller. Register it
         # outside _lock to preserve the write-lock -> state-lock ordering.
@@ -609,8 +609,8 @@ class Archive:
             if not wait:
                 return None
             try:
-                future.result(timeout=50)
-                return saved()
+                await asyncio.wait_for(asyncio.shield(future), timeout=50)
+                return await blocking(saved)
             except Exception:
                 if value is not None:
                     return value
@@ -619,9 +619,9 @@ class Archive:
             state = self._states.get(key, {})
             if state.get("state") == "error":
                 raise RuntimeError(state.get("error") or "Senkronizasyon yeniden denenecek")
-        return saved()
+        return await blocking(saved)
 
-    def refresh(self, account=None, kinds=None, exclude=()):
+    async def refresh(self, account=None, kinds=None, exclude=()):
         """Recheck records touched in this session, without waiting for remote reads."""
         excluded = set(exclude or ())
         with self._lock:
@@ -636,7 +636,7 @@ class Archive:
             with self._lock:
                 if self.closed or len(self._pending) >= 32:
                     break
-            self.read(*key, fetch, force=True, wait=False)
+            await self.read(*key, fetch, force=True, wait=False)
 
     def states(self):
         with self._lock:
@@ -710,16 +710,14 @@ class Archive:
             self._size = 0
             self._fetchers.clear()
 
-    def close(self):
-        self._mark_closed()
-        self._pool.shutdown(wait=False, cancel_futures=True)
-        # Fetches already running may still need repository.state(). The last
-        # completion closes the backend; queued work is cancelled immediately.
-        self._maybe_close_repository()
+    async def stop_refreshes(self):
+        pending = tuple(self._pending.values())
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
 
     async def aclose(self):
         self._mark_closed()
-        # Async application shutdown must not leave SQLite worker threads using
-        # a temporary or user data directory after the runtime has stopped.
-        await asyncio.to_thread(self._pool.shutdown, wait=True, cancel_futures=True)
-        self._maybe_close_repository()
+        await self.stop_refreshes()
+        await blocking(self._maybe_close_repository)

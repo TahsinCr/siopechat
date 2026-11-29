@@ -63,7 +63,7 @@ packages = [
     "tui",
     "tui.chat",
     "tui.lang",
-    "tui.workspaces",
+    "workspaces",
     "utils",
 ]
 

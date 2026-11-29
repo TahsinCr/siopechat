@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import shutil
 import uuid
 from typing import Any
@@ -11,6 +12,7 @@ from webaiprovider.resources.model.model import ModelCatalogState
 
 from accounts import origin
 from accounts.shared import AccountCatalog
+from utils.async_work import blocking
 from utils.process import trim_memory
 
 
@@ -67,9 +69,23 @@ class TabComponent:
                 if self.layout_controller
                 else None
             )
-            self.session_store.save(self.tabs, self.active_tab, layout)
+            self._pending_session = self.session_store.snapshot(self.tabs, self.active_tab, layout)
+            if self._session_writer is None:
+                self._session_writer = asyncio.create_task(self._write_session())
         except (OSError, TypeError, ValueError) as error:
             self.status = self.tr("Oturum düzeni kaydedilemedi: {0}").format(error)
+
+    async def _write_session(self) -> None:
+        try:
+            while self._pending_session is not None:
+                snapshot, self._pending_session = self._pending_session, None
+                try:
+                    await blocking(self.session_store.write, snapshot)
+                except OSError as error:
+                    self.status = self.tr("Oturum düzeni kaydedilemedi: {0}").format(error)
+                    self.app.invalidate()
+        finally:
+            self._session_writer = None
 
     def restore_session(self, session: dict) -> bool:
         if not isinstance(session, dict) or not isinstance(session.get("tabs"), list):

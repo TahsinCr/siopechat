@@ -5,10 +5,10 @@ from prompt_toolkit.layout import DynamicContainer, HSplit, VSplit, Window
 from prompt_toolkit.layout.margins import ScrollbarMargin
 from prompt_toolkit.mouse_events import MouseButton, MouseEventType
 
-from ..history import prepare_virtual_transcript
-from ..markdown import MessageRenderer
-from ..transcript import TranscriptPrefetch, VirtualTranscriptRows
-from ..widgets import (
+from .history import prepare_virtual_transcript
+from .markdown import MessageRenderer
+from .transcript import TranscriptPrefetch, VirtualTranscriptRows
+from .widgets import (
     BoundedTextControl,
     TranscriptControl,
     TranscriptGutter,
@@ -31,7 +31,7 @@ class SplitLayout:
         import uuid
         from dataclasses import asdict
 
-        from .models import Tab, TabGroup, Workspace
+        from workspaces.models import Tab, TabGroup, Workspace
 
         view = self.view
         view._save_active_tab()
@@ -78,7 +78,7 @@ class SplitLayout:
         )
 
     def restore(self, value):
-        from .models import Workspace
+        from workspaces.models import Workspace
 
         workspace = Workspace.from_dict(value)
         view, remap = self.view, {}

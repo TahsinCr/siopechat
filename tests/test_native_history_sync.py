@@ -12,6 +12,7 @@ from webaiprovider.providers.gemini.history import parse_chat_history, parse_cha
 
 from accounts.shared import AccountCatalog, CatalogModel, ModelCatalogState
 from bootstrap import create_application
+from tests.async_support import run_sync
 
 
 class NativeHistoryTests(unittest.TestCase):
@@ -119,7 +120,7 @@ class PassiveStartupTests(unittest.TestCase):
                 with patch.object(
                     a, "browser_connected", side_effect=AssertionError("browser probe")
                 ):
-                    self.assertIs(a.models(key), catalog)
+                    self.assertIs(run_sync(a.models(key)), catalog)
                     self.assertEqual(a.cached(key, "c_abc")["title"], "Cached")
             finally:
                 api.runtime.close()

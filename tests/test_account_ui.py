@@ -9,6 +9,7 @@ from webaiprovider.resources.model.model import ModelCatalogState
 
 from accounts.shared import AccountCatalog, CatalogModel
 from tests import tui_support as interaction
+from tests.async_support import run_sync
 from tests.fakes import Accounts
 from tests.tui_support import immediate
 
@@ -145,12 +146,12 @@ class AccountUiTests(unittest.IsolatedAsyncioTestCase):
             view.resume_conversation(conversation_id)
             self.assertFalse(view.loading_conversation)
             view.input.text = "Continue while syncing"
-            with patch("tui.chat.composer.threading.Thread") as thread:
+            with patch.object(view, "_start_send") as thread:
                 view.submit_prompt()
-            thread.return_value.start.assert_called_once_with()
+            thread.assert_called_once()
             self.assertTrue(view.tabs[view.active_tab]["busy"])
 
-            pending_reads.pop()()
+            await pending_reads.pop()()
 
             self.assertFalse(view.loading_conversation)
             self.assertIn("Earlier", [message["text"] for message in view.messages])
@@ -221,7 +222,7 @@ class AccountUiTests(unittest.IsolatedAsyncioTestCase):
             read, success, _ = pending.pop()
             old_failure("old timeout")
             self.assertTrue(v.catalog_loading)
-            success(read())
+            success(run_sync(read))
             self.assertFalse(v.catalog_loading)
 
     async def test_cached_catalog_selects_a_model_before_first_refresh_completes(self):

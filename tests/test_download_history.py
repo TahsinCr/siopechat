@@ -10,7 +10,7 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from webaiprovider.transport.downloader import DownloadSource
 
@@ -18,6 +18,7 @@ from archive import Archive, Files, SQLiteRepository
 from bootstrap import create_application
 from downloads import Downloads
 from settings import Settings
+from tests.async_support import run_sync
 from tests.tui_support import immediate, terminal
 
 
@@ -28,11 +29,11 @@ class DownloadHistoryTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.repo = SQLiteRepository(self.root / "archive.db")
         self.archive = Archive(self.repo, Files(self.root / "files"))
-        self.addCleanup(self.archive.close)
+        self.addCleanup(run_sync, self.archive.aclose)
         self.accounts = SimpleNamespace(
             archive=lambda: self.archive,
-            resolve_download=lambda *args: DownloadSource(
-                "https://example.com/a.txt", force_download=True
+            resolve_download=AsyncMock(
+                return_value=DownloadSource("https://example.com/a.txt", force_download=True)
             ),
         )
         self.service = self.make_service()
@@ -65,11 +66,13 @@ class DownloadHistoryTests(unittest.TestCase):
         )
 
     def download(self):
-        return self.service.fetch(
-            "gemini/a",
-            "https://example.com/a.txt?secret=not-stored",
-            "@gemini/a/chat",
-            title="Source chat",
+        return run_sync(
+            self.service.fetch(
+                "gemini/a",
+                "https://example.com/a.txt?secret=not-stored",
+                "@gemini/a/chat",
+                title="Source chat",
+            )
         )
 
     def test_restart_deleted_file_and_source_chat_keep_history(self):
@@ -123,7 +126,7 @@ class DownloadHistoryTests(unittest.TestCase):
 
     def test_refresh_reads_each_download_directory_once(self):
         first = self.download()
-        self.service.fetch("gemini/a", "https://example.com/b.txt")
+        run_sync(self.service.fetch("gemini/a", "https://example.com/b.txt"))
         with patch("downloads.os.scandir", wraps=os.scandir) as scandir:
             rows = self.service.refresh()
 
@@ -148,9 +151,9 @@ class DownloadHistoryTests(unittest.TestCase):
             rows = self.service.active_snapshot()
             observations.append((rows[0]["state"], rows[0]["size"], total))
             with self.assertRaises(ValueError):
-                self.service.remove(rows[0]["id"])
+                run_sync(self.service.remove(rows[0]["id"]))
 
-        self.service.fetch("gemini/a", "https://example.com/a.txt", progress=progress)
+        run_sync(self.service.fetch("gemini/a", "https://example.com/a.txt", progress=progress))
         self.assertTrue(any(size > 0 for _, size, _ in observations))
         self.assertEqual(self.service.active_snapshot(), [])
         self.assertEqual(self.service.snapshot()[0]["size"], 7)

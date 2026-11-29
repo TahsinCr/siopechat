@@ -5,10 +5,11 @@ import unittest
 from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from webaiprovider.resources.message.attachment import policy_for
 
+from tests.async_support import run_sync
 from tui.attachments import AttachmentPicker
 
 
@@ -258,16 +259,18 @@ class AttachmentPolicyTests(unittest.TestCase):
                     "conversation": {"title": "Second chat", "messages": []},
                 }
 
-            view.run_send(
-                "hello",
-                [],
-                1,
-                target["messages"],
-                None,
-                "model",
-                None,
-                send_callback=send,
-                target_tab=target,
+            run_sync(
+                view.run_send(
+                    "hello",
+                    [],
+                    1,
+                    target["messages"],
+                    None,
+                    "model",
+                    None,
+                    send_callback=send,
+                    target_tab=target,
+                )
             )
             self.assertEqual(sent["attachments"], [])
             self.assertEqual(view.pending_attachments, [])
@@ -332,8 +335,11 @@ class AttachmentPolicyTests(unittest.TestCase):
                 "max_files": 10,
                 "max_bytes": 100,
             }
-            service.attach_file = Mock(return_value={"id": "destination-file", "name": "notes.txt"})
-            attachments, omitted = service._prepare_attachments(
+            service.attach_file = AsyncMock(
+                return_value={"id": "destination-file", "name": "notes.txt"}
+            )
+            attachments, omitted = run_sync(
+                service._prepare_attachments,
                 "gemini/other",
                 [
                     {
@@ -359,8 +365,8 @@ class AttachmentPolicyTests(unittest.TestCase):
         service = object.__new__(Accounts)
         service._attachment_paths = {}
         service.attachment_policy = lambda _key: policy_for("claude")
-        provider = SimpleNamespace(conversation_attachment_count=Mock(return_value=19))
-        service.open_provider = lambda _key: provider
+        provider = SimpleNamespace(conversation_attachment_count=AsyncMock(return_value=19))
+        service.open_provider = AsyncMock(return_value=provider)
         service.attach_file = Mock()
         account = "claude/default"
         staged = [
@@ -373,8 +379,12 @@ class AttachmentPolicyTests(unittest.TestCase):
             for index in range(3)
         ]
 
-        selected, omitted = service._prepare_attachments(
-            account, staged, conversation_id="conversation", cancel_event=Event()
+        selected, omitted = run_sync(
+            service._prepare_attachments,
+            account,
+            staged,
+            conversation_id="conversation",
+            cancel_event=Event(),
         )
 
         provider.conversation_attachment_count.assert_called_once_with("conversation")
@@ -388,13 +398,14 @@ class AttachmentPolicyTests(unittest.TestCase):
         service = object.__new__(Accounts)
         service._attachment_paths = {}
         service.attachment_policy = lambda _key: policy_for("claude")
-        provider = SimpleNamespace(conversation_attachment_count=Mock(return_value=None))
-        service.open_provider = lambda _key: provider
-        service.attach_file = Mock(return_value={"id": "uploaded"})
+        provider = SimpleNamespace(conversation_attachment_count=AsyncMock(return_value=None))
+        service.open_provider = AsyncMock(return_value=provider)
+        service.attach_file = AsyncMock(return_value={"id": "uploaded"})
         account = "claude/default"
 
         with self.assertRaisesRegex(ValueError, "dosya sayısı doğrulanamadı"):
-            service._prepare_attachments(
+            run_sync(
+                service._prepare_attachments,
                 account,
                 [
                     {

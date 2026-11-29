@@ -3,7 +3,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, patch
 
 from webaiprovider.collections import Page
 from webaiprovider.providers.gemini.history import parse_chat_page
@@ -11,6 +11,7 @@ from webaiprovider.providers.gemini.notebooks import project_from_native
 from webaiprovider.resources.chat.types import Conversation
 
 from tests.account_fixture import configured_application as create_application
+from tests.async_support import run_sync
 from tests.fakes import Accounts
 from tests.provider_fakes import notebook
 from tests.tui_support import terminal
@@ -101,15 +102,17 @@ class LibraryTests(unittest.TestCase):
                 for key in ("chatgpt/default", second):
                     provider = accounts.provider(key)
                     provider._opened = True
-                    provider._list_chats_data = Mock(return_value=Page((Conversation("c", key),)))
+                    provider._list_chats_data = AsyncMock(
+                        return_value=Page((Conversation("c", key),))
+                    )
                 before = accounts.active()
-                page = accounts.list_chats(account_keys={second})
+                page = run_sync(accounts.list_chats(account_keys={second}))
                 self.assertEqual(len(page["items"]), 1)
                 self.assertEqual(page["items"][0]["account_id"], second.split("/")[1])
                 self.assertEqual(accounts.active(), before)
                 accounts._providers["chatgpt/default"]._list_chats_data.assert_not_called()
             finally:
-                app.runtime.close()
+                run_sync(app.runtime.aclose)
 
     def test_busy_chat_with_raw_or_canonical_id_does_not_duplicate_sidebar_rows(self):
         service = Accounts()

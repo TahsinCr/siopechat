@@ -86,7 +86,7 @@ def create_application(root: Path | None = None) -> Application:
     runtime_root = runtime_dir(storage_root)
     settings_path = config_path(storage_root)
 
-    for directory in (settings_path.parent, data_root, state_root, cache_root):
+    for directory in {settings_path.parent, data_root, state_root}:
         ensure_private_dir(directory)
 
     runtime = Runtime()
@@ -144,7 +144,7 @@ def create_application(root: Path | None = None) -> Application:
     if not settings.path.exists():
         settings.save()
 
-    runtime.on_shutdown(accounts.close)
+    runtime.on_shutdown(archive.stop_refreshes)
     return app
 
 
@@ -155,9 +155,14 @@ def main(argv: list[str] | None = None) -> int:
     except (ImportError, OSError, ValueError) as error:
         print(f"siopechat: {error}", file=sys.stderr)
         return 1
+    import asyncio
+
     from cli import main as cli_main
 
-    return cli_main(app, argv)
+    try:
+        return asyncio.run(cli_main(app, argv))
+    except KeyboardInterrupt:
+        return 130
 
 
 if __name__ == "__main__":

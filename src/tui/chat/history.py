@@ -11,6 +11,7 @@ from prompt_toolkit.formatted_text import FormattedText
 
 from accounts import origin
 from archive import merge_conversation
+from utils.async_work import blocking, invoke
 
 from ..markdown import (
     visible_chat_messages,
@@ -40,9 +41,9 @@ class HistoryComponent:
 
         epoch = self.session_epoch
 
-        def load_items() -> None:
+        async def load_items() -> None:
             try:
-                items = self.list_conversations()
+                items = await invoke(self.list_conversations)
 
                 def apply_items() -> None:
                     if epoch != self.session_epoch:
@@ -365,8 +366,6 @@ class HistoryComponent:
                     sync_failed,
                     session_bound=False,
                 )
-            elif is_cached:
-                load_selected(False)
 
         def dispatch_error(error) -> None:
             message = str(error)
@@ -390,17 +389,17 @@ class HistoryComponent:
 
             self._dispatch_ui(show_error)
 
-        def load_selected(use_cache=True) -> None:
+        async def load_selected(use_cache=True) -> None:
             try:
                 cached = (
-                    self.account_service.cached_window(key, remote, limit=25)
+                    await blocking(self.account_service.cached_window, key, remote, limit=25)
                     if self.account_service and use_cache
                     else None
                 )
-                if cached is not None:
+                if cached is not None and self.archive_service() is not None:
                     apply_loaded(cached, True)
                     return
-                conversation = load_callback(conversation_id)
+                conversation = await invoke(load_callback, conversation_id)
                 apply_loaded(conversation, False)
             except Exception as error:
                 dispatch_error(error)

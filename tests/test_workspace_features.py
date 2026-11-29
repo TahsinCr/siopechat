@@ -11,6 +11,7 @@ from unittest.mock import Mock, patch
 from prompt_toolkit.utils import get_cwidth
 
 from bootstrap import create_application
+from tests.async_support import run_sync
 from tests.tui_support import immediate, terminal
 from tui.markdown import visible_chat_message
 from tui.settings import SettingsPanel
@@ -49,10 +50,8 @@ class WorkspaceTests(unittest.TestCase):
             self.addCleanup(api.runtime.close)
             panel = SettingsPanel(api)
 
-            def change(section, key, value):
-                asyncio.run(
-                    api.actions.invoke("settings.change", section=section, key=key, value=value)
-                )
+            async def change(section, key, value):
+                await api.actions.invoke("settings.change", section=section, key=key, value=value)
                 return {"settings": api.settings.snapshot()}
 
             with terminal(settings_rows=panel.rows, change_setting=change) as (v, _):
@@ -128,7 +127,7 @@ class WorkspaceTests(unittest.TestCase):
         with terminal() as (v, _):
             v.send_prompt = send
             v.messages = [{"role": "user", "text": "Q"}, {"role": "assistant", "text": ""}]
-            v.run_send("Q", [], 0, v.messages, None, "model", None)
+            run_sync(v.run_send("Q", [], 0, v.messages, None, "model", None))
             self.assertEqual([m["role"] for m in v.messages], ["user", "reasoning", "assistant"])
             self.assertEqual(v.messages[-1]["text"], "Answer")
 
@@ -143,7 +142,9 @@ class WorkspaceTests(unittest.TestCase):
                 v.messages.extend(
                     [{"role": "user", "text": "Q"}, {"role": "assistant", "text": ""}]
                 )
-                v.run_send("Q", [], 0, v.messages, None, "model", None, send_callback=send)
+                run_sync(
+                    v.run_send("Q", [], 0, v.messages, None, "model", None, send_callback=send)
+                )
             thoughts = [m for m in v.messages if m["role"] == "reasoning"]
             self.assertEqual([m["text"] for m in thoughts], ["Summary", "Summary"])
             self.assertNotEqual(thoughts[0]["stream_id"], thoughts[1]["stream_id"])
@@ -305,14 +306,14 @@ class WorkspaceTests(unittest.TestCase):
                 "temporary": False,
             }
 
-            with patch("tui.chat.sending.threading.Thread") as thread:
+            with patch.object(view, "_start_send") as thread:
                 view._execute_queued_submit(tab, queued)
 
             args = thread.call_args.kwargs["args"]
             self.assertEqual(args[0], view.tr("Please review the attached files."))
             self.assertEqual(args[5:], ("new-model", None, None, False))
             self.assertTrue(view._attachments_in_flight)
-            thread.return_value.start.assert_called_once()
+            thread.assert_called_once()
 
     def test_queued_send_keeps_completed_background_tab_tracked(self):
         queued = {
@@ -339,23 +340,25 @@ class WorkspaceTests(unittest.TestCase):
             def send(*args, **kwargs):
                 return {"conversation_id": "first-chat"}
 
-            with patch("tui.chat.sending.threading.Thread") as thread:
-                view.run_send(
-                    "First question",
-                    [],
-                    0,
-                    target["messages"],
-                    None,
-                    "model",
-                    None,
-                    send_callback=send,
-                    target_tab=target,
+            with patch.object(view, "_start_send") as thread:
+                run_sync(
+                    view.run_send(
+                        "First question",
+                        [],
+                        0,
+                        target["messages"],
+                        None,
+                        "model",
+                        None,
+                        send_callback=send,
+                        target_tab=target,
+                    )
                 )
 
             self.assertIn(target, view.background_tabs)
             self.assertTrue(target["busy"])
             self.assertEqual(target["messages"][-2]["text"], "Follow-up")
-            thread.return_value.start.assert_called_once()
+            thread.assert_called_once()
 
     def test_failed_original_send_restores_queued_attachments_for_background_tab(self):
         queued_attachment = {"queue_id": "queued-file", "name": "queued.txt"}
@@ -386,16 +389,18 @@ class WorkspaceTests(unittest.TestCase):
             def fail(*args, **kwargs):
                 raise RuntimeError("offline")
 
-            view.run_send(
-                "First question",
-                [],
-                0,
-                target["messages"],
-                None,
-                "model",
-                None,
-                send_callback=fail,
-                target_tab=target,
+            run_sync(
+                view.run_send(
+                    "First question",
+                    [],
+                    0,
+                    target["messages"],
+                    None,
+                    "model",
+                    None,
+                    send_callback=fail,
+                    target_tab=target,
+                )
             )
 
             self.assertEqual(target["draft"], "Follow-up")
@@ -561,6 +566,8 @@ class WorkspaceTests(unittest.TestCase):
             store = TabSessionStore(Path(tmp) / "session.json")
             with terminal() as (v, _):
                 v.session_store = store
+                persist = v._persist_session
+                v._persist_session = lambda: run_sync(persist)
                 v.busy = True
                 v.tabs[0]["busy"] = True
                 v.input.text = "queued follow up"
@@ -569,7 +576,9 @@ class WorkspaceTests(unittest.TestCase):
 
                 v._save_active_tab()
                 self.assertEqual(v.tabs[0].get("draft", ""), "")
-                v._persist_session()
+                run_sync(v._persist_session)
+                if v._session_writer is not None:
+                    run_sync(v._session_writer)
 
                 self.assertEqual(v.tabs[0].get("draft", ""), "")
                 self.assertEqual(store.load()["tabs"][0]["draft"], "queued follow up")

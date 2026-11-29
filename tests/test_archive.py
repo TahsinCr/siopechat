@@ -15,6 +15,7 @@ from unittest.mock import Mock, patch
 from archive import Files, SQLiteRepository
 from archive import repository as archive_repository
 from archive.sync import Archive
+from tests.async_support import async_fake, run_sync
 
 
 class ArchiveTests(unittest.TestCase):
@@ -24,7 +25,7 @@ class ArchiveTests(unittest.TestCase):
         self.root = Path(self.folder.name)
         self.repository = SQLiteRepository(self.root / "archive.sqlite3")
         self.archive = Archive(self.repository, Files(self.root / "files"), memory_bytes=2048)
-        self.addCleanup(self.archive.close)
+        self.addCleanup(run_sync, self.archive.aclose)
 
     def wait(self):
         until = time.monotonic() + 10
@@ -198,7 +199,10 @@ class ArchiveTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=8) as pool:
             results = list(
                 pool.map(
-                    lambda _: self.archive.read("gemini/a", "conversation", "one", fetch), range(16)
+                    lambda _: run_sync(
+                        self.archive.read("gemini/a", "conversation", "one", async_fake(fetch))
+                    ),
+                    range(16),
                 )
             )
         self.assertLess(time.monotonic() - start, 0.5)
@@ -217,8 +221,10 @@ class ArchiveTests(unittest.TestCase):
         from unittest.mock import patch
 
         with patch("archive.sync.time.monotonic", return_value=15):
-            value = self.archive.read(
-                "gemini/a", "conversation", "cold", lambda: {"title": "remote"}
+            value = run_sync(
+                self.archive.read(
+                    "gemini/a", "conversation", "cold", async_fake(lambda: {"title": "remote"})
+                )
             )
         self.assertEqual(value, {"title": "remote"})
         self.assertEqual(self.archive.get("gemini/a", "conversation", "cold"), value)
@@ -226,8 +232,13 @@ class ArchiveTests(unittest.TestCase):
     def test_late_read_cannot_overwrite_completed_send(self):
         self.archive.put("chatgpt/a", "conversation", "one", {"title": "old"})
         release = threading.Event()
-        self.archive.read(
-            "chatgpt/a", "conversation", "one", lambda: release.wait(3) and {"title": "stale"}
+        run_sync(
+            self.archive.read(
+                "chatgpt/a",
+                "conversation",
+                "one",
+                async_fake(lambda: release.wait(3) and {"title": "stale"}),
+            )
         )
         self.archive.put("chatgpt/a", "conversation", "one", {"title": "sent"})
         release.set()
@@ -237,13 +248,13 @@ class ArchiveTests(unittest.TestCase):
     def test_errors_preserve_saved_value_and_explicit_refresh_retries(self):
         self.archive.put("gemini/a", "container", "n", {"name": "Notebook"})
         calls = Mock(side_effect=ValueError("offline"))
-        value = self.archive.read("gemini/a", "container", "n", calls)
+        value = run_sync(self.archive.read("gemini/a", "container", "n", async_fake(calls)))
         self.assertEqual(value["name"], "Notebook")
         self.wait()
         self.assertEqual(self.archive.states()[-1]["state"], "error")
         calls.side_effect = None
         calls.return_value = {"name": "Updated"}
-        self.archive.refresh()
+        run_sync(self.archive.refresh())
         self.wait()
         self.assertEqual(self.archive.get("gemini/a", "container", "n")["name"], "Updated")
         with closing(sqlite3.connect(self.repository.path)) as db:
@@ -253,12 +264,12 @@ class ArchiveTests(unittest.TestCase):
         release = threading.Event()
         fetch = Mock(side_effect=ValueError("offline"))
         with self.assertRaises(ValueError):
-            self.archive.read("gemini/a", "conversation", "missing", fetch)
+            run_sync(self.archive.read("gemini/a", "conversation", "missing", async_fake(fetch)))
         self.wait()
         fetch.side_effect = lambda: release.wait(2) and {"title": "Recovered"}
         started = time.monotonic()
         try:
-            self.archive.refresh()
+            run_sync(self.archive.refresh())
             self.assertLess(time.monotonic() - started, 0.5)
         finally:
             release.set()

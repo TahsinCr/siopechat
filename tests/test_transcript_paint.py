@@ -87,10 +87,10 @@ class TranscriptPaintTests(unittest.IsolatedAsyncioTestCase):
                         view.app.exit()
                         await run
             finally:
-                archive.close()
+                (await archive.aclose())
 
     async def test_inactive_pane_maps_old_toolbar_after_history_is_prepended(self):
-        from tui.workspaces.panes import _Pane
+        from tui.workspaces import _Pane
 
         old = [
             {"id": str(i), "role": "assistant", "text": f"Answer {i}", "_archive_ordinal": i}
