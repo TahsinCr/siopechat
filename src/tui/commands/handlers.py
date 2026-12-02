@@ -933,6 +933,31 @@ async def _h_chat_new(app: SiopeApp, pane: PaneState, cmd: str, args: list[str])
     app.schedule_precreate_chat(pane)
 
 
+async def _h_chat_close(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    if pane.pending_create_task is not None and not pane.pending_create_task.done():
+        pane.pending_create_task.cancel()
+    pane.pending_create_task = None
+    if pane.loading_task is not None and not pane.loading_task.done():
+        pane.loading_task.cancel()
+    pane.loading_task = None
+    pane.loading_source = None
+    if pane.chat_id and not app.streams.is_streaming(pane.chat_id):
+        await app.backend.chats.evict(pane.chat_id)
+    pane.chat_id = None
+    pane.chat_title = ""
+    pane.temporary = False
+    pane.project_id = None
+    pane.project_name = None
+    pane.messages.clear()
+    pane.has_older = False
+    pane.oldest_ordinal = None
+    pane.selected_turn_index = None
+    pane.pending_action = None
+    pane.pending_action_arg = ""
+    pane.ephemeral_card = None
+    app.sync_ui()
+
+
 async def _h_chat_older(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
     if not pane.chat_id or not pane.has_older or pane.oldest_ordinal is None:
         app.notify_toast("No older messages to load.")
@@ -1481,6 +1506,7 @@ HANDLERS: dict[str, CommandHandler] = {
     "chat-list": _h_chat_list,
     "chat-new": _h_chat_new,
     "chat-temp": _h_chat_new,
+    "chat-close": _h_chat_close,
     "chat-older": _h_chat_older,
     "chat-open": _h_chat_open,
     "chat-rename": _h_chat_rename,

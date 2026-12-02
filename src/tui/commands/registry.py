@@ -71,6 +71,7 @@ COMMANDS: tuple[CommandDef, ...] = (
             "chat-open",
             "chat-new",
             "chat-temp",
+            "chat-close",
             "chat-older",
             "chat-rename",
             "chat-delete",
@@ -82,6 +83,7 @@ COMMANDS: tuple[CommandDef, ...] = (
     CommandDef("chat-open", parent="chat", requires_args=True, min_args=1),
     CommandDef("chat-new", parent="chat"),
     CommandDef("chat-temp", parent="chat", required_capability="temporary"),
+    CommandDef("chat-close", parent="chat"),
     CommandDef("chat-older", parent="chat"),
     CommandDef(
         "chat-rename",

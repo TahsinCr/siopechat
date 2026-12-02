@@ -117,6 +117,7 @@
     "chat-open": {"desc": "Odaktaki panelde başka bir sohbeti açar", "args": "<sohbet>", "usage": ["/chat-open Mimari Notlar"]},
     "chat-new": {"desc": "Yeni bir kalıcı sohbet açar", "args": "[başlık]", "usage": ["/chat-new", "/chat-new Yeni Tasarım"]},
     "chat-temp": {"desc": "Kaydedilmeyen geçici gizli sohbet açar", "args": "[başlık]", "usage": ["/chat-temp"]},
+    "chat-close": {"desc": "Açık sohbeti kapatıp maskot giriş ekranına döner", "usage": ["/chat-close"]},
     "chat-older": {"desc": "Odaktaki sohbette daha eski mesaj sayfasını yükler", "usage": ["/chat-older"]},
     "chat-rename": {"desc": "Odaktaki sohbeti yeniden adlandırır", "args": "<başlık>", "usage": ["/chat-rename Yeni Başlık"]},
     "chat-delete": {"desc": "Odaktaki sohbeti siler", "usage": ["/chat-delete"]},

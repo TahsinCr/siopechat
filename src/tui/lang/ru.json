@@ -117,6 +117,7 @@
     "chat-open": {"desc": "Открыть другой чат в текущей панели", "args": "<chat>", "usage": ["/chat-open Demo Chat"]},
     "chat-new": {"desc": "Создать новый постоянный чат", "args": "[title]", "usage": ["/chat-new", "/chat-new Refactor Plan"]},
     "chat-temp": {"desc": "Открыть временный инкогнито-чат (без сохранения)", "args": "[title]", "usage": ["/chat-temp"]},
+    "chat-close": {"desc": "Закрыть текущий чат и вернуться на экран приветствия", "usage": ["/chat-close"]},
     "chat-older": {"desc": "Загрузить более старые сообщения в текущий чат", "usage": ["/chat-older"]},
     "chat-rename": {"desc": "Переименовать текущий чат", "args": "<title>", "usage": ["/chat-rename Architecture Notes"]},
     "chat-delete": {"desc": "Удалить текущий чат", "usage": ["/chat-delete"]},

@@ -117,6 +117,7 @@
     "chat-open": {"desc": "Open or switch focused pane to another chat", "args": "<chat>", "usage": ["/chat-open Demo Chat"]},
     "chat-new": {"desc": "Open a fresh persistent chat", "args": "[title]", "usage": ["/chat-new", "/chat-new Refactor Plan"]},
     "chat-temp": {"desc": "Open a temporary incognito chat (never saved)", "args": "[title]", "usage": ["/chat-temp"]},
+    "chat-close": {"desc": "Close the current chat and return to welcome screen", "usage": ["/chat-close"]},
     "chat-older": {"desc": "Load older historical messages into the focused chat", "usage": ["/chat-older"]},
     "chat-rename": {"desc": "Rename the focused chat", "args": "<title>", "usage": ["/chat-rename Architecture Notes"]},
     "chat-delete": {"desc": "Delete the focused chat", "usage": ["/chat-delete"]},
