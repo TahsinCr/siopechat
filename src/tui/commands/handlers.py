@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import webbrowser
 from collections.abc import Awaitable, Callable
@@ -557,10 +558,8 @@ async def _h_auth(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) ->
             return ("updated", updated)
         info = await app.backend.accounts.add_from_browser(prov, label=prov)
         if not info.authenticated:
-            try:
+            with contextlib.suppress(Exception):
                 await app.backend.accounts.remove(info.key)
-            except Exception:
-                pass
             return None
         return ("added", info)
 

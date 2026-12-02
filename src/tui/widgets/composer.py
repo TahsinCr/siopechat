@@ -394,11 +394,14 @@ class ComposerWidget(TextArea):
             return
 
         # Priority 1 for Tab & Enter/Up/Down: open inline completion / picker
-        if self._picker_open_fn() and key in {"tab", "enter", "up", "down"}:
-            if self._on_picker_key(key):
-                event.prevent_default()
-                event.stop()
-                return
+        if (
+            self._picker_open_fn()
+            and key in {"tab", "enter", "up", "down"}
+            and self._on_picker_key(key)
+        ):
+            event.prevent_default()
+            event.stop()
+            return
 
         # Tab/Shift+Tab outside picker -> turn selection only when empty/active, else indent text
         if key in {"tab", "shift+tab"}:

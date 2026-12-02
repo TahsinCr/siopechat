@@ -472,12 +472,10 @@ class SiopeApp(App[None]):
                 pane.model = cached_models[0].id
                 pane.effort = cached_models[0].default_effort
         if chosen.active_chat_id:
-            try:
+            with contextlib.suppress(Exception):
                 await self.load_chat_into_pane(
                     pane.pane_id, chosen.active_chat_id, rebuild_sync=False
                 )
-            except Exception:
-                pass
 
     async def _restore_session_layout(self) -> bool:
         snapshot = self.layout_store.load()
@@ -517,10 +515,8 @@ class SiopeApp(App[None]):
         for pid, pinfo in raw_panes.items():
             cid = pinfo.get("chat_id")
             if isinstance(cid, str) and cid:
-                try:
+                with contextlib.suppress(Exception):
                     await self.load_chat_into_pane(pid, cid, rebuild_sync=False)
-                except Exception:
-                    pass
         return True
 
     async def _rebuild_workspace_grid(self) -> None:
@@ -1391,11 +1387,14 @@ class SiopeApp(App[None]):
             return
 
         # Ensure open inline picker always accepts Up/Down/Tab/Enter even if composer lost focus
-        if self.picker.model is not None and key in {"up", "down", "tab", "enter"}:
-            if self._handle_picker_key(key):
-                event.prevent_default()
-                event.stop()
-                return
+        if (
+            self.picker.model is not None
+            and key in {"up", "down", "tab", "enter"}
+            and self._handle_picker_key(key)
+        ):
+            event.prevent_default()
+            event.stop()
+            return
 
         # Priority Esc stack
         if key == "escape":

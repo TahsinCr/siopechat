@@ -129,7 +129,7 @@ class MascotRenderer:
             line = Text()
             run_chars: list[str] = []
             prev_role = 0
-            for mask, role in zip(row_masks, row_roles):
+            for mask, role in zip(row_masks, row_roles, strict=False):
                 if role != prev_role and run_chars:
                     line.append("".join(run_chars), style=styles[prev_role])
                     run_chars.clear()

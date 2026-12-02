@@ -295,9 +295,9 @@ def is_valid_command_name(name: str, *, capabilities: Sequence[str] | None = Non
     cmd = COMMAND_BY_NAME.get(name.strip().lower())
     if cmd is None:
         return False
-    if capabilities and cmd.required_capability and cmd.required_capability not in capabilities:
-        return False
-    return True
+    return not (
+        capabilities and cmd.required_capability and cmd.required_capability not in capabilities
+    )
 
 
 def quote_backtick(value: str) -> str:
