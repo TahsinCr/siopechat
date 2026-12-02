@@ -855,6 +855,7 @@ class SiopeApp(App[None]):
                     cmd_name = raw_payload[1:].split()[0].lower()
                     cmd_def = COMMAND_BY_NAME.get(cmd_name)
                     if cmd_def is not None and not cmd_def.requires_args:
+                        self.composer.record_history(f"/{cmd_def.name}")
                         self._clear_composer_after_command_accept()
                         self._spawn_bg(execute_command(self, f"/{cmd_def.name}"))
                         return True
@@ -867,6 +868,7 @@ class SiopeApp(App[None]):
                     and model.mode == "ac_arg"
                     and should_auto_execute_arg_payload(raw_payload, opt_id=opt.id)
                 ):
+                    self.composer.record_history(raw_payload)
                     self._clear_composer_after_command_accept()
                     self._spawn_bg(execute_command(self, raw_payload))
                     return True
@@ -1030,6 +1032,8 @@ class SiopeApp(App[None]):
         self.composer.styles.height = 1
 
         stripped = raw_text.strip()
+        if stripped:
+            self.composer.record_history(stripped)
         if stripped.startswith("/"):
             await execute_command(self, stripped)
             return

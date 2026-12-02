@@ -75,6 +75,10 @@ class ComposerWidget(TextArea):
         self._on_capture_key = on_capture_key
         self._last_esc_prefix_t = 0.0
         self._last_height = 1
+        self._history: list[str] = []
+        self._history_idx: int | None = None
+        self._history_draft: str = ""
+        self._suppress_history_reset_text: str | None = None
         self.accepted_tag_raws: set[str] = set()
         self.apply_app_theme(theme)
 
@@ -412,6 +416,12 @@ class ComposerWidget(TextArea):
             event.stop()
             return
 
+        # Up/Down input history navigation (previous submitted prompts and /commands)
+        if key in {"up", "down"} and self._step_history(-1 if key == "up" else 1):
+            event.prevent_default()
+            event.stop()
+            return
+
         # Newline via Shift+Enter or Alt+Enter; plain Enter submits
         if key in {"shift+enter", "alt+enter"}:
             self.insert("\n")
@@ -428,6 +438,55 @@ class ComposerWidget(TextArea):
             return
 
         await super()._on_key(event)
+
+    def record_history(self, text: str) -> None:
+        """Append non-empty prompt or slash command to input history (deduping consecutive)."""
+        stripped = text.strip()
+        if not stripped:
+            return
+        if not self._history or self._history[-1] != stripped:
+            self._history.append(stripped)
+        self._history_idx = None
+        self._history_draft = ""
+
+    def _apply_history_text(self, value: str) -> None:
+        self._suppress_history_reset_text = value
+        self.load_text(value)
+        self.set_cursor_from_offset(len(value))
+        self.sync_height()
+        self._rebuild_highlights()
+
+    def _step_history(self, delta: int) -> bool:
+        if not self._history:
+            return False
+        row, _col = self.cursor_location
+        line_count = max(1, len(self.text.split("\n")))
+        if delta < 0:
+            if row > 0 and self._history_idx is None:
+                return False
+            if self._history_idx is None:
+                self._history_draft = self.text
+                self._history_idx = len(self._history) - 1
+            elif self._history_idx > 0:
+                self._history_idx -= 1
+            else:
+                return True
+            self._apply_history_text(self._history[self._history_idx])
+            return True
+
+        if self._history_idx is None:
+            return False
+        if row < line_count - 1:
+            return False
+        if self._history_idx < len(self._history) - 1:
+            self._history_idx += 1
+            self._apply_history_text(self._history[self._history_idx])
+        else:
+            self._history_idx = None
+            draft = self._history_draft
+            self._history_draft = ""
+            self._apply_history_text(draft)
+        return True
 
     def _visual_line_count(self) -> int:
         avail_w = max(10, self.size.width or 76)
@@ -450,6 +509,16 @@ class ComposerWidget(TextArea):
 
     def _on_text_area_changed(self, event: TextArea.Changed) -> None:
         del event
+        if self._suppress_history_reset_text is not None and (
+            self.text == self._suppress_history_reset_text
+        ):
+            self._suppress_history_reset_text = None
+            self.sync_height()
+            self._rebuild_highlights()
+            return
+        self._suppress_history_reset_text = None
+        self._history_idx = None
+        self._history_draft = ""
         self.sync_height()
         self._rebuild_highlights()
         self.post_message(self.InputChanged(self.text, self.cursor_offset_index()))
