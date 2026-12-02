@@ -352,11 +352,8 @@ async def _h_sync(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -
     if not pane.account_key:
         app.notify_toast("No active account to sync.")
         return
-    models = await app.backend.models.list(pane.account_key, force_refresh=True)
-    app.completion_cache.set_models(pane.account_key, models)
-    await app.backend.chats.sync_account(pane.account_key)
-    app.completion_cache.invalidate("chats", "projects")
-    app.notify_toast("Synchronized models and chats.")
+    app.run_background_sync_now(account_key=pane.account_key, chat_id=pane.chat_id, notify=True)
+    app.notify_toast("Syncing account in background…")
 
 
 async def _h_update(app: SiopeApp, _pane: PaneState, _cmd: str, _args: list[str]) -> None:
@@ -518,28 +515,13 @@ async def _h_account_status(app: SiopeApp, pane: PaneState, _cmd: str, args: lis
 
 
 async def _h_account_sync(app: SiopeApp, _pane: PaneState, _cmd: str, _args: list[str]) -> None:
-    accounts = await app.backend.accounts.list()
+    accounts = await app.completion_cache.get_accounts(app.backend)
     enabled_accs = [a for a in accounts if a.enabled]
     if not enabled_accs:
         app.notify_toast("No enabled accounts to sync.")
         return
-    synced = 0
-    errors = 0
-    for acc in enabled_accs:
-        try:
-            models = await app.backend.models.list(acc.key, force_refresh=True)
-            app.completion_cache.set_models(acc.key, models)
-            await app.backend.chats.sync_account(acc.key)
-            synced += 1
-        except Exception:
-            errors += 1
-    app.completion_cache.invalidate("accounts", "chats", "projects")
-    await app._refresh_accounts_cache()
-    app.sync_ui()
-    if errors:
-        app.notify_toast(f"Synced {synced}/{len(enabled_accs)} account(s) ({errors} failed).")
-    else:
-        app.notify_toast(f"Synced all {synced} enabled account(s).")
+    app.run_background_sync_now(account_key=None, notify=True)
+    app.notify_toast(f"Syncing {len(enabled_accs)} account(s) in background…")
 
 
 async def _h_auth(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
@@ -954,7 +936,9 @@ async def _h_chat_rename(app: SiopeApp, pane: PaneState, _cmd: str, args: list[s
         return
     updated = await app.backend.chats.rename(pane.chat_id, " ".join(args))
     pane.chat_title = updated.title
-    app.completion_cache.invalidate("chats")
+    if pane.account_key:
+        page = await app.backend.chats.list(pane.account_key, limit=200, sync=False)
+        app.completion_cache.set_chats(pane.account_key, page.items)
     app.notify_toast(f"Renamed chat to {updated.title}.")
     app.sync_ui()
 
@@ -963,6 +947,7 @@ async def _h_chat_delete(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[
     if not pane.chat_id:
         app.notify_toast("No open chat to delete.")
         return
+    acc_key = pane.account_key
     await app.backend.chats.delete(pane.chat_id)
     pane.chat_id = None
     pane.chat_title = ""
@@ -970,7 +955,9 @@ async def _h_chat_delete(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[
     pane.has_older = False
     pane.oldest_ordinal = None
     pane.selected_turn_index = None
-    app.completion_cache.invalidate("chats")
+    if acc_key:
+        page = await app.backend.chats.list(acc_key, limit=200, sync=False)
+        app.completion_cache.set_chats(acc_key, page.items)
     app.notify_toast("Deleted chat.")
     app.sync_ui()
 
@@ -985,7 +972,8 @@ async def _h_chat_move(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str
         return
     updated = await app.backend.chats.move_to_project(pane.chat_id, proj.id)
     pane.apply_summary(updated, project_name=proj.name)
-    app.completion_cache.invalidate("chats")
+    page = await app.backend.chats.list(pane.account_key, limit=200, sync=False)
+    app.completion_cache.set_chats(pane.account_key, page.items)
     app.notify_toast(f"Moved chat to {proj.name}.")
     app.sync_ui()
 
@@ -1093,7 +1081,9 @@ async def apply_turn_action(app: SiopeApp, cmd: str, arg_text: str = "") -> None
             pane.chat_id, ai_msg.id, title=arg_text or None
         )
         pane.selected_turn_index = None
-        app.completion_cache.invalidate("chats")
+        if pane.account_key:
+            page = await app.backend.chats.list(pane.account_key, limit=200, sync=False)
+            app.completion_cache.set_chats(pane.account_key, page.items)
         await app.load_chat_into_pane(pane.pane_id, new_summary.id)
         app.notify_toast(f"Branched into {new_summary.title}.")
         return
@@ -1130,13 +1120,76 @@ async def apply_turn_action(app: SiopeApp, cmd: str, arg_text: str = "") -> None
 # ---------------------------------------------------------------------------
 
 
+def format_projects_card(app: SiopeApp, projects: tuple[Any, ...], chats: tuple[Any, ...]) -> str:
+    """Format /help-style projects overview including chat counts per project."""
+    if not projects:
+        return "(no projects)\n\nRun `/project-create <name>` to create one or `/sync` to refresh."
+    counts: dict[str, int] = {}
+    for ch in chats:
+        if ch.project_id:
+            counts[ch.project_id] = counts.get(ch.project_id, 0) + 1
+    lines = ["# Projects", ""]
+    for p in projects:
+        n_chats = counts.get(p.id, 0)
+        lines.append(f"- **`{p.name}`** (`{p.id}`) · {n_chats} chat(s)")
+    lines.extend(["", "Run `/project-info <project>` for instructions, files, and chats."])
+    return "\n".join(lines)
+
+
 async def _h_project_list(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
     if not pane.account_key:
         app.notify_toast("No active account.")
         return
     projects = await app.completion_cache.get_projects(app.backend, pane.account_key)
-    lines = [f"- `{p.name}` (`{p.id}`)" for p in projects] or ["(no projects)"]
-    pane.ephemeral_card = EphemeralCard(title="Projects", body="\n".join(lines), kind="help")
+    chats = await app.completion_cache.get_chats(app.backend, pane.account_key)
+    pane.ephemeral_card = EphemeralCard(
+        title="Projects", body=format_projects_card(app, projects, chats), kind="help"
+    )
+    app.sync_ui()
+
+
+async def _h_project_info(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
+    if not pane.account_key or not args:
+        app.notify_toast("Usage: /project-info <project>")
+        return
+    target = " ".join(args)
+    proj = await _resolve_project(app, pane.account_key, target)
+    if proj is None:
+        app.notify_toast(f"Project not found: {target}")
+        return
+    try:
+        fresh_proj = await app.backend.projects.get(proj.id)
+    except Exception:
+        fresh_proj = proj
+    try:
+        atts = await app.backend.projects.list_attachments(fresh_proj.id)
+    except Exception:
+        atts = ()
+    proj_chats = await app.completion_cache.get_project_chats(
+        app.backend, pane.account_key, fresh_proj.id
+    )
+    lines = [
+        f"## `{fresh_proj.name}`",
+        "",
+        f"- **ID:** `{fresh_proj.id}`",
+        f"- **Instructions:** {fresh_proj.instructions or '_(none)_'}",
+        "",
+        "### Files",
+    ]
+    if atts:
+        for a in atts:
+            lines.append(f"- `{a.name}` (`{a.id}` · {a.size_bytes} B)")
+    else:
+        lines.append("- _(no files)_")
+    lines.extend(["", "### Chats"])
+    if proj_chats:
+        for c in proj_chats:
+            lines.append(f"- `{c.title}` (`{c.id}`)")
+    else:
+        lines.append("- _(no chats)_")
+    pane.ephemeral_card = EphemeralCard(
+        title=f"Project: {fresh_proj.name}", body="\n".join(lines), kind="help"
+    )
     app.sync_ui()
 
 
@@ -1145,7 +1198,9 @@ async def _h_project_create(app: SiopeApp, pane: PaneState, _cmd: str, args: lis
         app.notify_toast("Usage: /project-create <name>")
         return
     proj = await app.backend.projects.create(pane.account_key, " ".join(args))
-    app.completion_cache.invalidate("projects")
+    app.completion_cache.set_projects(
+        pane.account_key, await app.backend.projects.list(pane.account_key, sync=False)
+    )
     app.notify_toast(f"Created project {proj.name}.")
 
 
@@ -1158,7 +1213,9 @@ async def _h_project_rename(app: SiopeApp, pane: PaneState, _cmd: str, args: lis
         app.notify_toast(f"Project not found: {args[0]}")
         return
     updated = await app.backend.projects.rename(proj.id, " ".join(args[1:]))
-    app.completion_cache.invalidate("projects")
+    app.completion_cache.set_projects(
+        pane.account_key, await app.backend.projects.list(pane.account_key, sync=False)
+    )
     app.notify_toast(f"Renamed project to {updated.name}.")
 
 
@@ -1172,7 +1229,9 @@ async def _h_project_delete(app: SiopeApp, pane: PaneState, _cmd: str, args: lis
         app.notify_toast(f"Project not found: {target}")
         return
     await app.backend.projects.delete(proj.id)
-    app.completion_cache.invalidate("projects")
+    app.completion_cache.set_projects(
+        pane.account_key, await app.backend.projects.list(pane.account_key, sync=False)
+    )
     app.notify_toast(f"Deleted project {proj.name}.")
 
 
@@ -1187,7 +1246,9 @@ async def _h_project_instructions(
         app.notify_toast(f"Project not found: {args[0]}")
         return
     await app.backend.projects.set_instructions(proj.id, " ".join(args[1:]))
-    app.completion_cache.invalidate("projects")
+    app.completion_cache.set_projects(
+        pane.account_key, await app.backend.projects.list(pane.account_key, sync=False)
+    )
     app.notify_toast(f"Updated instructions for {proj.name}.")
 
 
@@ -1352,6 +1413,7 @@ HANDLERS: dict[str, CommandHandler] = {
     "branch": _h_turn_action,
     "project": _h_project_list,
     "project-list": _h_project_list,
+    "project-info": _h_project_info,
     "project-create": _h_project_create,
     "project-rename": _h_project_rename,
     "project-delete": _h_project_delete,

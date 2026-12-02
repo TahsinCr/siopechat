@@ -61,6 +61,7 @@
     "chat-download": {"desc": "Сохранить текущий чат в JSON или Markdown", "args": "[json|markdown]", "usage": ["/chat-download", "/chat-download markdown"]},
     "project": {"desc": "Управление проектами провайдера и инструкциями", "args": "<подкоманда>", "usage": ["/project-list", "/project-create MyProj"]},
     "project-list": {"desc": "Показать проекты активного аккаунта", "usage": ["/project-list"]},
+    "project-info": {"desc": "Показать детали, инструкции, файлы и чаты проекта", "args": "<project>", "usage": ["/project-info Research"]},
     "project-create": {"desc": "Создать новый проект", "args": "<name>", "usage": ["/project-create Research"]},
     "project-rename": {"desc": "Переименовать проект", "args": "<project> <new_name>", "usage": ["/project-rename Research Papers"]},
     "project-delete": {"desc": "Удалить проект", "args": "<project>", "usage": ["/project-delete Research"]},

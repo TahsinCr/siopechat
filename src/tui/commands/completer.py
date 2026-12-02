@@ -30,13 +30,13 @@ _PROVIDERS: tuple[tuple[str, str], ...] = (
 
 @dataclass(slots=True)
 class CompletionCache:
-    """In-memory cache: accounts/models stay cached until /sync or account mutations."""
+    """In-memory catalog cache: accounts, models, projects, and chats persist until /sync or mutations."""
 
     ttl: float = 15.0
     _accounts: tuple[Any, ...] | None = None
     _models: dict[str, tuple[Any, ...]] = field(default_factory=dict)
-    _chats: dict[str, tuple[float, tuple[Any, ...]]] = field(default_factory=dict)
-    _projects: dict[str, tuple[float, tuple[Any, ...]]] = field(default_factory=dict)
+    _chats: dict[str, tuple[Any, ...]] = field(default_factory=dict)
+    _projects: dict[str, tuple[Any, ...]] = field(default_factory=dict)
     _tags: tuple[float, tuple[Any, ...]] | None = None
     _downloads: tuple[float, tuple[Any, ...]] | None = None
     _browser_profiles: tuple[Any, ...] | None = None
@@ -50,8 +50,20 @@ class CompletionCache:
     def set_models(self, account_key: str, models: tuple[Any, ...] | list[Any]) -> None:
         self._models[account_key] = tuple(models)
 
+    def set_projects(self, account_key: str, projects: tuple[Any, ...] | list[Any]) -> None:
+        self._projects[account_key] = tuple(projects)
+
+    def set_chats(self, account_key: str, chats: tuple[Any, ...] | list[Any]) -> None:
+        self._chats[account_key] = tuple(chats)
+
     def get_models_cached(self, account_key: str) -> tuple[Any, ...] | None:
         return self._models.get(account_key)
+
+    def get_projects_cached(self, account_key: str) -> tuple[Any, ...] | None:
+        return self._projects.get(account_key)
+
+    def get_chats_cached(self, account_key: str) -> tuple[Any, ...] | None:
+        return self._chats.get(account_key)
 
     def invalidate(self, *scopes: str) -> None:
         """Invalidate all or selected cache scopes after mutating commands."""
@@ -103,31 +115,37 @@ class CompletionCache:
             return ()
 
     async def get_chats(
-        self, backend: Any, account_key: str, *, limit: int = 50
+        self, backend: Any, account_key: str, *, limit: int = 200, prefer_cache: bool = True
     ) -> tuple[Any, ...]:
-        entry = self._chats.get(account_key)
-        if entry is not None and self._fresh(entry[0]) and len(entry[1]) >= limit:
-            return entry[1][:limit]
-        if entry is not None and self._fresh(entry[0]) and limit <= 50:
-            return entry[1]
+        cached = self._chats.get(account_key)
+        if prefer_cache and cached is not None:
+            return cached[:limit]
         try:
             page = await backend.chats.list(account_key, limit=limit, sync=False)
             items = tuple(page.items)
-            self._chats[account_key] = (time.monotonic(), items)
+            self._chats[account_key] = items
             return items
         except Exception:
-            return ()
+            return cached[:limit] if cached is not None else ()
 
-    async def get_projects(self, backend: Any, account_key: str) -> tuple[Any, ...]:
-        entry = self._projects.get(account_key)
-        if entry is not None and self._fresh(entry[0]):
-            return entry[1]
+    async def get_projects(
+        self, backend: Any, account_key: str, *, prefer_cache: bool = True
+    ) -> tuple[Any, ...]:
+        cached = self._projects.get(account_key)
+        if prefer_cache and cached is not None:
+            return cached
         try:
-            items = tuple(await backend.projects.list(account_key))
-            self._projects[account_key] = (time.monotonic(), items)
+            items = tuple(await backend.projects.list(account_key, sync=False))
+            self._projects[account_key] = items
             return items
         except Exception:
-            return ()
+            return cached if cached is not None else ()
+
+    async def get_project_chats(
+        self, backend: Any, account_key: str, project_id: str
+    ) -> tuple[Any, ...]:
+        chats = await self.get_chats(backend, account_key, limit=200, prefer_cache=True)
+        return tuple(c for c in chats if c.project_id == project_id)
 
     async def get_tags(self, backend: Any) -> tuple[Any, ...]:
         if self._tags is not None and self._fresh(self._tags[0]):
@@ -535,14 +553,10 @@ async def _complete_project_cmd(ctx: ArgCtx) -> PickerModel | None:
         return None
     projects = await ctx.app.completion_cache.get_projects(ctx.app.backend, ctx.pane.account_key)
     if ctx.arg_index == 0:
-        multi = ctx.cmd_name in {
-            "project-rename",
-            "project-instructions",
-            "project-attach",
-            "project-detach",
-        }
-        cands = [(p.name, p.id, multi) for p in projects]
-        return ctx.make_picker(f"/{ctx.cmd_name} options", _filter_candidates(ctx, cands))
+        cands = [(p.name, p.id, True) for p in projects]
+        return ctx.make_picker(
+            f"/{ctx.cmd_name} options", _filter_candidates(ctx, cands), limit=None
+        )
     if ctx.cmd_name == "project-attach" and ctx.arg_index == 1:
         return _path_picker(ctx, title="/project-attach file path")
     if ctx.cmd_name == "project-detach" and ctx.arg_index == 1 and ctx.tokens:
@@ -609,9 +623,27 @@ async def _complete_artifact(ctx: ArgCtx) -> PickerModel | None:
 async def _complete_chat_open(ctx: ArgCtx) -> PickerModel | None:
     if not ctx.pane.account_key or ctx.arg_index != 0:
         return None
-    chats = await ctx.app.completion_cache.get_chats(ctx.app.backend, ctx.pane.account_key)
-    cands = [(ch.title, ch.id, True) for ch in chats]
-    return ctx.make_picker("/chat-open options", _filter_candidates(ctx, cands))
+    chats = await ctx.app.completion_cache.get_chats(
+        ctx.app.backend, ctx.pane.account_key, limit=200
+    )
+    projs = await ctx.app.completion_cache.get_projects(ctx.app.backend, ctx.pane.account_key)
+    proj_names = {p.id: p.name for p in projs}
+    items: list[PickerOption] = []
+    for ch in chats:
+        p_name = proj_names.get(ch.project_id, "") if ch.project_id else ""
+        if ctx.q and ctx.q not in ch.title.lower() and ctx.q not in p_name.lower():
+            continue
+        detail = f"◇ {p_name}" if p_name else ch.id
+        items.append(
+            PickerOption(
+                id=ch.id,
+                label=ch.title,
+                detail=detail,
+                active=(ch.id == ctx.pane.chat_id),
+                payload=ctx.payload(ch.title, quote_if_spaces=True),
+            )
+        )
+    return ctx.make_picker("/chat-open options", items, limit=None)
 
 
 async def _complete_download_remove(ctx: ArgCtx) -> PickerModel | None:
@@ -711,6 +743,7 @@ _ARG_COMPLETERS: dict[str, ArgCompleter] = {
     "lang": _complete_lang,
     "chat-open": _complete_chat_open,
     "chat-move": _complete_project_cmd,
+    "project-info": _complete_project_cmd,
     "project-rename": _complete_project_cmd,
     "project-delete": _complete_project_cmd,
     "project-instructions": _complete_project_cmd,
@@ -861,13 +894,9 @@ async def build_at_picker(app: SiopeApp, text: str, cursor: int) -> PickerModel 
                 match_p = next((p for p in projs if p.name.lower() == proj_name.lower()), None)
                 proj_id = match_p.id if match_p else None
             chats = (
-                (
-                    await app.backend.chats.list(
-                        pane.account_key, project_id=proj_id, limit=50, sync=False
-                    )
-                ).items
+                await app.completion_cache.get_project_chats(app.backend, pane.account_key, proj_id)
                 if proj_id
-                else await app.completion_cache.get_chats(app.backend, pane.account_key, limit=50)
+                else await app.completion_cache.get_chats(app.backend, pane.account_key, limit=200)
             )
             for ch in chats:
                 if not q or q in ch.title.lower():
