@@ -62,6 +62,8 @@
     "project": {"desc": "Управление проектами провайдера и инструкциями", "args": "<подкоманда>", "usage": ["/project-list", "/project-create MyProj"]},
     "project-list": {"desc": "Показать проекты активного аккаунта", "usage": ["/project-list"]},
     "project-info": {"desc": "Показать детали, инструкции, файлы и чаты проекта", "args": "<project>", "usage": ["/project-info Research"]},
+    "project-chat-list": {"desc": "Показать чаты внутри проекта", "args": "<project>", "usage": ["/project-chat-list Research"]},
+    "project-chat-open": {"desc": "Открыть чат внутри проекта (со списком чатов проекта)", "args": "<project> <chat>", "usage": ["/project-chat-open Research Notes"]},
     "project-create": {"desc": "Создать новый проект", "args": "<name>", "usage": ["/project-create Research"]},
     "project-rename": {"desc": "Переименовать проект", "args": "<project> <new_name>", "usage": ["/project-rename Research Papers"]},
     "project-delete": {"desc": "Удалить проект", "args": "<project>", "usage": ["/project-delete Research"]},

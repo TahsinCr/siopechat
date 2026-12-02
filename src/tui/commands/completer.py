@@ -624,6 +624,48 @@ async def _complete_chat_open(ctx: ArgCtx) -> PickerModel | None:
     return ctx.make_picker("/chat-open options", items, limit=None)
 
 
+async def _complete_project_chat_open(ctx: ArgCtx) -> PickerModel | None:
+    if not ctx.pane.account_key:
+        return None
+    projs = await ctx.app.completion_cache.get_projects(ctx.app.backend, ctx.pane.account_key)
+    if ctx.arg_index == 0:
+        items = [
+            PickerOption(
+                id=p.id,
+                label=p.name,
+                detail=p.id,
+                payload=ctx.payload(p.name, quote_if_spaces=True),
+            )
+            for p in projs
+            if not ctx.q or ctx.q in p.name.lower() or ctx.q in p.id.lower()
+        ]
+        return ctx.make_picker("/project-chat-open [project]", items, limit=None)
+    if ctx.prefix_tokens:
+        proj_target = ctx.prefix_tokens[0]
+        proj = next(
+            (p for p in projs if p.id == proj_target or p.name.lower() == proj_target.lower()),
+            None,
+        )
+        if proj is None:
+            return None
+        proj_chats = await ctx.app.completion_cache.get_project_chats(
+            ctx.app.backend, ctx.pane.account_key, proj.id
+        )
+        items = [
+            PickerOption(
+                id=ch.id,
+                label=ch.title,
+                detail=ch.id,
+                active=(ch.id == ctx.pane.chat_id),
+                payload=ctx.payload(ch.title, quote_if_spaces=True),
+            )
+            for ch in proj_chats
+            if not ctx.q or ctx.q in ch.title.lower() or ctx.q in ch.id.lower()
+        ]
+        return ctx.make_picker(f"/project-chat-open ({proj.name})", items, limit=None)
+    return None
+
+
 async def _complete_download_remove(ctx: ArgCtx) -> PickerModel | None:
     if ctx.arg_index != 0:
         return None
@@ -721,6 +763,8 @@ _ARG_COMPLETERS: dict[str, ArgCompleter] = {
     "chat-open": _complete_chat_open,
     "chat-move": _complete_project_cmd,
     "project-info": _complete_project_cmd,
+    "project-chat-list": _complete_project_cmd,
+    "project-chat-open": _complete_project_chat_open,
     "project-rename": _complete_project_cmd,
     "project-delete": _complete_project_cmd,
     "project-instructions": _complete_project_cmd,

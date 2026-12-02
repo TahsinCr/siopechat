@@ -62,6 +62,8 @@
     "project": {"desc": "Manage remote provider projects", "args": "<subaction>", "usage": ["/project-list", "/project-create MyProj"]},
     "project-list": {"desc": "List projects for active account", "usage": ["/project-list"]},
     "project-info": {"desc": "Show project details, instructions, files, and chats", "args": "<project>", "usage": ["/project-info Research"]},
+    "project-chat-list": {"desc": "List chats inside a project", "args": "<project>", "usage": ["/project-chat-list Research"]},
+    "project-chat-open": {"desc": "Open a chat inside a project (lists project chats)", "args": "<project> <chat>", "usage": ["/project-chat-open Research Notes"]},
     "project-create": {"desc": "Create a new project", "args": "<name>", "usage": ["/project-create Research"]},
     "project-rename": {"desc": "Rename a project", "args": "<project> <new_name>", "usage": ["/project-rename Research Papers"]},
     "project-delete": {"desc": "Delete a project", "args": "<project>", "usage": ["/project-delete Research"]},

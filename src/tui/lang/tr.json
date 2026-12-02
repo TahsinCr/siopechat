@@ -62,6 +62,8 @@
     "project": {"desc": "Sağlayıcı projelerini ve talimatlarını yönetir", "args": "<alt_aksiyon>", "usage": ["/project-list", "/project-create Proje"]},
     "project-list": {"desc": "Aktif hesabın projelerini listeler", "usage": ["/project-list"]},
     "project-info": {"desc": "Projenin talimat, dosya ve sohbet detaylarını gösterir", "args": "<proje>", "usage": ["/project-info Araştırma"]},
+    "project-chat-list": {"desc": "Bir projenin içindeki sohbetleri listeler", "args": "<proje>", "usage": ["/project-chat-list Araştırma"]},
+    "project-chat-open": {"desc": "Bir projenin içindeki sohbeti açar (projenin sohbetlerini listeler)", "args": "<proje> <sohbet>", "usage": ["/project-chat-open Araştırma Notlar"]},
     "project-create": {"desc": "Yeni proje oluşturur", "args": "<ad>", "usage": ["/project-create Araştırma"]},
     "project-rename": {"desc": "Projeyi yeniden adlandırır", "args": "<proje> <yeni_ad>", "usage": ["/project-rename Araştırma Makaleler"]},
     "project-delete": {"desc": "Projeyi siler", "args": "<proje>", "usage": ["/project-delete Araştırma"]},

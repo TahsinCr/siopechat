@@ -104,6 +104,8 @@ COMMANDS: tuple[CommandDef, ...] = (
         children=(
             "project-list",
             "project-info",
+            "project-chat-list",
+            "project-chat-open",
             "project-create",
             "project-rename",
             "project-delete",
@@ -121,6 +123,20 @@ COMMANDS: tuple[CommandDef, ...] = (
         required_capability="projects",
         requires_args=True,
         min_args=1,
+    ),
+    CommandDef(
+        "project-chat-list",
+        parent="project",
+        required_capability="projects",
+        requires_args=True,
+        min_args=1,
+    ),
+    CommandDef(
+        "project-chat-open",
+        parent="project",
+        required_capability="projects",
+        requires_args=True,
+        min_args=2,
     ),
     CommandDef(
         "project-create",
