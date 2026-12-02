@@ -488,22 +488,15 @@ def render_user_turn_lines(
             if len(first) > max(12, inner_w - 3) or len(raw_lines) > 1
             else msg.text
         )
-        pad_row = Text()
-        pad_row.append("▎", style=bar_style)
-        rows: list[Text] = [_pad_rich_line(pad_row, width, bg_rgb=bg_u)]
+        rows: list[Text] = []
         for idx, seg in enumerate(_wrap_plain(display_text, inner_w)):
             line = Text()
             line.append("▎", style=bar_style)
             line.append(" › " if idx == 0 else "   ", style=sigil_style if idx == 0 else cont_style)
             line.append(seg, style=cont_style)
             rows.append(_pad_rich_line(line, width, bg_rgb=bg_u))
-        bot_row = Text()
-        bot_row.append("▎", style=bar_style)
-        rows.append(_pad_rich_line(bot_row, width, bg_rgb=bg_u))
     else:
-        pad_row = Text()
-        pad_row.append("▎", style=bar_style)
-        rows = [_pad_rich_line(pad_row, width, bg_rgb=bg_u)]
+        rows = []
         row_idx = 0
 
         def _append_user_row(content: Text) -> None:
@@ -547,10 +540,6 @@ def render_user_turn_lines(
         if in_code:
             for cb_line in _render_code_block_rich(code_buf, code_lang, inner_w, theme):
                 _append_user_row(cb_line)
-
-        bot_row = Text()
-        bot_row.append("▎", style=bar_style)
-        rows.append(_pad_rich_line(bot_row, width, bg_rgb=bg_u))
 
     if msg.attachments:
         names = " · ".join(att.name for att in msg.attachments)

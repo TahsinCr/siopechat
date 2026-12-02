@@ -278,6 +278,18 @@ async def _h_chat_bottom(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[
         view.scroll_end(animate=False)
 
 
+async def _h_chat_prev(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    view = app.grid.pane_views.get(pane.pane_id)
+    if view is not None:
+        view.scroll_to_adjacent_turn(-1, selected_turn_index=pane.selected_turn_index)
+
+
+async def _h_chat_next(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    view = app.grid.pane_views.get(pane.pane_id)
+    if view is not None:
+        view.scroll_to_adjacent_turn(1, selected_turn_index=pane.selected_turn_index)
+
+
 async def _h_settings(app: SiopeApp, _pane: PaneState, cmd: str, _args: list[str]) -> None:
     app.open_settings_picker(general_only=(cmd == "general"))
 
@@ -1526,6 +1538,8 @@ HANDLERS: dict[str, CommandHandler] = {
     "chat-close": _h_chat_close,
     "chat-top": _h_chat_top,
     "chat-bottom": _h_chat_bottom,
+    "chat-prev": _h_chat_prev,
+    "chat-next": _h_chat_next,
     "chat-older": _h_chat_older,
     "chat-open": _h_chat_open,
     "chat-rename": _h_chat_rename,

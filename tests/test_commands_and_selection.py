@@ -371,6 +371,8 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(mgr.action_for_key("ctrl+x h"), "split-h")
         self.assertEqual(mgr.action_for_key("ctrl+x up"), "chat-top")
         self.assertEqual(mgr.action_for_key("ctrl+x down"), "chat-bottom")
+        self.assertEqual(mgr.action_for_key("ctrl+up"), "chat-prev")
+        self.assertEqual(mgr.action_for_key("ctrl+down"), "chat-next")
 
     async def test_new_actions_accounts_projects_downloads_tools_and_older(self) -> None:
         registry = FakeProviderRegistry(stream_delay=0.005)

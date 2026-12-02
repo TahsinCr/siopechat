@@ -67,6 +67,8 @@ DEFAULT_ACTION_SHORTCUTS: dict[str, str] = {
     "project-list": "ctrl+x p",
     "chat-top": "ctrl+x up",
     "chat-bottom": "ctrl+x down",
+    "chat-prev": "ctrl+up",
+    "chat-next": "ctrl+down",
 }
 
 DEFAULT_ALL_SHORTCUTS: dict[str, str] = {

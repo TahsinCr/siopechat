@@ -426,6 +426,27 @@ class ChatPaneView(Vertical):
         sel_idx = self._last_state.selected_turn_index if self._last_state else None
         self._minimap.update_active_turn_for_scroll(new_y, selected_turn_index=sel_idx)
 
+    def scroll_to_adjacent_turn(
+        self, delta: int, *, selected_turn_index: int | None = None
+    ) -> bool:
+        """Scroll viewport to the previous (`delta < 0`) or next (`delta > 0`) user turn."""
+        offsets = self._last_turn_offsets
+        if not offsets:
+            return False
+        cur_y = round(self._scroller.scroll_y)
+        max_y = self._scroller.max_scroll_y
+        if delta < 0:
+            prev_offs = [off for off in offsets if off < cur_y]
+            target_y = prev_offs[-1] if prev_offs else offsets[0]
+        else:
+            next_offs = [off for off in offsets if off > cur_y]
+            target_y = min(max_y, next_offs[0]) if next_offs else max_y
+        self._scroller.scroll_to(y=target_y, animate=False, immediate=True)
+        self._minimap.update_active_turn_for_scroll(
+            target_y, selected_turn_index=selected_turn_index
+        )
+        return True
+
     async def on_turn_minimap_turn_clicked(self, event: TurnMinimap.TurnClicked) -> None:
         offsets = self._minimap._turn_offsets
         if 0 <= event.turn_index < len(offsets):

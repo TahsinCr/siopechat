@@ -120,6 +120,8 @@
     "chat-close": {"desc": "Close the current chat and return to welcome screen", "usage": ["/chat-close"]},
     "chat-top": {"desc": "Scroll the focused chat to the very top", "usage": ["/chat-top"]},
     "chat-bottom": {"desc": "Scroll the focused chat to the very bottom", "usage": ["/chat-bottom"]},
+    "chat-prev": {"desc": "Jump to the previous user prompt in the focused chat", "usage": ["/chat-prev"]},
+    "chat-next": {"desc": "Jump to the next user prompt in the focused chat", "usage": ["/chat-next"]},
     "chat-older": {"desc": "Load older historical messages into the focused chat", "usage": ["/chat-older"]},
     "chat-rename": {"desc": "Rename the focused chat", "args": "<title>", "usage": ["/chat-rename Architecture Notes"]},
     "chat-delete": {"desc": "Delete the focused chat", "usage": ["/chat-delete"]},

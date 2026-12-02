@@ -74,6 +74,8 @@ COMMANDS: tuple[CommandDef, ...] = (
             "chat-close",
             "chat-top",
             "chat-bottom",
+            "chat-prev",
+            "chat-next",
             "chat-older",
             "chat-rename",
             "chat-delete",
@@ -88,6 +90,8 @@ COMMANDS: tuple[CommandDef, ...] = (
     CommandDef("chat-close", parent="chat"),
     CommandDef("chat-top", parent="chat"),
     CommandDef("chat-bottom", parent="chat"),
+    CommandDef("chat-prev", parent="chat"),
+    CommandDef("chat-next", parent="chat"),
     CommandDef("chat-older", parent="chat"),
     CommandDef(
         "chat-rename",

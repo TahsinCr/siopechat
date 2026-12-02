@@ -120,6 +120,8 @@
     "chat-close": {"desc": "Açık sohbeti kapatıp maskot giriş ekranına döner", "usage": ["/chat-close"]},
     "chat-top": {"desc": "Odaktaki sohbeti en üste kaydırır", "usage": ["/chat-top"]},
     "chat-bottom": {"desc": "Odaktaki sohbeti en alta kaydırır", "usage": ["/chat-bottom"]},
+    "chat-prev": {"desc": "Odaktaki sohbette bir önceki kullanıcı mesajına atlar", "usage": ["/chat-prev"]},
+    "chat-next": {"desc": "Odaktaki sohbette bir sonraki kullanıcı mesajına atlar", "usage": ["/chat-next"]},
     "chat-older": {"desc": "Odaktaki sohbette daha eski mesaj sayfasını yükler", "usage": ["/chat-older"]},
     "chat-rename": {"desc": "Odaktaki sohbeti yeniden adlandırır", "args": "<başlık>", "usage": ["/chat-rename Yeni Başlık"]},
     "chat-delete": {"desc": "Odaktaki sohbeti siler", "usage": ["/chat-delete"]},

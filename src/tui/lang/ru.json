@@ -120,6 +120,8 @@
     "chat-close": {"desc": "Закрыть текущий чат и вернуться на экран приветствия", "usage": ["/chat-close"]},
     "chat-top": {"desc": "Прокрутить текущий чат в самый верх", "usage": ["/chat-top"]},
     "chat-bottom": {"desc": "Прокрутить текущий чат в самый низ", "usage": ["/chat-bottom"]},
+    "chat-prev": {"desc": "Перейти к предыдущему запросу пользователя в чате", "usage": ["/chat-prev"]},
+    "chat-next": {"desc": "Перейти к следующему запросу пользователя в чате", "usage": ["/chat-next"]},
     "chat-older": {"desc": "Загрузить более старые сообщения в текущий чат", "usage": ["/chat-older"]},
     "chat-rename": {"desc": "Переименовать текущий чат", "args": "<title>", "usage": ["/chat-rename Architecture Notes"]},
     "chat-delete": {"desc": "Удалить текущий чат", "usage": ["/chat-delete"]},
