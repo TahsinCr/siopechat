@@ -651,48 +651,63 @@ class ChatPaneView(Vertical):
             theme=theme,
         )
         body_w = max(1, pane_w - (2 if self._minimap.display else 0))
-        self._body.set_lines(all_lines, width=body_w)
 
         old_turn_offsets = self._last_turn_offsets
         self._last_turn_offsets = list(turn_offsets)
 
-        # Scroll to top for cards; preserve exact turn-anchored scroll position unless pinned to bottom
-        if card is not None and not turns:
-            self.scroll_home(animate=False)
-            self.call_after_refresh(self.scroll_home, animate=False)
-        elif state.selected_turn_index is None:
-            if (
-                chat_switched
-                or was_at_bottom
-                or (state.streaming and was_at_bottom)
-                or (new_msg_appended and was_at_bottom)
-            ):
-                self.scroll_end(animate=False)
-                self.call_after_refresh(self.scroll_end, animate=False)
-            elif prev_max_scroll > 0:
+        def _apply_lines_and_scroll() -> None:
+            self._body.set_lines(all_lines, width=body_w)
+            new_virtual_h = max(1, len(all_lines))
+            if self._scroller.virtual_size.height != new_virtual_h:
+                self._scroller.virtual_size = Size(self._scroller.virtual_size.width, new_virtual_h)
+
+            # Scroll to top for cards; preserve exact turn-anchored scroll position unless pinned to bottom
+            if card is not None and not turns:
+                self._scroller.scroll_home(animate=False, immediate=True)
+                self.call_after_refresh(self._scroller.scroll_home, animate=False, immediate=True)
+            elif state.selected_turn_index is None:
                 if (
-                    old_turn_offsets
-                    and len(old_turn_offsets) == len(turn_offsets)
-                    and len(turn_offsets) > 0
+                    chat_switched
+                    or was_at_bottom
+                    or (state.streaming and was_at_bottom)
+                    or (new_msg_appended and was_at_bottom)
                 ):
-                    anchor_idx = 0
-                    for idx, off in enumerate(old_turn_offsets):
-                        if off <= old_scroll_y + 1:
-                            anchor_idx = idx
-                        else:
-                            break
-                    delta_in_turn = old_scroll_y - old_turn_offsets[anchor_idx]
-                    new_max = max(0, len(all_lines) - pane_h)
-                    target_y = max(0, min(new_max, turn_offsets[anchor_idx] + delta_in_turn))
-                else:
-                    ratio = old_scroll_y / prev_max_scroll
-                    new_max = max(0, len(all_lines) - pane_h)
-                    target_y = round(ratio * new_max)
-                self.scroll_to(y=target_y, animate=False)
-                self.call_after_refresh(self.scroll_to, y=target_y, animate=False)
-                self._minimap.update_active_turn_for_scroll(
-                    target_y, selected_turn_index=state.selected_turn_index
-                )
+                    self._scroller.scroll_end(animate=False, immediate=True)
+                    self.call_after_refresh(
+                        self._scroller.scroll_end, animate=False, immediate=True
+                    )
+                elif prev_max_scroll > 0:
+                    if (
+                        old_turn_offsets
+                        and len(old_turn_offsets) == len(turn_offsets)
+                        and len(turn_offsets) > 0
+                    ):
+                        anchor_idx = 0
+                        for idx, off in enumerate(old_turn_offsets):
+                            if off <= old_scroll_y + 1:
+                                anchor_idx = idx
+                            else:
+                                break
+                        delta_in_turn = old_scroll_y - old_turn_offsets[anchor_idx]
+                        new_max = max(0, len(all_lines) - pane_h)
+                        target_y = max(0, min(new_max, turn_offsets[anchor_idx] + delta_in_turn))
+                    else:
+                        ratio = old_scroll_y / prev_max_scroll
+                        new_max = max(0, len(all_lines) - pane_h)
+                        target_y = round(ratio * new_max)
+                    self._scroller.scroll_to(y=target_y, animate=False, immediate=True)
+                    self.call_after_refresh(
+                        self._scroller.scroll_to, y=target_y, animate=False, immediate=True
+                    )
+                    self._minimap.update_active_turn_for_scroll(
+                        target_y, selected_turn_index=state.selected_turn_index
+                    )
+
+        if self.is_attached:
+            with self.app.batch_update():
+                _apply_lines_and_scroll()
+        else:
+            _apply_lines_and_scroll()
         if chat_switched or was_at_bottom:
             self._minimap.update_active_turn_for_scroll(
                 max(0, len(all_lines) - pane_h), selected_turn_index=state.selected_turn_index
