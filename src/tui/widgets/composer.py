@@ -52,6 +52,7 @@ class ComposerWidget(TextArea):
         on_up_down_fallback: Callable[[int], bool] | None = None,
         on_shortcut_key: Callable[[str], bool] | None = None,
         on_capture_key: Callable[[str], bool] | None = None,
+        on_escape_key: Callable[[], bool] | None = None,
         placeholder: str = "",
     ) -> None:
         TextArea.__init__(
@@ -73,6 +74,7 @@ class ComposerWidget(TextArea):
         self._on_up_down_fallback = on_up_down_fallback
         self._on_shortcut_key = on_shortcut_key
         self._on_capture_key = on_capture_key
+        self._on_escape_key = on_escape_key
         self._last_esc_prefix_t = 0.0
         self._last_height = 1
         self._history: list[str] = []
@@ -305,9 +307,14 @@ class ComposerWidget(TextArea):
         if key == "escape":
             self._last_esc_prefix_t = now
 
-        # Esc while inline picker/autocomplete is open closes it cleanly before TextArea consumes it
-        if key == "escape" and self._picker_open_fn():
-            if self._on_picker_key("escape"):
+        # Esc while inline picker/autocomplete is open closes it cleanly before TextArea consumes it;
+        # otherwise forward Esc to App's priority Esc stack (ephemeral card, pending action, selection, stop).
+        if key == "escape":
+            if self._picker_open_fn() and self._on_picker_key("escape"):
+                event.prevent_default()
+                event.stop()
+                return
+            if self._on_escape_key is not None and self._on_escape_key():
                 event.prevent_default()
                 event.stop()
                 return

@@ -118,6 +118,7 @@ class SiopeApp(App[None]):
             on_up_down_fallback=self._move_turn_selection_via_arrows,
             on_shortcut_key=self._dispatch_bound_shortcut_from_composer,
             on_capture_key=self._handle_shortcut_capture_key,
+            on_escape_key=self._handle_escape_stack,
             placeholder=self.lang.t("composer_placeholder"),
         )
         self.status_bar = StatusBarWidget(theme=self.app_theme, lang=self.lang)
@@ -1228,6 +1229,38 @@ class SiopeApp(App[None]):
                 return
         pane.messages.append(msg)
 
+    def _handle_escape_stack(self) -> bool:
+        pane = self.workspace.focused
+        now = time.monotonic()
+        if self.picker.model is not None:
+            self._handle_picker_key("escape")
+            return True
+        if pane.ephemeral_card is not None:
+            pane.ephemeral_card = None
+            self.sync_ui()
+            return True
+        if pane.pending_action is not None:
+            pane.pending_action = None
+            pane.pending_action_arg = ""
+            self.sync_ui()
+            return True
+        if pane.selected_turn_index is not None:
+            pane.selected_turn_index = None
+            self.sync_ui()
+            return True
+        if pane.streaming and pane.chat_id:
+            if now - self._last_esc_t <= 1.2:
+                cid = pane.chat_id
+                pane.streaming = False
+                self._last_esc_t = 0.0
+                self._spawn_bg(self.backend.messages.cancel(cid))
+                self.notify_toast("Cancelled active stream.")
+            else:
+                self._last_esc_t = now
+                self.notify_toast("Press Esc again to stop stream.")
+            return True
+        return False
+
     async def on_key(self, event: events.Key) -> None:
         key = normalize_key(event.key)
         pane = self.workspace.focused
@@ -1263,32 +1296,7 @@ class SiopeApp(App[None]):
         if key == "escape":
             event.prevent_default()
             event.stop()
-            now = time.monotonic()
-            if self.picker.model is not None:
-                self._handle_picker_key("escape")
-                return
-            if pane.ephemeral_card is not None:
-                pane.ephemeral_card = None
-                self.sync_ui()
-                return
-            if pane.pending_action is not None:
-                pane.pending_action = None
-                pane.pending_action_arg = ""
-                self.sync_ui()
-                return
-            if pane.selected_turn_index is not None:
-                pane.selected_turn_index = None
-                self.sync_ui()
-                return
-            if pane.streaming and pane.chat_id:
-                if now - self._last_esc_t <= 1.2:
-                    await self.backend.messages.cancel(pane.chat_id)
-                    pane.streaming = False
-                    self._last_esc_t = 0.0
-                    self.notify_toast("Cancelled active stream.")
-                else:
-                    self._last_esc_t = now
-                    self.notify_toast("Press Esc again to stop stream.")
+            self._handle_escape_stack()
             return
 
         # Response selection navigation via Up/Down or Enter confirmation when selection active

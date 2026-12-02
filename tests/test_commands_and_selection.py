@@ -433,6 +433,12 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIn("/model", sc_card.body)
                     self.assertIn("/sidebar", sc_card.body)
 
+                    # Pressing Esc while composer is focused closes /shortcut or /help ephemeral cards
+                    app.composer.focus()
+                    await pilot.press("escape")
+                    await pilot.pause()
+                    self.assertIsNone(app.workspace.focused.ephemeral_card)
+
                     # Turkish localization translates shortcut descriptions while preserving keys & commands
                     await execute_command(app, "/lang tr")
                     await execute_command(app, "/shortcut-list")
