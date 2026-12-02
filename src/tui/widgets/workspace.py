@@ -25,7 +25,6 @@ class WorkspaceGrid(Container):
         theme: Theme,
         lang: LanguageBundle,
         mascot: MascotRenderer,
-        mascot_mode: str,
         show_thinking: bool,
     ) -> None:
         """Rebuild widget hierarchy when splits change cleanly without losing PaneState."""
@@ -36,7 +35,6 @@ class WorkspaceGrid(Container):
             theme=theme,
             lang=lang,
             mascot=mascot,
-            mascot_mode=mascot_mode,
             show_thinking=show_thinking,
         )
         await self.mount(root_widget)
@@ -48,7 +46,6 @@ class WorkspaceGrid(Container):
         theme: Theme,
         lang: LanguageBundle,
         mascot: MascotRenderer,
-        mascot_mode: str,
         show_thinking: bool,
     ):
         if node.kind == "leaf":
@@ -58,7 +55,6 @@ class WorkspaceGrid(Container):
                 theme=theme,
                 lang=lang,
                 mascot=mascot,
-                mascot_mode=mascot_mode,
                 show_thinking=show_thinking,
             )
             self.pane_views[pid] = view
@@ -72,7 +68,6 @@ class WorkspaceGrid(Container):
                     theme=theme,
                     lang=lang,
                     mascot=mascot,
-                    mascot_mode=mascot_mode,
                     show_thinking=show_thinking,
                 )
             )
@@ -83,7 +78,6 @@ class WorkspaceGrid(Container):
                     theme=theme,
                     lang=lang,
                     mascot=mascot,
-                    mascot_mode=mascot_mode,
                     show_thinking=show_thinking,
                 )
             )
@@ -123,7 +117,6 @@ class WorkspaceGrid(Container):
         has_accounts: bool,
         frame_idx: int,
         spinner: str,
-        mascot_mode: str,
         skip_widgets: set[object] | None = None,
     ) -> None:
         """Refresh only actively streaming or animated-mascot panes during timer ticks."""
@@ -136,9 +129,7 @@ class WorkspaceGrid(Container):
             state = workspace.panes.get(pid)
             if state is None:
                 continue
-            needs_tick = state.streaming or (
-                not state.messages and state.ephemeral_card is None and mascot_mode != "off"
-            )
+            needs_tick = state.streaming or (not state.messages and state.ephemeral_card is None)
             if needs_tick:
                 view.sync_view(
                     state,

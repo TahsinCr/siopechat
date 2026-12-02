@@ -103,7 +103,6 @@
     "shortcuts": {"desc": "Aksiyon kısayollarını düzenler veya tuş yakalar", "args": "[aksiyon] [tuş]", "usage": ["/shortcuts", "/shortcuts model", "/shortcuts sidebar ctrl+b"]},
     "shortcuts-list": {"desc": "Tüm özelleştirilebilir ve kilitli kısayolları sohbette listeler", "usage": ["/shortcuts-list"]},
     "shortcuts-reset": {"desc": "Tüm kısayolları varsayılan atamalara sıfırlar", "usage": ["/shortcuts-reset"]},
-    "mascot": {"desc": "Maskot görünüm modunu ayarlar", "args": "[home|mini|off]", "usage": ["/mascot", "/mascot home"]},
     "lang": {"desc": "Arayüz dilini değiştirir", "args": "[en|tr|ru]", "usage": ["/lang", "/lang tr"]},
     "sync": {"desc": "Uzak sohbet ve modelleri eşitler", "usage": ["/sync"]},
     "update": {"desc": "Yeni sürüm kontrolü yapar", "usage": ["/update"]},

@@ -30,7 +30,6 @@ class StreamingBarWidget(Static):
         self,
         state: PaneState,
         *,
-        mascot_mode: str,
         frame_idx: int,
         spinner: str,
         width: int = 80,
@@ -39,7 +38,7 @@ class StreamingBarWidget(Static):
             self.remove_class("visible")
             self.update("")
             return
-        del mascot_mode, frame_idx
+        del frame_idx
         self.add_class("visible")
         theme = self._app_theme
         lang = self._lang

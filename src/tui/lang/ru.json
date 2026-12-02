@@ -103,7 +103,6 @@
     "shortcuts": {"desc": "Настроить горячие клавиши действий (с захватом клавиш)", "args": "[action] [key|clear]", "usage": ["/shortcuts", "/shortcuts model", "/shortcuts sidebar ctrl+b"]},
     "shortcuts-list": {"desc": "Показать все настраиваемые и системные клавиши в чате", "usage": ["/shortcuts-list"]},
     "shortcuts-reset": {"desc": "Сбросить все горячие клавиши к значениям по умолчанию", "usage": ["/shortcuts-reset"]},
-    "mascot": {"desc": "Настроить режим отображения маскота", "args": "[home|mini|off]", "usage": ["/mascot", "/mascot home"]},
     "lang": {"desc": "Переключить язык интерфейса", "args": "[en|tr|ru]", "usage": ["/lang", "/lang ru"]},
     "sync": {"desc": "Синхронизировать чаты и модели с провайдером", "usage": ["/sync"]},
     "update": {"desc": "Проверить обновления siopechat", "usage": ["/update"]},

@@ -103,7 +103,6 @@
     "shortcuts": {"desc": "View or customize keyboard shortcuts for actions", "args": "[action] [key]", "usage": ["/shortcuts", "/shortcuts model", "/shortcuts sidebar ctrl+b"]},
     "shortcuts-list": {"desc": "Display all customizable and locked shortcuts in chat", "usage": ["/shortcuts-list"]},
     "shortcuts-reset": {"desc": "Restore all shortcuts to default bindings", "usage": ["/shortcuts-reset"]},
-    "mascot": {"desc": "Configure Braille mascot display mode", "args": "[home|mini|off]", "usage": ["/mascot", "/mascot home"]},
     "lang": {"desc": "Switch UI language", "args": "[en|tr|ru]", "usage": ["/lang", "/lang tr"]},
     "sync": {"desc": "Synchronize remote chats and catalogs", "usage": ["/sync"]},
     "update": {"desc": "Check for upstream siopechat updates", "usage": ["/update"]},

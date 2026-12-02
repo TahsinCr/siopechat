@@ -36,7 +36,6 @@ class ChatPaneView(VerticalScroll):
         theme: Theme,
         lang: LanguageBundle,
         mascot: MascotRenderer,
-        mascot_mode: str = "home",
         show_thinking: bool = False,
     ) -> None:
         VerticalScroll.__init__(self, id=f"pane-{pane_id}")
@@ -44,7 +43,6 @@ class ChatPaneView(VerticalScroll):
         self._app_theme = theme
         self._lang = lang
         self._mascot = mascot
-        self._mascot_mode = mascot_mode
         self._show_thinking = show_thinking
         self._header = Static("", classes="pane-mini-hdr")
         self._body = Static("", classes="pane-body")
@@ -61,12 +59,10 @@ class ChatPaneView(VerticalScroll):
         theme: Theme,
         lang: LanguageBundle,
         *,
-        mascot_mode: str,
         show_thinking: bool,
     ) -> None:
         self._app_theme = theme
         self._lang = lang
-        self._mascot_mode = mascot_mode
         self._show_thinking = show_thinking
         self._turn_cache.clear()
 
@@ -289,7 +285,7 @@ class ChatPaneView(VerticalScroll):
             return row
 
         hint_1 = _hint_row(("model", "chat-list", "project", "split"))
-        hint_2 = _hint_row(("theme", "mascot", "account", "help"))
+        hint_2 = _hint_row(("theme", "sync", "account", "help"))
 
         info_lines: list[Text] = [title_line, Text("")]
         if meta_lines:
@@ -299,17 +295,15 @@ class ChatPaneView(VerticalScroll):
         info_w = max((ln.cell_len for ln in info_lines), default=20)
 
         # Match tui_preview responsive step-down (hero -> compact -> mini badge)
-        mascot_size: str | None = None
-        if self._mascot_mode == "home":
-            mascot_size = self._mascot.size_for(width, height)
-            if mascot_size == "hero":
-                mw, mh = self._mascot.dimensions("hero")
-                if mw + 3 + info_w > width - 2 or mh > height:
-                    mascot_size = self._mascot.size_for(min(width, 76), min(height, 20))
-            if mascot_size is not None:
-                mw, mh = self._mascot.dimensions(mascot_size)
-                if mw + 3 + info_w > width - 2 or mh > height:
-                    mascot_size = None
+        mascot_size = self._mascot.size_for(width, height)
+        if mascot_size == "hero":
+            mw, mh = self._mascot.dimensions("hero")
+            if mw + 3 + info_w > width - 2 or mh > height:
+                mascot_size = self._mascot.size_for(min(width, 76), min(height, 20))
+        if mascot_size is not None:
+            mw, mh = self._mascot.dimensions(mascot_size)
+            if mw + 3 + info_w > width - 2 or mh > height:
+                mascot_size = None
 
         content_lines: list[Text] = []
         if mascot_size is not None:
@@ -340,9 +334,8 @@ class ChatPaneView(VerticalScroll):
                 content_lines.append(row)
         else:
             compact_title = Text()
-            if self._mascot_mode != "off":
-                compact_title.append_text(self._mascot.mini_badge(frame_idx, theme.mascot))
-                compact_title.append("  ")
+            compact_title.append_text(self._mascot.mini_badge(frame_idx, theme.mascot))
+            compact_title.append("  ")
             compact_title.append_text(title_line)
             compact_lines = [compact_title, Text(""), *meta_lines]
             if meta_lines:

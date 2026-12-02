@@ -509,28 +509,6 @@ async def _complete_theme(ctx: ArgCtx) -> PickerModel | None:
     return ctx.make_picker("/theme options", items)
 
 
-async def _complete_mascot(ctx: ArgCtx) -> PickerModel | None:
-    if ctx.arg_index != 0:
-        return None
-    modes = (
-        ("home", "Full Braille mascot + live badge"),
-        ("mini", "Streaming mini badge only"),
-        ("off", "Hide mascot"),
-    )
-    items = [
-        PickerOption(
-            id=m,
-            label=m,
-            detail=d,
-            active=(m == ctx.app.mascot_mode),
-            payload=ctx.payload(m),
-        )
-        for m, d in modes
-        if not ctx.q or m.startswith(ctx.q)
-    ]
-    return ctx.make_picker("/mascot options", items)
-
-
 async def _complete_lang(ctx: ArgCtx) -> PickerModel | None:
     if ctx.arg_index != 0:
         return None
@@ -739,7 +717,6 @@ _ARG_COMPLETERS: dict[str, ArgCompleter] = {
     "model": _complete_model,
     "effort": _complete_effort,
     "theme": _complete_theme,
-    "mascot": _complete_mascot,
     "lang": _complete_lang,
     "chat-open": _complete_chat_open,
     "chat-move": _complete_project_cmd,

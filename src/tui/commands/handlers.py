@@ -262,13 +262,6 @@ async def _h_theme(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) 
         app.open_theme_picker()
 
 
-async def _h_mascot(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
-    if args and args[0] in {"home", "mini", "off"}:
-        await app.set_mascot_mode(args[0])
-    else:
-        app.open_mascot_picker()
-
-
 async def _h_lang(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
     if args and args[0] in {"en", "tr", "ru"}:
         await app.set_language(args[0])
@@ -1358,7 +1351,6 @@ HANDLERS: dict[str, CommandHandler] = {
     "settings": _h_settings,
     "general": _h_settings,
     "theme": _h_theme,
-    "mascot": _h_mascot,
     "lang": _h_lang,
     "shortcuts": _h_shortcuts,
     "shortcuts-list": _h_shortcuts_list,

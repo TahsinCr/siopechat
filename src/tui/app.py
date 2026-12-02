@@ -78,7 +78,6 @@ class SiopeApp(App[None]):
         theme_name = str(cfg.extra.get("theme", DEFAULT_THEME))
         self.app_theme: Theme = get_theme(theme_name)
         self.lang: LanguageBundle = load_language(cfg.language)
-        self.mascot_mode: str = str(cfg.extra.get("mascot_mode", "home"))
         self.show_thinking: bool = bool(cfg.extra.get("show_thinking", False))
         self.shortcuts = ShortcutManager.from_settings_extra(cfg.extra)
         self.mascot = MascotRenderer()
@@ -535,7 +534,6 @@ class SiopeApp(App[None]):
             theme=self.app_theme,
             lang=self.lang,
             mascot=self.mascot,
-            mascot_mode=self.mascot_mode,
             show_thinking=self.show_thinking,
         )
 
@@ -552,8 +550,7 @@ class SiopeApp(App[None]):
         pane = self.workspace.focused
         any_streaming = any(p.streaming for p in self.workspace.panes.values())
         any_welcome = any(
-            not p.messages and p.ephemeral_card is None and self.mascot_mode != "off"
-            for p in self.workspace.panes.values()
+            not p.messages and p.ephemeral_card is None for p in self.workspace.panes.values()
         )
         if not sidebar_moving and not any_streaming and not any_welcome:
             return
@@ -566,7 +563,6 @@ class SiopeApp(App[None]):
         if pane.streaming:
             self.streaming_bar.sync_stream(
                 pane,
-                mascot_mode=self.mascot_mode,
                 frame_idx=self._frame_idx,
                 spinner=spinner,
                 width=cols,
@@ -576,7 +572,6 @@ class SiopeApp(App[None]):
             has_accounts=bool(self._accounts_cache),
             frame_idx=self._frame_idx,
             spinner=spinner,
-            mascot_mode=self.mascot_mode,
             skip_widgets=set(self.screen.selections.keys()) if self.screen.selections else None,
         )
 
@@ -605,7 +600,6 @@ class SiopeApp(App[None]):
             self.sidebar.sync_state(pane)
         self.streaming_bar.sync_stream(
             pane,
-            mascot_mode=self.mascot_mode,
             frame_idx=self._frame_idx,
             spinner=spinner,
             width=cols,
@@ -1318,15 +1312,6 @@ class SiopeApp(App[None]):
         self.picker.show_model(None)
         self.notify_toast(f"Theme: {name}")
 
-    async def set_mascot_mode(self, mode: str) -> None:
-        self.mascot_mode = mode
-        extra = dict(self.backend.settings.get().extra)
-        extra["mascot_mode"] = mode
-        await self.backend.settings.update(extra=extra)
-        self.picker.show_model(None)
-        await self._rebuild_workspace_grid()
-        self.notify_toast(f"Mascot: {mode}")
-
     async def set_language(self, locale: str) -> None:
         self.lang = load_language(locale)
         self.composer.placeholder = self.lang.t("composer_placeholder")
@@ -1405,25 +1390,6 @@ class SiopeApp(App[None]):
             )
         )
 
-    def open_mascot_picker(self) -> None:
-        self.picker.show_model(
-            PickerModel(
-                mode="settings_mascot",
-                title="Mascot Mode",
-                items=[
-                    PickerOption(
-                        id=m, label=m, detail=desc, active=(m == self.mascot_mode), payload=m
-                    )
-                    for m, desc in (
-                        ("home", "Full Braille mascot on welcome + live badge"),
-                        ("mini", "Streaming mini badge only"),
-                        ("off", "Hide mascot"),
-                    )
-                ],
-                on_accept=lambda opt: self.set_mascot_mode(str(opt.payload)),
-            )
-        )
-
     def open_language_picker(self) -> None:
         self.picker.show_model(
             PickerModel(
@@ -1440,7 +1406,6 @@ class SiopeApp(App[None]):
     def open_settings_picker(self, *, general_only: bool = False) -> None:
         opts = [
             PickerOption(id="theme", label="Theme", detail=self.app_theme.name, payload="theme"),
-            PickerOption(id="mascot", label="Mascot", detail=self.mascot_mode, payload="mascot"),
             PickerOption(id="lang", label="Language", detail=self.lang.locale, payload="lang"),
             PickerOption(
                 id="thinking",
