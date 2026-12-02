@@ -12,7 +12,12 @@ import orjson
 from siopechat_backend import DuplicateSessionError
 
 from ..markdown import format_preview_card_body
-from ..shortcuts import LOCKED_KEY_DESCRIPTIONS, PANE_NAV_ACTIONS, is_bindable_action
+from ..shortcuts import (
+    EFFORT_NAV_ACTIONS,
+    LOCKED_KEY_DESCRIPTIONS,
+    PANE_NAV_ACTIONS,
+    is_bindable_action,
+)
 from ..state import EphemeralCard, PaneState
 from ..theme import THEMES
 from ..widgets.picker import PickerModel, PickerOption
@@ -298,8 +303,16 @@ def format_shortcuts_card(app: SiopeApp) -> str:
         act_desc = app.lang.t(f"shortcut_act_{act}")
         lines.append(f"- **`{act}`** `[{bound}]` — {act_desc}")
 
+    lines.extend(["", f"## {app.lang.t('shortcuts_effort_heading')}", ""])
+    for act in EFFORT_NAV_ACTIONS:
+        bound = app.shortcuts.key_for(act) or unassigned
+        act_desc = app.lang.t(f"shortcut_act_{act}")
+        lines.append(f"- **`{act}`** `[{bound}]` — {act_desc}")
+
     lines.extend(["", f"## {app.lang.t('shortcuts_action_heading')}", ""])
     for cmd in COMMAND_BY_NAME.values():
+        if cmd.name in {"help", "shortcut"}:
+            continue
         bound = app.shortcuts.key_for(cmd.name) or unassigned
         desc = app.lang.cmd(cmd.name).desc
         lines.append(f"- **`/{cmd.name}`** `[{bound}]` — {desc}")
@@ -866,8 +879,29 @@ async def _h_chat_list(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[st
     chats = await app.completion_cache.get_all_chats(
         app.backend, limit_per_account=25, prefer_account=pane.account_key
     )
-    lines = [f"- `{c.title}` (`{c.id}`)" for c in chats] or ["(no saved chats)"]
-    pane.ephemeral_card = EphemeralCard(title="Chats", body="\n".join(lines), kind="help")
+    projs = await app.completion_cache.get_all_projects(
+        app.backend, prefer_account=pane.account_key
+    )
+    proj_names = {p.id: p.name for p in projs}
+    proj_lines: list[str] = []
+    general_lines: list[str] = []
+    for ch in chats:
+        if ch.project_id:
+            pname = proj_names.get(ch.project_id, ch.project_id)
+            proj_lines.append(f"- **`{ch.title}`** (`{ch.id}`) · ◇ `{pname}`")
+        else:
+            general_lines.append(f"- **`{ch.title}`** (`{ch.id}`)")
+    empty_lbl = app.lang.t("chat_list_empty_section")
+    body_lines = [
+        f"## {app.lang.t('chat_list_project_heading')}",
+        "",
+        *(proj_lines or [empty_lbl]),
+        "",
+        f"## {app.lang.t('chat_list_general_heading')}",
+        "",
+        *(general_lines or [empty_lbl]),
+    ]
+    pane.ephemeral_card = EphemeralCard(title="Chats", body="\n".join(body_lines), kind="help")
     app.sync_ui()
 
 

@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from ..shortcuts import PANE_NAV_ACTIONS
+from ..shortcuts import EXTRA_BINDABLE_ACTIONS
 from ..theme import THEMES
 from ..widgets.picker import PickerModel, PickerOption
 from .registry import (
@@ -826,8 +826,14 @@ async def _complete_pane_focus(ctx: ArgCtx) -> PickerModel | None:
 async def _complete_shortcut_edit(ctx: ArgCtx) -> PickerModel | None:
     if ctx.arg_index == 0:
         caps = ctx.app.capabilities_for(ctx.pane.account_key)
-        cands = [(c.name, ctx.app.lang.cmd(c.name).desc, False) for c in available_commands(caps)]
-        cands.extend((p, ctx.app.lang.t(f"shortcut_act_{p}"), False) for p in PANE_NAV_ACTIONS)
+        cands = [
+            (c.name, ctx.app.lang.cmd(c.name).desc, False)
+            for c in available_commands(caps)
+            if c.name not in {"help", "shortcut"}
+        ]
+        cands.extend(
+            (p, ctx.app.lang.t(f"shortcut_act_{p}"), False) for p in EXTRA_BINDABLE_ACTIONS
+        )
         return ctx.make_picker("/shortcut-edit action", _filter_candidates(ctx, cands))
     if ctx.arg_index == 1:
         return ctx.make_picker(

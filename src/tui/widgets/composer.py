@@ -296,6 +296,8 @@ class ComposerWidget(TextArea):
                 "left",
                 "right",
                 "z",
+                '"',
+                "quotation_mark",
             }
         ):
             self._last_esc_prefix_t = 0.0

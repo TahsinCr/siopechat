@@ -39,8 +39,8 @@ from .lang import LanguageBundle, load_language
 from .markdown import format_preview_card_body
 from .mascot import MascotRenderer
 from .shortcuts import (
+    EXTRA_BINDABLE_ACTIONS,
     LOCKED_KEY_DESCRIPTIONS,
-    PANE_NAV_ACTIONS,
     SYSTEM_LOCKED_KEYS,
     ShortcutManager,
     locked_action_for_key,
@@ -915,6 +915,13 @@ class SiopeApp(App[None]):
             if self.workspace.focus_cycle(1 if bound == "pane_next" else -1):
                 self.sync_ui()
             return
+        cmd_def = COMMAND_BY_NAME.get(bound)
+        if cmd_def is not None and cmd_def.requires_args:
+            prefill = f"/{cmd_def.name} "
+            self.composer.load_text(prefill)
+            self.composer.set_cursor_from_offset(len(prefill))
+            self.composer.focus()
+            return
         self._spawn_bg(execute_command(self, f"/{bound}"))
 
     def _dispatch_bound_shortcut_from_composer(self, key: str) -> bool:
@@ -1501,7 +1508,9 @@ class SiopeApp(App[None]):
         await execute_command(self, f"/{payload}")
 
     def open_shortcuts_picker(self) -> None:
-        all_bindable = sorted(set(COMMAND_BY_NAME.keys()) | set(PANE_NAV_ACTIONS))
+        all_bindable = sorted(
+            (set(COMMAND_BY_NAME.keys()) - {"help", "shortcut"}) | set(EXTRA_BINDABLE_ACTIONS)
+        )
         assigned = [a for a in all_bindable if self.shortcuts.key_for(a)]
         unassigned = [a for a in all_bindable if not self.shortcuts.key_for(a)]
         unassigned_lbl = self.lang.t("shortcut_unassigned")
@@ -1555,7 +1564,7 @@ class SiopeApp(App[None]):
             return
         act = str(self._shortcut_capture["action"])
         cand = self._shortcut_capture.get("candidate")
-        label = act if act in PANE_NAV_ACTIONS else f"/{act}"
+        label = act if act in EXTRA_BINDABLE_ACTIONS else f"/{act}"
         cur = self.shortcuts.key_for(act) or self.lang.t("shortcut_unassigned")
         if cand:
             q = self.lang.t("shortcut_capture_prompt_cand", label=label, cand=cand)

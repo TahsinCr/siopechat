@@ -346,10 +346,16 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
         mgr.reset_defaults()
         self.assertEqual(mgr.action_to_key, DEFAULT_ALL_SHORTCUTS)
         self.assertEqual(mgr.action_for_key("ctrl+b"), "sidebar")
-        # Locked effort and alt+pane shortcuts cannot be overwritten
-        for locked_key in ("ctrl+1", "ctrl+z", "ctrl+tab", "alt+1", "alt+z", "alt+left"):
+        # Locked system, F1/F2, effort-index, and alt+pane shortcuts cannot be overwritten
+        for locked_key in ("ctrl+1", "f1", "f2", "alt+1", "alt+left"):
             ok_locked, _ = mgr.assign("sidebar", locked_key)
             self.assertFalse(ok_locked)
+        # ctrl+z is free for undo/redo in composer
+        ok_z, _ = mgr.assign("sidebar", "ctrl+z")
+        self.assertTrue(ok_z)
+        # " alias normalizes cleanly to quotation_mark
+        self.assertEqual(mgr.action_for_key('ctrl+"'), "effort_cycle")
+        self.assertEqual(mgr.action_for_key('alt+"'), "pane_next")
 
     async def test_new_actions_accounts_projects_downloads_tools_and_older(self) -> None:
         registry = FakeProviderRegistry(stream_delay=0.005)
@@ -487,13 +493,13 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.press("ctrl+1")
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused.effort, "medium")
-                    await pilot.press("ctrl+z")
+                    await pilot.press("ctrl+quotation_mark")
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused.effort, "high")
-                    await pilot.press("ctrl+z")
+                    await pilot.press("ctrl+quotation_mark")
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused.effort, "medium")
-                    await pilot.press("ctrl+tab")
+                    await pilot.press("ctrl+shift+quotation_mark")
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused.effort, "high")
 
@@ -505,19 +511,56 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertLess(app.composer.cursor_offset_index(), len("hello world"))
                     self.assertEqual(app.workspace.focused.effort, "high")
 
-                    # Alt+Z cycles split panes backward (wrapping around)
+                    # Alt+" and Alt+Shift+" cycle split panes forward/backward (wrapping around)
                     await execute_command(app, "/split-h")
                     await pilot.pause()
                     pane_ids = app.workspace.pane_ids()
                     self.assertEqual(len(pane_ids), 2)
-                    await pilot.press("alt+z")
+                    await pilot.press("alt+quotation_mark")
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused_id, pane_ids[0])
-                    await pilot.press("alt+z")
+                    await pilot.press("alt+shift+quotation_mark")
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused_id, pane_ids[1])
                     await execute_command(app, "/pane-close")
                     await pilot.pause()
+
+                    # F1 (/help), F2 (/shortcut), F3 (/account-list), and arg-prefill shortcuts (ctrl+o / ctrl+shift+o / ctrl+f)
+                    await pilot.press("f1")
+                    await pilot.pause()
+                    self.assertIsNotNone(app.workspace.focused.ephemeral_card)
+                    await pilot.press("f2")
+                    await pilot.pause()
+                    assert app.workspace.focused.ephemeral_card is not None
+                    self.assertIn("ctrl+1..9", app.workspace.focused.ephemeral_card.body)
+                    await pilot.press("f3")
+                    await pilot.pause()
+                    assert app.workspace.focused.ephemeral_card is not None
+                    self.assertEqual(app.workspace.focused.ephemeral_card.title, "Accounts")
+                    await pilot.press("escape")
+                    await pilot.pause()
+
+                    await pilot.press("ctrl+o")
+                    await pilot.pause()
+                    self.assertEqual(app.composer.text, "/chat-open ")
+                    await pilot.press("ctrl+shift+o")
+                    await pilot.pause()
+                    self.assertEqual(app.composer.text, "/project-chat-open ")
+                    await pilot.press("ctrl+f")
+                    await pilot.pause()
+                    self.assertEqual(app.composer.text, "/search ")
+                    app.composer.load_text("")
+
+                    # /chat-list splits chats into Project Chats and General Chats sections
+                    await backend.chats.create(acc.key, title="Proj Chat Item", project_id=proj.id)
+                    await execute_command(app, "/chat-list")
+                    cl_card = app.workspace.focused.ephemeral_card
+                    self.assertIsNotNone(cl_card)
+                    assert cl_card is not None
+                    self.assertIn("Project Chats", cl_card.body)
+                    self.assertIn("General Chats", cl_card.body)
+                    self.assertIn("Proj Chat Item", cl_card.body)
+                    self.assertIn("DocsProj", cl_card.body)
 
                     # Alt+1..9 (including split Escape+digit sequences) never leak digits into composer
                     from textual import events as t_events

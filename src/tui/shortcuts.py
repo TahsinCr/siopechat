@@ -12,11 +12,10 @@ SYSTEM_LOCKED_KEYS: dict[str, str] = {
     "ctrl+a": "system_select_all",
     "ctrl+q": "quit",
     "escape": "system_escape",
+    "f1": "help",
+    "f2": "shortcut",
     **{f"ctrl+{i}": f"effort_index:{i}" for i in range(1, 10)},
-    "ctrl+z": "effort_cycle_prev",
-    "ctrl+tab": "effort_cycle",
     **{f"alt+{i}": f"pane_index:{i}" for i in range(1, 10)},
-    "alt+z": "pane_prev",
     "alt+left": "pane_dir:left",
     "alt+right": "pane_dir:right",
     "alt+up": "pane_dir:up",
@@ -29,46 +28,65 @@ LOCKED_KEY_DESCRIPTIONS: dict[str, str] = {
     "ctrl+a": "Select all text in composer",
     "ctrl+q": "Quit SiopeChat",
     "escape": "Dismiss picker / card / selection / stop stream",
+    "f1": "Open /help reference card",
+    "f2": "Open /shortcut reference card",
     "ctrl+1..9": "Select reasoning effort level by rank (lowest to highest)",
-    "ctrl+z": "Cycle reasoning effort level backward (wraps to highest)",
-    "ctrl+tab": "Cycle reasoning effort level upward",
     "alt+1..9": "Focus split pane #1..#9",
-    "alt+z": "Cycle split pane backward (wraps around)",
     "alt+left": "Focus split pane to the left",
     "alt+right": "Focus split pane to the right",
     "alt+up": "Focus split pane above",
     "alt+down": "Focus split pane below",
 }
 
-# Default customizable pane cycle bindings
+# Default customizable pane & effort cycle bindings
 DEFAULT_PANE_SHORTCUTS: dict[str, str] = {
-    "pane_next": "alt+n",
-    "pane_prev": "alt+p",
+    "pane_next": "alt+quotation_mark",
+    "pane_prev": "alt+shift+quotation_mark",
 }
 
-# Default action bindings (all customizable via /shortcuts)
+DEFAULT_EFFORT_SHORTCUTS: dict[str, str] = {
+    "effort_cycle": "ctrl+quotation_mark",
+    "effort_cycle_prev": "ctrl+shift+quotation_mark",
+}
+
+# Default action bindings (all customizable via /shortcut-edit)
 DEFAULT_ACTION_SHORTCUTS: dict[str, str] = {
     "sidebar": "ctrl+b",
-    "thinking": "ctrl+o",
+    "thinking": "alt+t",
     "select": "ctrl+s",
     "collapse-prompts": "alt+c",
-    "help": "f1",
     "split-h": "alt+backslash",
     "split-v": "alt+minus",
     "pane-close": "alt+w",
+    "chat-new": "ctrl+t",
+    "chat-temp": "ctrl+shift+t",
+    "chat-open": "ctrl+o",
+    "project-chat-open": "ctrl+shift+o",
+    "search": "ctrl+f",
+    "model": "ctrl+m",
+    "effort": "ctrl+shift+m",
+    "project-list": "ctrl+p",
+    "account-list": "f3",
 }
 
 DEFAULT_ALL_SHORTCUTS: dict[str, str] = {
     **DEFAULT_PANE_SHORTCUTS,
+    **DEFAULT_EFFORT_SHORTCUTS,
     **DEFAULT_ACTION_SHORTCUTS,
 }
 
 PANE_NAV_ACTIONS: tuple[str, ...] = tuple(DEFAULT_PANE_SHORTCUTS.keys())
+EFFORT_NAV_ACTIONS: tuple[str, ...] = tuple(DEFAULT_EFFORT_SHORTCUTS.keys())
+EXTRA_BINDABLE_ACTIONS: tuple[str, ...] = PANE_NAV_ACTIONS + EFFORT_NAV_ACTIONS
 
 
 def is_bindable_action(action: str, command_names: Iterable[str]) -> bool:
-    """Return True if `action` is a known slash command or customizable pane action."""
-    return action in DEFAULT_PANE_SHORTCUTS or action in command_names
+    """Return True if `action` is a customizable command or pane/effort navigation action."""
+    return (
+        action in DEFAULT_PANE_SHORTCUTS
+        or action in DEFAULT_EFFORT_SHORTCUTS
+        or (action in command_names and action not in {"help", "shortcut"})
+    )
 
 
 def normalize_key(key: str) -> str:
@@ -84,6 +102,9 @@ def normalize_key(key: str) -> str:
         "meta": "alt",
         "\\": "backslash",
         "-": "minus",
+        '"': "quotation_mark",
+        "quote": "quotation_mark",
+        "quotedbl": "quotation_mark",
     }
     norm = [alias.get(p, p) for p in parts]
     modifiers = sorted([p for p in norm if p in {"ctrl", "alt", "shift"}])
