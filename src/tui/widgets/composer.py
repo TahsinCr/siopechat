@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable
 from typing import Any
 
+from rich.cells import cell_len
 from rich.style import Style
 from textual import events
 from textual.message import Message
@@ -14,7 +16,10 @@ from textual.widgets.text_area import TextAreaTheme
 
 from ..commands.registry import is_valid_command_name
 from ..commands.tags import atom_at_cursor, find_urls, revalidate_atoms
+from ..markdown import _CODE_TOKEN_RE, _FENCE_RE
 from ..theme import Theme, rgb_hex
+
+_INLINE_CODE_SPAN_RE = re.compile(r"`[^`\n]+`")
 
 
 class ComposerWidget(TextArea):
@@ -69,6 +74,7 @@ class ComposerWidget(TextArea):
         self._on_shortcut_key = on_shortcut_key
         self._on_capture_key = on_capture_key
         self._last_esc_prefix_t = 0.0
+        self._last_height = 1
         self.accepted_tag_raws: set[str] = set()
         self.apply_app_theme(theme)
 
@@ -76,6 +82,7 @@ class ComposerWidget(TextArea):
         """Register and activate a TextAreaTheme matching `theme`."""
         self._app_theme = theme
         bg = rgb_hex(theme.bg_base) if theme.bg_base is not None else None
+        code_bg = rgb_hex(theme.bg_code)
         ta_name = f"siopechat_live_{theme.name}"
         ta_theme = TextAreaTheme(
             name=ta_name,
@@ -89,6 +96,14 @@ class ComposerWidget(TextArea):
                 "arg": Style(color=rgb_hex(theme.warn)),
                 "tag": Style(color=rgb_hex(theme.tag), bold=True),
                 "link": Style(color=rgb_hex(theme.link), underline=True),
+                "code_fence": Style(color=rgb_hex(theme.accent_dim), bgcolor=code_bg, bold=True),
+                "code": Style(color=rgb_hex(theme.text), bgcolor=code_bg),
+                "code_comment": Style(
+                    color=rgb_hex(theme.text_muted), bgcolor=code_bg, italic=True
+                ),
+                "code_str": Style(color=rgb_hex(theme.ok), bgcolor=code_bg),
+                "code_num": Style(color=rgb_hex(theme.warn), bgcolor=code_bg),
+                "code_kw": Style(color=rgb_hex(theme.accent), bgcolor=code_bg, bold=True),
             },
         )
         self.styles.background = None
@@ -171,16 +186,18 @@ class ComposerWidget(TextArea):
         if not text:
             return
 
+        raw_lines = text.split("\n")
         row_spans: list[tuple[int, int]] = []
         off = 0
-        for ln in text.split("\n"):
+        for ln in raw_lines:
             row_spans.append((off, off + len(ln)))
             off += len(ln) + 1
 
         caps = self._capabilities_fn()
+        is_slash_cmd = text.startswith("/")
         # 1. Valid `/` command + distinct argument color (reverts cleanly if invalid!)
-        if text.startswith("/"):
-            first_line = text.split("\n", 1)[0]
+        if is_slash_cmd:
+            first_line = raw_lines[0]
             parts = first_line[1:].split(None, 1)
             if parts and is_valid_command_name(parts[0], capabilities=caps):
                 cmd_end = 1 + len(parts[0])
@@ -189,10 +206,54 @@ class ComposerWidget(TextArea):
                     self._span_to_row_ranges(cmd_end, len(first_line), "arg", row_spans)
 
         # 2. Accepted `@...` tag atoms
-        for atom in self.current_atoms():
+        atoms = self.current_atoms()
+        atom_ranges = [(a.start, a.end) for a in atoms]
+        for atom in atoms:
             self._span_to_row_ranges(atom.start, atom.end, "tag", row_spans)
 
-        # 3. http(s):// URLs
+        # 3. Fenced code blocks (```lang ... ```) and inline code (`...`) preserving all backticks
+        in_fence = False
+        fenced_rows: set[int] = set()
+        for r, ln in enumerate(raw_lines):
+            if _FENCE_RE.match(ln):
+                if ln:
+                    self._highlights[r].append((0, len(ln), "code_fence"))
+                in_fence = not in_fence
+                fenced_rows.add(r)
+                continue
+            if in_fence:
+                fenced_rows.add(r)
+                pos = 0
+                for m in _CODE_TOKEN_RE.finditer(ln):
+                    if m.start() > pos:
+                        self._highlights[r].append((pos, m.start(), "code"))
+                    kind = m.lastgroup
+                    tok_name = {
+                        "comment": "code_comment",
+                        "string": "code_str",
+                        "number": "code_num",
+                        "keyword": "code_kw",
+                    }.get(kind or "", "code")
+                    self._highlights[r].append((m.start(), m.end(), tok_name))
+                    pos = m.end()
+                if pos < len(ln):
+                    self._highlights[r].append((pos, len(ln), "code"))
+
+        if not is_slash_cmd:
+            for r, (row_start, _row_end) in enumerate(row_spans):
+                if r in fenced_rows:
+                    continue
+                ln = raw_lines[r]
+                if "`" not in ln:
+                    continue
+                for m in _INLINE_CODE_SPAN_RE.finditer(ln):
+                    abs_s = row_start + m.start()
+                    abs_e = row_start + m.end()
+                    if any(abs_s < ae and abs_e > as_ for as_, ae in atom_ranges):
+                        continue
+                    self._highlights[r].append((m.start(), m.end(), "code"))
+
+        # 4. http(s):// URLs
         for u_start, u_end in find_urls(text):
             self._span_to_row_ranges(u_start, u_end, "link", row_spans)
 
@@ -333,10 +394,11 @@ class ComposerWidget(TextArea):
                 event.stop()
                 return
 
-        # Up/Down outside picker on single-line composer -> navigate active turn selection
+        # Up/Down outside picker on single visual-line composer -> navigate active turn selection
         if (
             key in {"up", "down"}
             and "\n" not in self.text
+            and self._visual_line_count() <= 1
             and self._on_up_down_fallback is not None
             and self._on_up_down_fallback(-1 if key == "up" else 1)
         ):
@@ -361,10 +423,27 @@ class ComposerWidget(TextArea):
 
         await super()._on_key(event)
 
+    def _visual_line_count(self) -> int:
+        avail_w = max(10, self.size.width or 76)
+        total = 0
+        for ln in self.text.split("\n"):
+            w = max(1, cell_len(ln) + 1)
+            total += (w + avail_w - 1) // avail_w
+        return max(1, total)
+
+    def sync_height(self) -> None:
+        """Grow composer height 1..4 lines on soft wrap or newlines; scroll beyond 4 lines."""
+        target = min(4, self._visual_line_count())
+        if target != self._last_height:
+            self._last_height = target
+            self.styles.height = target
+
+    def on_resize(self, event: events.Resize) -> None:
+        del event
+        self.sync_height()
+
     def _on_text_area_changed(self, event: TextArea.Changed) -> None:
         del event
-        # Adjust height dynamically 1..4 lines cleanly
-        line_count = max(1, min(4, len(self.text.splitlines()) or 1))
-        self.styles.height = line_count
+        self.sync_height()
         self._rebuild_highlights()
         self.post_message(self.InputChanged(self.text, self.cursor_offset_index()))

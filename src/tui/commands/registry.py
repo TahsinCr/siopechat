@@ -304,3 +304,58 @@ def is_valid_command_name(name: str, *, capabilities: Sequence[str] | None = Non
     if capabilities and cmd.required_capability and cmd.required_capability not in capabilities:
         return False
     return True
+
+
+def quote_backtick(value: str) -> str:
+    """Wrap `value` cleanly in backticks for slash command arguments."""
+    clean = value.replace("`", "'").strip()
+    return f"`{clean}`"
+
+
+def split_command_args(raw: str) -> list[str]:
+    """Split slash-command text supporting backtick (`...`), double, and single quotes."""
+    tokens: list[str] = []
+    buf: list[str] = []
+    in_tok = False
+    quote_char: str | None = None
+    i = 0
+    n = len(raw)
+    while i < n:
+        ch = raw[i]
+        if quote_char is not None:
+            if ch == "\\" and quote_char in {'"', "'"} and i + 1 < n:
+                i += 1
+                buf.append(raw[i])
+            elif ch == quote_char:
+                quote_char = None
+            else:
+                buf.append(ch)
+            i += 1
+            continue
+        if ch.isspace():
+            if in_tok:
+                tokens.append("".join(buf))
+                buf.clear()
+                in_tok = False
+            i += 1
+            continue
+        if ch in {"`", '"', "'"}:
+            quote_char = ch
+            in_tok = True
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            i += 1
+            buf.append(raw[i])
+            in_tok = True
+            i += 1
+            continue
+        buf.append(ch)
+        in_tok = True
+        i += 1
+
+    if quote_char is not None:
+        raise ValueError("No closing quotation")
+    if in_tok:
+        tokens.append("".join(buf))
+    return tokens

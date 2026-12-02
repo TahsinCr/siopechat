@@ -8,8 +8,8 @@ from typing import Any
 
 import orjson
 
-# Regex matching one complete chained @tag atom (e.g. @project:"My Proj"@chat:"Demo"@contents)
-_SEGMENT_PATTERN = r'@(?:[A-Za-z0-9_]+)(?::(?:"[^"\n]+"|[^\s@]+))?'
+# Regex matching one complete chained @tag atom (e.g. @project:`My Proj`@chat:`Demo`@contents)
+_SEGMENT_PATTERN = r'@(?:[A-Za-z0-9_]+)(?::(?:`[^`\n]+`|"[^"\n]+"|[^\s@]+))?'
 _TAG_CHAIN_RE = re.compile(rf"(?:{_SEGMENT_PATTERN})+")
 _URL_RE = re.compile(r"https?://[^\s<>\"]+")
 
@@ -41,11 +41,9 @@ class TagAtom:
 
 
 def format_tag_value(value: str) -> str:
-    """Quote values containing spaces or `@` cleanly (`\"My Project\"`)."""
-    clean = value.replace('"', "").strip()
-    if any(ch.isspace() or ch == "@" for ch in clean) or not clean:
-        return f'"{clean}"'
-    return clean
+    """Always wrap selected tag values cleanly in backticks (`Value`)."""
+    clean = value.replace("`", "'").replace('"', "").strip()
+    return f"`{clean}`"
 
 
 def parse_tag_segments(raw: str) -> tuple[TagSegment, ...]:
@@ -56,7 +54,10 @@ def parse_tag_segments(raw: str) -> tuple[TagSegment, ...]:
         if ":" in token:
             kind, val = token.split(":", 1)
             val = val.strip()
-            if len(val) >= 2 and val.startswith('"') and val.endswith('"'):
+            if len(val) >= 2 and (
+                (val.startswith("`") and val.endswith("`"))
+                or (val.startswith('"') and val.endswith('"'))
+            ):
                 val = val[1:-1]
             segments.append(TagSegment(kind=kind.lower(), value=val))
         else:
@@ -104,14 +105,17 @@ def active_at_query(text: str, cursor: int) -> tuple[int, str, tuple[TagSegment,
     before = text[:cursor]
     if not before:
         return None
-    # Walk backwards until unquoted whitespace so spaces inside `@project:"My Project"@` stay intact.
+    # Walk backwards until unquoted whitespace so spaces inside `@project:`My Project`@` stay intact.
     idx = len(before) - 1
-    in_quotes = False
+    quote_char: str | None = None
     while idx >= 0:
         ch = before[idx]
-        if ch == '"':
-            in_quotes = not in_quotes
-        elif ch.isspace() and not in_quotes:
+        if quote_char is not None:
+            if ch == quote_char:
+                quote_char = None
+        elif ch in {'"', "`"}:
+            quote_char = ch
+        elif ch.isspace():
             break
         idx -= 1
     token_start = idx + 1

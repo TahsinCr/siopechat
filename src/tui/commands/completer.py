@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-import shlex
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -14,7 +13,13 @@ from typing import TYPE_CHECKING, Any
 from ..shortcuts import PANE_NAV_ACTIONS
 from ..theme import THEMES
 from ..widgets.picker import PickerModel, PickerOption
-from .registry import COMMAND_BY_NAME, available_commands, match_commands
+from .registry import (
+    COMMAND_BY_NAME,
+    available_commands,
+    match_commands,
+    quote_backtick,
+    split_command_args,
+)
 from .tags import BUILTIN_ROOT_TAGS, active_at_query, format_tag_value
 
 if TYPE_CHECKING:
@@ -230,15 +235,29 @@ class ArgCtx:
     tokens: list[str]
     prefix_tokens: list[str]
 
-    def payload(self, val: str, *, quote_if_spaces: bool = False) -> str:
-        formatted = shlex.quote(val) if quote_if_spaces and " " in val else val
+    def payload(
+        self,
+        val: str,
+        *,
+        quote_if_spaces: bool = False,
+        always_backtick: bool = False,
+    ) -> str:
+        if always_backtick or (quote_if_spaces and " " in val):
+            formatted = quote_backtick(val)
+        else:
+            formatted = val
         if self.prefix_tokens:
-            return f"/{self.cmd_name} {' '.join(self.prefix_tokens)} {formatted}"
+            pref = " ".join(
+                quote_backtick(t) if (" " in t or always_backtick) else t
+                for t in self.prefix_tokens
+            )
+            return f"/{self.cmd_name} {pref} {formatted}"
         return f"/{self.cmd_name} {formatted}"
 
     def prefix_only_payload(self) -> str:
         if self.prefix_tokens:
-            return f"/{self.cmd_name} {' '.join(self.prefix_tokens)}"
+            pref = " ".join(quote_backtick(t) if " " in t else t for t in self.prefix_tokens)
+            return f"/{self.cmd_name} {pref}"
         return f"/{self.cmd_name}"
 
     def make_picker(
@@ -263,7 +282,7 @@ def should_auto_execute_arg_payload(payload: str, *, opt_id: str = "") -> bool:
     if opt_id == "__default_browser__":
         return True
     try:
-        tokens = shlex.split(payload.lstrip("/"))
+        tokens = split_command_args(payload.lstrip("/"))
     except ValueError:
         return False
     if len(tokens) < 2:
@@ -343,23 +362,30 @@ def _path_completions(prefix_str: str) -> list[tuple[str, str]]:
 
 
 def _split_arg_tail(arg_tail: str) -> tuple[list[str], bool]:
-    """Split command arguments preserving quoted phrases, tracking trailing space cleanly."""
+    """Split command arguments preserving backtick/quoted phrases, tracking trailing space cleanly."""
     try:
-        tokens = shlex.split(arg_tail)
+        tokens = split_command_args(arg_tail)
         trailing = arg_tail.endswith(" ")
         return tokens, trailing
     except ValueError:
         tokens = arg_tail.split()
+        if tokens and tokens[-1].startswith(("`", '"', "'")):
+            tokens[-1] = tokens[-1][1:]
         return tokens, False
 
 
-def _filter_candidates(ctx: ArgCtx, candidates: list[tuple[str, str, bool]]) -> list[PickerOption]:
+def _filter_candidates(
+    ctx: ArgCtx,
+    candidates: list[tuple[str, str, bool]],
+    *,
+    always_backtick: bool = False,
+) -> list[PickerOption]:
     return [
         PickerOption(
             id=val,
             label=val,
             detail=desc,
-            payload=ctx.payload(val, quote_if_spaces=quote_flag),
+            payload=ctx.payload(val, quote_if_spaces=quote_flag, always_backtick=always_backtick),
         )
         for val, desc, quote_flag in candidates
         if not ctx.q or ctx.q in val.lower()
@@ -583,7 +609,9 @@ async def _complete_project_cmd(ctx: ArgCtx) -> PickerModel | None:
             (p.name, f"{p.account_key} · {p.id}" if multi_acc else p.id, True) for p in projects
         ]
         return ctx.make_picker(
-            f"/{ctx.cmd_name} options", _filter_candidates(ctx, cands), limit=None
+            f"/{ctx.cmd_name} options",
+            _filter_candidates(ctx, cands, always_backtick=True),
+            limit=None,
         )
     if ctx.cmd_name == "project-attach" and ctx.arg_index == 1:
         return _path_picker(ctx, title="/project-attach file path")
@@ -599,7 +627,10 @@ async def _complete_project_cmd(ctx: ArgCtx) -> PickerModel | None:
         except Exception:
             atts = ()
         cands = [(a.name, a.id, True) for a in atts]
-        return ctx.make_picker(f"/project-detach ({proj.name})", _filter_candidates(ctx, cands))
+        return ctx.make_picker(
+            f"/project-detach ({proj.name})",
+            _filter_candidates(ctx, cands, always_backtick=True),
+        )
     return None
 
 
@@ -682,7 +713,7 @@ async def _complete_chat_open(ctx: ArgCtx) -> PickerModel | None:
                 label=ch.title,
                 detail=detail,
                 active=(ch.id == ctx.pane.chat_id),
-                payload=ctx.payload(ch.title, quote_if_spaces=True),
+                payload=ctx.payload(ch.title, always_backtick=True),
             )
         )
     return ctx.make_picker("/chat-open options", items, limit=None)
@@ -699,7 +730,7 @@ async def _complete_project_chat_open(ctx: ArgCtx) -> PickerModel | None:
                 id=p.id,
                 label=p.name,
                 detail=f"{p.account_key} · {p.id}" if multi_acc else p.id,
-                payload=ctx.payload(p.name, quote_if_spaces=True),
+                payload=ctx.payload(p.name, always_backtick=True),
             )
             for p in projs
             if not ctx.q
@@ -725,7 +756,7 @@ async def _complete_project_chat_open(ctx: ArgCtx) -> PickerModel | None:
                 label=ch.title,
                 detail=f"{proj.account_key} · {ch.id}" if multi_acc else ch.id,
                 active=(ch.id == ctx.pane.chat_id),
-                payload=ctx.payload(ch.title, quote_if_spaces=True),
+                payload=ctx.payload(ch.title, always_backtick=True),
             )
             for ch in proj_chats
             if not ctx.q or ctx.q in ch.title.lower() or ctx.q in ch.id.lower()

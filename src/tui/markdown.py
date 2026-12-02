@@ -401,6 +401,28 @@ def render_markdown_rich(text: str, width: int, theme: Theme) -> list[Text]:
     return out
 
 
+_INLINE_CODE_ONLY_RE = re.compile(r"`([^`\n]+)`")
+
+
+def _wrap_user_text_with_inline_code(line: str, width: int, theme: Theme) -> list[Text]:
+    """Wrap literal user text while styling inline `` `...` `` spans without other Markdown."""
+    bg_u = theme.bg_user
+    base_sp = _SpanStyle(fg_rgb=theme.text, bg_rgb=bg_u)
+    code_sp = _SpanStyle(fg_rgb=theme.accent_bright, bg_rgb=theme.bg_code)
+    runs: list[tuple[str, _SpanStyle]] = []
+    pos = 0
+    for m in _INLINE_CODE_ONLY_RE.finditer(line):
+        if m.start() > pos:
+            runs.append((line[pos : m.start()], base_sp))
+        runs.append((m.group(1), code_sp))
+        pos = m.end()
+    if pos < len(line):
+        runs.append((line[pos:], base_sp))
+    if not runs:
+        return [Text("")]
+    return _wrap_styled_runs(runs, width)
+
+
 def render_user_turn_lines(
     msg: MessageRecord,
     width: int,
@@ -409,31 +431,74 @@ def render_user_turn_lines(
     collapse_long: bool = False,
     selected: bool = False,
 ) -> list[Text]:
-    """Render full-width bg_user prompt strip with left accent bar and optional folding."""
+    """Render full-width bg_user prompt strip with left accent bar, code blocks, and optional folding."""
     bg_u = theme.bg_user
     inner_w = max(8, width - 4)
-    display_text = msg.text
-    if collapse_long:
-        raw_lines = msg.text.splitlines() or [msg.text]
-        first = raw_lines[0]
-        if len(first) > max(12, inner_w - 3) or len(raw_lines) > 1:
-            display_text = first[: max(8, inner_w - 3)].rstrip() + "…"
-
     bar_color = theme.accent_bright if selected else theme.accent
     bar_style = rich_style(bar_color, bg_u)
     sigil_style = rich_style(theme.accent_bright, bg_u, bold=True)
     cont_style = rich_style(theme.text, bg_u)
 
-    rows: list[Text] = []
-    for idx, seg in enumerate(_wrap_plain(display_text, inner_w)):
-        line = Text()
-        line.append("▎", style=bar_style)
-        if idx == 0:
-            line.append(" › ", style=sigil_style)
-        else:
-            line.append("   ", style=cont_style)
-        line.append(seg, style=cont_style)
-        rows.append(_pad_rich_line(line, width, bg_rgb=bg_u))
+    if collapse_long:
+        raw_lines = msg.text.splitlines() or [msg.text]
+        first = raw_lines[0]
+        display_text = (
+            first[: max(8, inner_w - 3)].rstrip() + "…"
+            if len(first) > max(12, inner_w - 3) or len(raw_lines) > 1
+            else msg.text
+        )
+        rows: list[Text] = []
+        for idx, seg in enumerate(_wrap_plain(display_text, inner_w)):
+            line = Text()
+            line.append("▎", style=bar_style)
+            line.append(" › " if idx == 0 else "   ", style=sigil_style if idx == 0 else cont_style)
+            line.append(seg, style=cont_style)
+            rows.append(_pad_rich_line(line, width, bg_rgb=bg_u))
+    else:
+        rows = []
+        row_idx = 0
+
+        def _append_user_row(content: Text) -> None:
+            nonlocal row_idx
+            line = Text()
+            line.append("▎", style=bar_style)
+            line.append(
+                " › " if row_idx == 0 else "   ",
+                style=sigil_style if row_idx == 0 else cont_style,
+            )
+            line.append_text(content)
+            rows.append(_pad_rich_line(line, width, bg_rgb=bg_u))
+            row_idx += 1
+
+        in_code = False
+        code_lang = ""
+        code_buf: list[str] = []
+        for raw in msg.text.splitlines() or [""]:
+            fence = _FENCE_RE.match(raw)
+            if fence:
+                if not in_code:
+                    in_code = True
+                    code_lang = fence.group(1).strip()
+                    code_buf = []
+                else:
+                    for cb_line in _render_code_block_rich(code_buf, code_lang, inner_w, theme):
+                        _append_user_row(cb_line)
+                    in_code = False
+                    code_lang = ""
+                    code_buf = []
+                continue
+            if in_code:
+                code_buf.append(raw)
+                continue
+            if not raw:
+                _append_user_row(Text(""))
+                continue
+            for seg_line in _wrap_user_text_with_inline_code(raw, inner_w, theme):
+                _append_user_row(seg_line)
+
+        if in_code:
+            for cb_line in _render_code_block_rich(code_buf, code_lang, inner_w, theme):
+                _append_user_row(cb_line)
 
     if msg.attachments:
         names = " · ".join(att.name for att in msg.attachments)

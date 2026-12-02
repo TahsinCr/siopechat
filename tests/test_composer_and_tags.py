@@ -258,6 +258,92 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
                     app.sync_ui()
                     self.assertEqual(len(pane_view._turn_cache), cache_len_before)
 
+    async def test_backtick_params_code_highlights_and_auto_wrap_height(self) -> None:
+        from siopechat_backend import MessageRecord
+
+        from tui.commands.completer import build_slash_picker
+        from tui.commands.handlers import execute_command
+        from tui.commands.registry import split_command_args
+        from tui.commands.tags import format_tag_value, parse_tag_segments
+        from tui.markdown import render_user_turn_lines
+        from tui.theme import get_theme
+
+        # 1. Backtick command arg parsing & auto-backticking even without spaces
+        self.assertEqual(
+            split_command_args("project-chat-open `My Proj` `ChatOne`"),
+            ["project-chat-open", "My Proj", "ChatOne"],
+        )
+        self.assertEqual(format_tag_value("Alpha"), "`Alpha`")
+        segs = parse_tag_segments("@project:`Alpha`@chat:`Beta Two`")
+        self.assertEqual(
+            [(s.kind, s.value) for s in segs], [("project", "Alpha"), ("chat", "Beta Two")]
+        )
+
+        # 2. Sent user message renders ```python ... ``` as block & `code` inline without raw fences
+        msg = MessageRecord(
+            id="u1",
+            chat_id="c1",
+            ordinal=0,
+            role="user",
+            text="Run `a = 12`:\n```python\na = 12\n```",
+        )
+        rendered = "\n".join(
+            ln.plain for ln in render_user_turn_lines(msg, 80, get_theme("amethyst"))
+        )
+        self.assertIn("python", rendered)
+        self.assertIn("a = 12", rendered)
+        self.assertNotIn("```", rendered)
+        self.assertNotIn("`a = 12`", rendered)
+
+        # 3. Composer live code highlighting + 1..4 line auto-wrap growth + backtick completion payloads
+        registry = FakeProviderRegistry(stream_delay=0.005)
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
+                acc = await backend.accounts.add_from_cookies(
+                    WebAIProviderType.CHATGPT,
+                    {"session": "tok"},
+                    label="main",
+                )
+                proj = await backend.projects.create(acc.key, "SoloProj")
+                await backend.chats.create(acc.key, title="SoloChat", project_id=proj.id)
+                app = SiopeApp(backend)
+                async with app.run_test(size=(90, 30)) as pilot:
+                    await pilot.pause()
+
+                    chat_ac = await build_slash_picker(app, "/chat-open ", len("/chat-open "))
+                    self.assertIsNotNone(chat_ac)
+                    assert chat_ac is not None
+                    self.assertIn("/chat-open `SoloChat`", {o.payload for o in chat_ac.items})
+
+                    await execute_command(app, "/project-chat-open `SoloProj` `SoloChat`")
+                    await pilot.pause()
+                    self.assertIsNotNone(app.workspace.focused.chat_id)
+
+                    # Code block & inline code in composer keep raw backticks and apply syntax styles
+                    app.composer.load_text("Check `x` and:\n```python\na = 12\n```")
+                    await pilot.pause()
+                    self.assertIn("`x`", app.composer.text)
+                    self.assertIn("```python", app.composer.text)
+                    self.assertTrue(
+                        any(tag == "code" for _, _, tag in app.composer._highlights.get(0, []))
+                    )
+                    self.assertTrue(
+                        any(
+                            tag == "code_fence" for _, _, tag in app.composer._highlights.get(1, [])
+                        )
+                    )
+                    self.assertTrue(
+                        any(tag == "code_num" for _, _, tag in app.composer._highlights.get(2, []))
+                    )
+
+                    # Soft-wrapped long single line grows composer height up to 4 lines, then caps at 4
+                    app.composer.load_text("word " * 80)
+                    await pilot.pause()
+                    self.assertEqual(app.composer._last_height, 4)
+                    app.composer.load_text("short")
+                    await pilot.pause()
+                    self.assertEqual(app.composer._last_height, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import shlex
 import webbrowser
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -18,7 +17,7 @@ from ..state import EphemeralCard, PaneState
 from ..theme import THEMES
 from ..widgets.picker import PickerModel, PickerOption
 from .completer import eligible_models_for_pane
-from .registry import COMMAND_BY_NAME, parent_commands
+from .registry import COMMAND_BY_NAME, parent_commands, split_command_args
 
 if TYPE_CHECKING:
     from ..app import SiopeApp
@@ -120,7 +119,7 @@ def _finish_open_url(app: SiopeApp, opt: PickerOption) -> None:
 async def execute_command(app: SiopeApp, raw_line: str) -> None:
     """Parse and run a slash command safely, surfacing any backend error as a toast."""
     try:
-        tokens = shlex.split(raw_line.lstrip("/"))
+        tokens = split_command_args(raw_line.lstrip("/"))
     except ValueError as exc:
         app.notify_toast(f"Command parse error: {exc}")
         return
