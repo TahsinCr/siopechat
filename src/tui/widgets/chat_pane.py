@@ -360,6 +360,7 @@ class ChatPaneView(Vertical):
         self._last_chat_id: str | None = None
         self._last_msg_count: int = 0
         self._last_turn_offsets: list[int] = []
+        self._last_selected_turn_index: int | None = None
         self._frame_idx = 0
 
     def compose(self):
@@ -675,6 +676,35 @@ class ChatPaneView(Vertical):
 
         old_turn_offsets = self._last_turn_offsets
         self._last_turn_offsets = list(turn_offsets)
+        prev_selected_idx = self._last_selected_turn_index
+        self._last_selected_turn_index = state.selected_turn_index
+
+        def _scroll_turn_anchored() -> None:
+            if (
+                old_turn_offsets
+                and len(old_turn_offsets) == len(turn_offsets)
+                and len(turn_offsets) > 0
+            ):
+                anchor_idx = 0
+                for idx, off in enumerate(old_turn_offsets):
+                    if off <= old_scroll_y + 1:
+                        anchor_idx = idx
+                    else:
+                        break
+                delta_in_turn = old_scroll_y - old_turn_offsets[anchor_idx]
+                new_max = max(0, len(all_lines) - pane_h)
+                target_y = max(0, min(new_max, turn_offsets[anchor_idx] + delta_in_turn))
+            else:
+                ratio = old_scroll_y / prev_max_scroll
+                new_max = max(0, len(all_lines) - pane_h)
+                target_y = round(ratio * new_max)
+            self._scroller.scroll_to(y=target_y, animate=False, immediate=True)
+            self.call_after_refresh(
+                self._scroller.scroll_to, y=target_y, animate=False, immediate=True
+            )
+            self._minimap.update_active_turn_for_scroll(
+                target_y, selected_turn_index=state.selected_turn_index
+            )
 
         def _apply_lines_and_scroll() -> None:
             self._body.set_lines(all_lines, width=body_w)
@@ -682,10 +712,25 @@ class ChatPaneView(Vertical):
             if self._scroller.virtual_size.height != new_virtual_h:
                 self._scroller.virtual_size = Size(self._scroller.virtual_size.width, new_virtual_h)
 
-            # Scroll to top for cards; preserve exact turn-anchored scroll position unless pinned to bottom
+            # Scroll to top for cards; follow selected turn on selection change; else preserve anchor
             if card is not None and not turns:
                 self._scroller.scroll_home(animate=False, immediate=True)
                 self.call_after_refresh(self._scroller.scroll_home, animate=False, immediate=True)
+            elif state.selected_turn_index is not None and 0 <= state.selected_turn_index < len(
+                turn_offsets
+            ):
+                if state.selected_turn_index != prev_selected_idx:
+                    new_max = max(0, len(all_lines) - pane_h)
+                    target_y = max(0, min(new_max, turn_offsets[state.selected_turn_index]))
+                    self._scroller.scroll_to(y=target_y, animate=False, immediate=True)
+                    self.call_after_refresh(
+                        self._scroller.scroll_to, y=target_y, animate=False, immediate=True
+                    )
+                    self._minimap.update_active_turn_for_scroll(
+                        target_y, selected_turn_index=state.selected_turn_index
+                    )
+                elif prev_max_scroll > 0:
+                    _scroll_turn_anchored()
             elif state.selected_turn_index is None:
                 if (
                     chat_switched
@@ -698,31 +743,7 @@ class ChatPaneView(Vertical):
                         self._scroller.scroll_end, animate=False, immediate=True
                     )
                 elif prev_max_scroll > 0:
-                    if (
-                        old_turn_offsets
-                        and len(old_turn_offsets) == len(turn_offsets)
-                        and len(turn_offsets) > 0
-                    ):
-                        anchor_idx = 0
-                        for idx, off in enumerate(old_turn_offsets):
-                            if off <= old_scroll_y + 1:
-                                anchor_idx = idx
-                            else:
-                                break
-                        delta_in_turn = old_scroll_y - old_turn_offsets[anchor_idx]
-                        new_max = max(0, len(all_lines) - pane_h)
-                        target_y = max(0, min(new_max, turn_offsets[anchor_idx] + delta_in_turn))
-                    else:
-                        ratio = old_scroll_y / prev_max_scroll
-                        new_max = max(0, len(all_lines) - pane_h)
-                        target_y = round(ratio * new_max)
-                    self._scroller.scroll_to(y=target_y, animate=False, immediate=True)
-                    self.call_after_refresh(
-                        self._scroller.scroll_to, y=target_y, animate=False, immediate=True
-                    )
-                    self._minimap.update_active_turn_for_scroll(
-                        target_y, selected_turn_index=state.selected_turn_index
-                    )
+                    _scroll_turn_anchored()
 
         if self.is_attached:
             with self.app.batch_update():
