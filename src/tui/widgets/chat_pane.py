@@ -41,6 +41,11 @@ class ChatBodyView(Widget):
         self._content_width: int = 1
         self._strip_cache: dict[tuple[int, int], Strip] = {}
         self._plain_cache: str | None = None
+        self._turn_offsets: list[int] = []
+        self._active_turn_idx: int | None = None
+        self._viewport_h: int = 0
+        self._minimap_active_style = rich_style((215, 135, 255), bold=True)
+        self._minimap_dim_style = rich_style((105, 70, 145))
 
     def set_lines(self, lines: list[Text], *, width: int = 1) -> None:
         old_len = len(self._lines)
@@ -51,6 +56,47 @@ class ChatBodyView(Widget):
         self._plain_cache = None
         need_layout = len(lines) != old_len or self._content_width != old_w
         self.refresh(layout=need_layout)
+
+    def set_minimap(
+        self,
+        turn_offsets: list[int],
+        *,
+        viewport_h: int,
+        active_turn_idx: int | None,
+        theme: Theme,
+    ) -> None:
+        self._turn_offsets = turn_offsets
+        self._viewport_h = max(0, viewport_h)
+        self._active_turn_idx = active_turn_idx
+        self._minimap_active_style = rich_style(theme.accent_bright, bold=True)
+        self._minimap_dim_style = rich_style(theme.accent_dim)
+
+    def minimap_geometry(self) -> tuple[int, int] | None:
+        """Return (start_row, count) when turn ticks fit vertically in viewport, else None."""
+        count = len(self._turn_offsets)
+        if count <= 0 or self._viewport_h <= 2 or count > self._viewport_h - 2:
+            return None
+        start_row = (self._viewport_h - count) // 2
+        return start_row, count
+
+    def update_active_turn_for_scroll(
+        self, scroll_y: float, *, selected_turn_index: int | None
+    ) -> bool:
+        if not self._turn_offsets:
+            new_idx = None
+        elif selected_turn_index is not None and 0 <= selected_turn_index < len(self._turn_offsets):
+            new_idx = selected_turn_index
+        else:
+            y_pos = int(round(scroll_y)) + 2
+            new_idx = 0
+            for idx, off in enumerate(self._turn_offsets):
+                if off <= y_pos:
+                    new_idx = idx
+                else:
+                    break
+        changed = new_idx != self._active_turn_idx
+        self._active_turn_idx = new_idx
+        return changed
 
     def get_content_width(self, container: Size, viewport: Size) -> int:
         del container, viewport
@@ -99,6 +145,21 @@ class ChatBodyView(Widget):
                     if end < width:
                         parts.append(strip.crop(end, width))
                     strip = Strip.join(parts)
+
+        geom = self.minimap_geometry()
+        if geom is not None and width >= 4:
+            start_row, count = geom
+            scroll_y = int(round(getattr(self.parent, "scroll_y", 0.0)))
+            screen_y = y - scroll_y
+            if start_row <= screen_y < start_row + count:
+                turn_i = screen_y - start_row
+                tick_style = (
+                    self._minimap_active_style
+                    if turn_i == self._active_turn_idx
+                    else self._minimap_dim_style
+                )
+                gutter = Strip([Segment(" ", base_style), Segment("▮", tick_style)])
+                strip = Strip.join([gutter, strip.crop(2, width)])
         return strip
 
     def get_selection(self, selection: Selection) -> tuple[str, str] | None:
@@ -234,6 +295,8 @@ class ChatPaneView(VerticalScroll):
         self._turn_cache: dict[tuple[object, ...], list[Text]] = {}
         self._last_state: PaneState | None = None
         self._last_body_sig: tuple[object, ...] | None = None
+        self._last_chat_id: str | None = None
+        self._last_msg_count: int = 0
         self._frame_idx = 0
 
     def compose(self):
@@ -267,11 +330,32 @@ class ChatPaneView(VerticalScroll):
         pane_w = max(24, pane_w)
         pane_h = max(8, pane_h)
         col_width = max(18, pane_w - 2) if multi_pane else max(20, pane_w - 6)
-        left_pad = 1 if multi_pane else max(2, (pane_w - col_width) // 2)
+        left_pad = 1 if multi_pane else max(3, (pane_w - col_width) // 2)
         return pane_w, pane_h, col_width, left_pad
 
+    def watch_scroll_y(self, old_value: float, new_value: float) -> None:
+        del old_value
+        sel_idx = self._last_state.selected_turn_index if self._last_state else None
+        changed = self._body.update_active_turn_for_scroll(new_value, selected_turn_index=sel_idx)
+        if self._body.minimap_geometry() is not None and (changed or True):
+            self._body.refresh()
+
     async def on_click(self, event: events.Click) -> None:
-        del event
+        geom = self._body.minimap_geometry()
+        if geom is not None and event.x <= 2 and not self.screen.get_selected_text():
+            header_rows = 1 if self._header.display else 0
+            click_y = event.screen_y - self.content_region.y - header_rows
+            start_row, count = geom
+            if start_row <= click_y < start_row + count:
+                turn_idx = click_y - start_row
+                offsets = self._body._turn_offsets
+                if 0 <= turn_idx < len(offsets):
+                    self.scroll_to(y=offsets[turn_idx], animate=False)
+                    self._body._active_turn_idx = turn_idx
+                    self._body.refresh()
+                    event.stop()
+                    self.post_message(self.PaneClicked(self.pane_id))
+                    return
         if not self.screen.get_selected_text():
             self.post_message(self.PaneClicked(self.pane_id))
 
@@ -398,6 +482,7 @@ class ChatPaneView(VerticalScroll):
             return
 
         all_lines: list[Text] = []
+        turn_offsets: list[int] = []
         if pane_h >= 6 and (turns or card is not None):
             all_lines.append(Text(""))
 
@@ -407,6 +492,7 @@ class ChatPaneView(VerticalScroll):
         for idx, (u_msg, ai_msgs) in enumerate(turns):
             if idx > 0:
                 all_lines.append(Text(""))
+            turn_offsets.append(len(all_lines))
             is_sel = state.selected_turn_index == idx
             streaming_here = state.streaming and idx == len(turns) - 1
             cache_key: tuple[object, ...] | None = None
@@ -465,15 +551,50 @@ class ChatPaneView(VerticalScroll):
             )
             all_lines.extend(indent_lines(card_lines, left_pad))
 
-        self._body.set_lines(all_lines, width=pane_w)
+        prev_max_scroll = self.max_scroll_y
+        old_scroll_y = self.scroll_y
+        was_at_bottom = prev_max_scroll == 0 or old_scroll_y >= max(0, prev_max_scroll - 3)
+        chat_switched = state.chat_id != self._last_chat_id or (
+            self._last_msg_count == 0 and len(state.messages) > 0
+        )
+        new_msg_appended = len(state.messages) > self._last_msg_count
+        self._last_chat_id = state.chat_id
+        self._last_msg_count = len(state.messages)
 
-        # Scroll to top when viewing an ephemeral card (like /help); anchor selection; else follow bottom
+        self._body.set_lines(all_lines, width=pane_w)
+        self._body.set_minimap(
+            turn_offsets,
+            viewport_h=pane_h,
+            active_turn_idx=state.selected_turn_index,
+            theme=theme,
+        )
+
+        # Scroll to top for cards; preserve user scroll position on resize unless pinned to bottom
         if card is not None and not turns:
             self.scroll_home(animate=False)
             self.call_after_refresh(self.scroll_home, animate=False)
         elif state.selected_turn_index is None:
-            self.scroll_end(animate=False)
-            self.call_after_refresh(self.scroll_end, animate=False)
+            if (
+                chat_switched
+                or was_at_bottom
+                or (state.streaming and was_at_bottom)
+                or (new_msg_appended and was_at_bottom)
+            ):
+                self.scroll_end(animate=False)
+                self.call_after_refresh(self.scroll_end, animate=False)
+            elif prev_max_scroll > 0:
+                ratio = old_scroll_y / prev_max_scroll
+                new_max = max(0, len(all_lines) - pane_h)
+                target_y = round(ratio * new_max)
+                self.scroll_to(y=target_y, animate=False)
+                self.call_after_refresh(self.scroll_to, y=target_y, animate=False)
+                self._body.update_active_turn_for_scroll(
+                    target_y, selected_turn_index=state.selected_turn_index
+                )
+        if chat_switched or was_at_bottom:
+            self._body.update_active_turn_for_scroll(
+                max(0, len(all_lines) - pane_h), selected_turn_index=state.selected_turn_index
+            )
 
     def _build_welcome_renderable(
         self,

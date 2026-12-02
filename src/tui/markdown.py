@@ -447,13 +447,13 @@ def render_user_turn_lines(
     collapse_long: bool = False,
     selected: bool = False,
 ) -> list[Text]:
-    """Render full-width bg_user prompt strip with left accent bar, code blocks, and optional folding."""
+    """Render full-width bg_user prompt strip with bright left bar, padding, and code blocks."""
     bg_u = theme.bg_user
     inner_w = max(8, width - 4)
-    bar_color = theme.accent_bright if selected else theme.accent
-    bar_style = rich_style(bar_color, bg_u)
+    bar_color = theme.accent_bright
+    bar_style = rich_style(bar_color, bg_u, bold=selected)
     sigil_style = rich_style(theme.accent_bright, bg_u, bold=True)
-    cont_style = rich_style(theme.text, bg_u)
+    cont_style = rich_style(theme.text, bg_u, bold=True)
 
     if collapse_long:
         raw_lines = msg.text.splitlines() or [msg.text]
@@ -471,7 +471,9 @@ def render_user_turn_lines(
             line.append(seg, style=cont_style)
             rows.append(_pad_rich_line(line, width, bg_rgb=bg_u))
     else:
-        rows = []
+        pad_row = Text()
+        pad_row.append("▎", style=bar_style)
+        rows = [_pad_rich_line(pad_row, width, bg_rgb=bg_u)]
         row_idx = 0
 
         def _append_user_row(content: Text) -> None:
@@ -515,6 +517,10 @@ def render_user_turn_lines(
         if in_code:
             for cb_line in _render_code_block_rich(code_buf, code_lang, inner_w, theme):
                 _append_user_row(cb_line)
+
+        bot_row = Text()
+        bot_row.append("▎", style=bar_style)
+        rows.append(_pad_rich_line(bot_row, width, bg_rgb=bg_u))
 
     if msg.attachments:
         names = " · ".join(att.name for att in msg.attachments)
@@ -609,9 +615,34 @@ def render_assistant_turn_lines(
     """Render thinking + Markdown body + muted throughput footer as aligned Text lines."""
     out: list[Text] = []
 
+    def _emit_thinking_block(
+        t_text: str,
+        *,
+        streaming_active: bool = False,
+        dur_sec: float | None = None,
+        show_sel: bool = False,
+    ) -> None:
+        dur = f" ({dur_sec:.1f}s)" if dur_sec is not None else ""
+        hdr = Text()
+        if show_sel:
+            hdr.append("▸ ", style=rich_style(theme.accent_bright, bold=True))
+        if streaming_active:
+            hdr.append(f"  {spinner} ", style=rich_style(theme.accent))
+            hdr.append(f"{thinking_label}{dur}", style=rich_style(theme.text_dim, italic=True))
+        else:
+            hint = collapse_hint if show_thinking else expand_hint
+            hdr.append(f"  · {thinking_label}{dur}  ", style=rich_style(theme.text_dim))
+            hdr.append(hint, style=rich_style(theme.text_muted))
+        out.append(hdr)
+        if show_thinking or streaming_active:
+            t_inner = max(12, width - 6)
+            for t_line in _wrap_plain(t_text, t_inner):
+                rail = Text()
+                rail.append("  ┊ ", style=rich_style(theme.accent_dim))
+                rail.append(t_line, style=rich_style(theme.text_muted, italic=True))
+                out.append(rail)
+
     if msg is not None:
-        thinking = "\n".join(p.text for p in msg.parts if p.kind == "thinking" and p.text)
-        body = msg.text
         resolved_provider = _infer_provider(msg.model, provider)
         model = msg.model or ""
         elapsed = msg.metrics.duration_seconds if msg.metrics else None
@@ -620,9 +651,54 @@ def render_assistant_turn_lines(
         spark = msg.metrics.spark if msg.metrics else ()
         sources = msg.sources
         artifacts = msg.artifacts
+
+        # Preserve exact interleaved sequence (e.g. text -> thinking -> thinking -> text)
+        segments: list[tuple[str, str]] = []
+        has_text_part = any(p.kind != "thinking" and p.text for p in msg.parts)
+        if msg.parts and has_text_part:
+            for part in msg.parts:
+                if not part.text:
+                    continue
+                kind = "thinking" if part.kind == "thinking" else "text"
+                if segments and segments[-1][0] == kind:
+                    segments[-1] = (kind, f"{segments[-1][1]}\n{part.text}")
+                else:
+                    segments.append((kind, part.text))
+        else:
+            t_joined = "\n".join(p.text for p in msg.parts if p.kind == "thinking" and p.text)
+            if t_joined:
+                segments.append(("thinking", t_joined))
+            if msg.text:
+                segments.append(("text", msg.text))
+
+        if segments:
+            first_th = True
+            for idx, (kind, seg_txt) in enumerate(segments):
+                if idx > 0:
+                    out.append(Text(""))
+                if kind == "thinking":
+                    _emit_thinking_block(
+                        seg_txt,
+                        streaming_active=(is_streaming and idx == len(segments) - 1),
+                        dur_sec=thinking_sec if first_th else None,
+                        show_sel=(selected and idx == 0),
+                    )
+                    first_th = False
+                else:
+                    body_lines = render_markdown_rich(seg_txt, width, theme)
+                    if is_streaming and idx == len(segments) - 1 and body_lines:
+                        last = body_lines[-1]
+                        if last.cell_len + 2 <= width:
+                            last.append(" ▍", style=rich_style(theme.accent))
+                        else:
+                            body_lines.append(Text("▍", style=rich_style(theme.accent)))
+                    out.extend(body_lines)
+        elif is_streaming:
+            st = Text()
+            st.append(f"  {spinner} ", style=rich_style(theme.accent))
+            st.append(f"{thinking_label}…", style=rich_style(theme.text_dim, italic=True))
+            out.append(st)
     else:
-        thinking = live_thinking
-        body = live_text
         resolved_provider = provider
         model = ""
         elapsed = None
@@ -631,47 +707,28 @@ def render_assistant_turn_lines(
         spark = ()
         sources = ()
         artifacts = ()
-
-    if thinking:
-        dur = f" ({thinking_sec:.1f}s)" if thinking_sec is not None else ""
-        hdr = Text()
-        if selected:
-            hdr.append("▸ ", style=rich_style(theme.accent_bright, bold=True))
-        if is_streaming and not body:
-            hdr.append(f"  {spinner} ", style=rich_style(theme.accent))
-            hdr.append(f"{thinking_label}{dur}", style=rich_style(theme.text_dim, italic=True))
-        else:
-            hint = collapse_hint if show_thinking else expand_hint
-            hdr.append(f"  · {thinking_label}{dur}  ", style=rich_style(theme.text_dim))
-            hdr.append(hint, style=rich_style(theme.text_muted))
-        out.append(hdr)
-
-        if show_thinking or (is_streaming and not body):
-            t_inner = max(12, width - 6)
-            for t_line in _wrap_plain(thinking, t_inner):
-                rail = Text()
-                rail.append("  ┊ ", style=rich_style(theme.accent_dim))
-                rail.append(t_line, style=rich_style(theme.text_muted, italic=True))
-                out.append(rail)
-            if body:
+        if live_thinking:
+            _emit_thinking_block(
+                live_thinking,
+                streaming_active=(is_streaming and not live_text),
+                show_sel=selected,
+            )
+            if live_text:
                 out.append(Text(""))
-
-    if body:
-        if thinking and not (show_thinking or (is_streaming and not body)):
-            out.append(Text(""))
-        body_lines = render_markdown_rich(body, width, theme)
-        if is_streaming and body_lines:
-            last = body_lines[-1]
-            if last.cell_len + 2 <= width:
-                last.append(" ▍", style=rich_style(theme.accent))
-            else:
-                body_lines.append(Text("▍", style=rich_style(theme.accent)))
-        out.extend(body_lines)
-    elif is_streaming and not thinking:
-        st = Text()
-        st.append(f"  {spinner} ", style=rich_style(theme.accent))
-        st.append(f"{thinking_label}…", style=rich_style(theme.text_dim, italic=True))
-        out.append(st)
+        if live_text:
+            body_lines = render_markdown_rich(live_text, width, theme)
+            if is_streaming and body_lines:
+                last = body_lines[-1]
+                if last.cell_len + 2 <= width:
+                    last.append(" ▍", style=rich_style(theme.accent))
+                else:
+                    body_lines.append(Text("▍", style=rich_style(theme.accent)))
+            out.extend(body_lines)
+        elif is_streaming and not live_thinking:
+            st = Text()
+            st.append(f"  {spinner} ", style=rich_style(theme.accent))
+            st.append(f"{thinking_label}…", style=rich_style(theme.text_dim, italic=True))
+            out.append(st)
 
     if not is_streaming:
         footer = _render_footer(
