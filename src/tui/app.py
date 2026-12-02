@@ -861,14 +861,11 @@ class SiopeApp(App[None]):
             idx = int(bound.split(":", 1)[1])
             self._spawn_bg(self._step_effort(index=idx))
             return
-        if bound == "effort_prev":
-            self._spawn_bg(self._step_effort(delta=-1))
-            return
-        if bound == "effort_next":
-            self._spawn_bg(self._step_effort(delta=1))
+        if bound == "effort_cycle_prev":
+            self._spawn_bg(self._step_effort(cycle=True, delta=-1))
             return
         if bound == "effort_cycle":
-            self._spawn_bg(self._step_effort(cycle=True))
+            self._spawn_bg(self._step_effort(cycle=True, delta=1))
             return
         if bound.startswith("pane_index:"):
             idx = int(bound.split(":", 1)[1])
@@ -927,7 +924,7 @@ class SiopeApp(App[None]):
                 )
                 return
         elif cycle:
-            target_idx = (cur_idx + 1) % len(ordered)
+            target_idx = (cur_idx + (delta or 1)) % len(ordered)
         else:
             target_idx = max(0, min(len(ordered) - 1, cur_idx + delta))
         chosen = ordered[target_idx]

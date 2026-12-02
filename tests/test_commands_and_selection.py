@@ -331,7 +331,7 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(mgr.action_to_key, DEFAULT_ALL_SHORTCUTS)
         self.assertEqual(mgr.action_for_key("ctrl+b"), "sidebar")
         # Locked effort and alt+pane shortcuts cannot be overwritten
-        for locked_key in ("ctrl+1", "ctrl+right", "ctrl+left", "ctrl+tab", "alt+1", "alt+left"):
+        for locked_key in ("ctrl+1", "ctrl+z", "ctrl+tab", "alt+1", "alt+z", "alt+left"):
             ok_locked, _ = mgr.assign("sidebar", locked_key)
             self.assertFalse(ok_locked)
 
@@ -407,8 +407,8 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertGreater(len(pane.messages), before_count)
 
                     # /shortcuts-reset restores default bindings persistently
-                    await execute_command(app, "/shortcuts sidebar alt+z")
-                    self.assertEqual(app.shortcuts.key_for("sidebar"), "alt+z")
+                    await execute_command(app, "/shortcuts sidebar alt+x")
+                    self.assertEqual(app.shortcuts.key_for("sidebar"), "alt+x")
                     await execute_command(app, "/shortcuts-reset")
                     self.assertEqual(app.shortcuts.key_for("sidebar"), "ctrl+b")
 
@@ -454,15 +454,37 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.press("ctrl+1")
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused.effort, "medium")
-                    await pilot.press("ctrl+right")
+                    await pilot.press("ctrl+z")
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused.effort, "high")
-                    await pilot.press("ctrl+left")
+                    await pilot.press("ctrl+z")
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused.effort, "medium")
                     await pilot.press("ctrl+tab")
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused.effort, "high")
+
+                    # Ctrl+Left/Right move by word in composer without changing effort
+                    app.composer.load_text("hello world")
+                    app.composer.set_cursor_from_offset(len("hello world"))
+                    await pilot.press("ctrl+left")
+                    await pilot.pause()
+                    self.assertLess(app.composer.cursor_offset_index(), len("hello world"))
+                    self.assertEqual(app.workspace.focused.effort, "high")
+
+                    # Alt+Z cycles split panes backward (wrapping around)
+                    await execute_command(app, "/split-h")
+                    await pilot.pause()
+                    pane_ids = app.workspace.pane_ids()
+                    self.assertEqual(len(pane_ids), 2)
+                    await pilot.press("alt+z")
+                    await pilot.pause()
+                    self.assertEqual(app.workspace.focused_id, pane_ids[0])
+                    await pilot.press("alt+z")
+                    await pilot.pause()
+                    self.assertEqual(app.workspace.focused_id, pane_ids[1])
+                    await execute_command(app, "/pane-close")
+                    await pilot.pause()
 
                     # Alt+1..9 (including split Escape+digit sequences) never leak digits into composer
                     from textual import events as t_events

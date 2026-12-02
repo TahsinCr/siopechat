@@ -213,7 +213,23 @@ class ComposerWidget(TextArea):
         if (
             self._on_shortcut_key is not None
             and (now - self._last_esc_prefix_t) <= 0.08
-            and key in {"1", "2", "3", "4", "5", "6", "7", "8", "9", "up", "down", "left", "right"}
+            and key
+            in {
+                "1",
+                "2",
+                "3",
+                "4",
+                "5",
+                "6",
+                "7",
+                "8",
+                "9",
+                "up",
+                "down",
+                "left",
+                "right",
+                "z",
+            }
         ):
             self._last_esc_prefix_t = 0.0
             if self._on_shortcut_key(f"alt+{key}"):
