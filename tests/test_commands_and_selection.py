@@ -590,6 +590,21 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(pane.chat_title, "Proj Thread Renamed")
                     self.assertTrue(any("later remote turn" in m.text for m in pane.messages))
 
+                    # Switching themes clears previous composer TextArea bgcolor and emits no redundant toast
+                    app.status_bar.set_toast("")
+                    await execute_command(app, "/theme amethyst-obsidian")
+                    await pilot.pause()
+                    self.assertEqual(app.composer.theme, "siopechat_live_amethyst-obsidian")
+                    self.assertIsNotNone(app.composer._theme.base_style.bgcolor)
+                    await execute_command(app, "/theme amethyst")
+                    await pilot.pause()
+                    self.assertEqual(app.composer.theme, "siopechat_live_amethyst")
+                    bg_col = app.composer._theme.base_style.bgcolor
+                    self.assertTrue(bg_col is None or bg_col.name == "default")
+                    bg_rule = app.composer.styles.get_rule("background")
+                    self.assertTrue(bg_rule is None or getattr(bg_rule, "ansi", None) == -1)
+                    self.assertEqual(app.status_bar._toast, "")
+
 
 if __name__ == "__main__":
     unittest.main()

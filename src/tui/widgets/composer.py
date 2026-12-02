@@ -76,8 +76,9 @@ class ComposerWidget(TextArea):
         """Register and activate a TextAreaTheme matching `theme`."""
         self._app_theme = theme
         bg = rgb_hex(theme.bg_base) if theme.bg_base is not None else None
+        ta_name = f"siopechat_live_{theme.name}"
         ta_theme = TextAreaTheme(
-            name="siopechat_live",
+            name=ta_name,
             base_style=Style(color=rgb_hex(theme.text), bgcolor=bg),
             cursor_style=Style(
                 color=rgb_hex(theme.bg_base, "#0d0b14"), bgcolor=rgb_hex(theme.accent_bright)
@@ -90,9 +91,14 @@ class ComposerWidget(TextArea):
                 "link": Style(color=rgb_hex(theme.link), underline=True),
             },
         )
+        self.styles.background = None
+        self.styles.color = None
         self.register_theme(ta_theme)
-        self.theme = "siopechat_live"
+        self.theme = ta_name
+        if theme.bg_base is None:
+            self.styles.background = None
         self._rebuild_highlights()
+        self.refresh(layout=True)
 
     def cursor_offset_index(self) -> int:
         """Compute flat character index corresponding to `(row, col)` cursor location."""

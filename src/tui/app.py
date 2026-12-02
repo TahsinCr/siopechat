@@ -1299,18 +1299,18 @@ class SiopeApp(App[None]):
 
     async def set_theme_name(self, name: str) -> None:
         self.app_theme = get_theme(name)
+        self._apply_stylesheet()
         self.composer.apply_app_theme(self.app_theme)
         self.sidebar.apply_theme_and_lang(self.app_theme, self.lang)
         self.picker.apply_theme(self.app_theme)
         self.streaming_bar.apply_theme_and_lang(self.app_theme, self.lang)
         self.status_bar.apply_theme_and_lang(self.app_theme, self.lang)
-        self._apply_stylesheet()
         await self._rebuild_workspace_grid()
         extra = dict(self.backend.settings.get().extra)
         extra["theme"] = name
         await self.backend.settings.update(extra=extra)
         self.picker.show_model(None)
-        self.notify_toast(f"Theme: {name}")
+        self.sync_ui()
 
     async def set_language(self, locale: str) -> None:
         self.lang = load_language(locale)
