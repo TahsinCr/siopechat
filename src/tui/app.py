@@ -1599,15 +1599,11 @@ class SiopeApp(App[None]):
         target_open = not self.sidebar.is_open
         if target_open:
             self.sidebar.sync_state(self.workspace.focused)
-        self._sync_chrome_only()
-
-        def _after_slide() -> None:
-            self._spawn_bg(self._resync_panes_offthread())
-
-        self.sidebar.animate_open(target_open, on_complete=_after_slide)
+        self.sidebar.animate_open(target_open)
         if target_open:
             await self._enforce_workspace_bounds()
         self._sync_chrome_only()
+        await self._resync_panes_offthread()
 
     async def action_toggle_thinking(self) -> None:
         self.show_thinking = not self.show_thinking

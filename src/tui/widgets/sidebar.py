@@ -42,26 +42,18 @@ class RightSidebar(VerticalScroll):
         *,
         on_complete: Callable[[], None] | None = None,
     ) -> None:
-        """Smoothly slide the sidebar open or closed using Textual's 60fps animator."""
+        """Toggle the sidebar open or closed atomically without layout-lag hitches."""
         self.is_open = open_state
         target = SIDEBAR_TARGET_WIDTH if open_state else 0
         self._current_width = target
-        if open_state and not self.has_class("visible"):
-            self.add_class("visible")
-
-        def _done() -> None:
-            if not self.is_open and self.has_class("visible"):
-                self.remove_class("visible")
-            if on_complete is not None:
-                on_complete()
-
-        self.styles.animate(
-            "width",
-            value=target,
-            duration=0.14,
-            easing="out_cubic",
-            on_complete=_done,
-        )
+        self.styles.width = target
+        if open_state:
+            if not self.has_class("visible"):
+                self.add_class("visible")
+        elif self.has_class("visible"):
+            self.remove_class("visible")
+        if on_complete is not None:
+            on_complete()
 
     def sync_state(self, state: PaneState) -> None:
         """Render selected turn details or general chat info, stats, sources, and artifacts."""
