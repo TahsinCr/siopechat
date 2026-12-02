@@ -122,14 +122,17 @@ class CompletionCache:
     async def get_chats(
         self, backend: Any, account_key: str, *, limit: int = 200, prefer_cache: bool = True
     ) -> tuple[Any, ...]:
+        if limit <= 0:
+            return ()
         cached = self._chats.get(account_key)
-        if prefer_cache and cached is not None:
+        if prefer_cache and cached is not None and (limit <= 200 or len(cached) >= limit):
             return cached[:limit]
         try:
-            page = await backend.chats.list(account_key, limit=limit, sync=False)
+            # The short chat picker and full completion list share one local snapshot.
+            page = await backend.chats.list(account_key, limit=max(200, limit), sync=False)
             items = tuple(page.items)
             self._chats[account_key] = items
-            return items
+            return items[:limit]
         except Exception:
             return cached[:limit] if cached is not None else ()
 

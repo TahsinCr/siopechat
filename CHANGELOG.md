@@ -13,6 +13,8 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 - **Zero-Popup Split Workspace**: Up to 9 horizontal/vertical split panes (`Alt+1..9`, `Alt+Arrows`, `Ctrl+Tab`/`Ctrl+Shift+Tab`), minimum pane dimensions with newest-first auto-eviction on terminal shrink, one active chat per pane, global animated scrollable right sidebar (`Ctrl+B`), session layout persistence/restore, and animated binary mascot (`src/tui/assets/mascot.bin`) loaded once via `lru_cache`.
 - **Slash Commands, Shortcuts & Localization**: Hierarchical parent/child `/` commands and unified `/help [command]`, interactive inline composer highlighting (`/` command + arguments + atomic `@tag:` / `@project:` / `@attach:` / `@artifact:` + URLs), customizable keyboard shortcuts (`src/tui/shortcuts.py`), 8 built-in themes (`src/tui/theme.py`), and EN/TR/RU localization (`src/tui/lang/`).
 - **Streaming & Lifecycle**: Early UI completion on `generation_end` paired with background `op.wait()` + `prepare()` synchronization, detached background stream continuation on pane close, and clean cancellation on `Ctrl+Q` / `/quit`.
+- Reuse populated completion catalogs during background sync and refresh only the affected catalog through backend events.
+- Share one chat catalog between short and full pickers so opening the short picker first preserves the full completion list.
 
 ## [1.6.2-beta] - 2026-11-29
 

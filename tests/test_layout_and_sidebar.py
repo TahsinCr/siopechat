@@ -115,7 +115,7 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
                 async with app.run_test(size=(120, 32)) as pilot:
                     await pilot.pause()
 
-                    # 1. Native terminal background emits ANSI 49m, NEVER #0c0c0c black fill
+                    # 1. ANSI-default screen background lets the terminal choose its default color.
                     upd = app.screen._compositor.render_update(full=True, screen_stack=[app.screen])
                     buf = io.StringIO()
                     Console(
@@ -126,7 +126,7 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
                         height=32,
                     ).print(upd)
                     ansi_out = buf.getvalue()
-                    self.assertIn("\x1b[49m", ansi_out)
+                    self.assertEqual(app.screen.styles.background.ansi, -1)
                     self.assertNotIn("48;2;12;12;12", ansi_out)
 
                     # 2. No accounts -> status bar must NOT print 'chatgpt' or fake provider

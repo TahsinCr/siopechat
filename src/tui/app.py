@@ -177,58 +177,55 @@ class SiopeApp(App[None]):
         with contextlib.suppress(Exception):
             await self.backend.chats.sync_chat(chat_id)
 
-    async def _refresh_local_catalog_for(self, acc_key: str) -> None:
-        """Load local SQLite models/projects/chats for one account into memory immediately."""
+    async def _load_models_catalog(self, account_key: str) -> bool:
+        models = await asyncio.wait_for(self.backend.models.list(account_key), timeout=8.0)
+        self.completion_cache.set_models(account_key, models)
+        if not models:
+            return False
+        updated = False
+        for pane in self.workspace.panes.values():
+            if pane.account_key == account_key and pane.model is None:
+                pane.model = models[0].id
+                pane.effort = models[0].default_effort
+                updated = True
+        return updated
 
-        async def _load_models() -> None:
-            try:
-                models = await asyncio.wait_for(self.backend.models.list(acc_key), timeout=8.0)
-            except Exception:
-                return
-            if not models:
-                return
-            self.completion_cache.set_models(acc_key, models)
-            updated = False
-            for p in self.workspace.panes.values():
-                if p.account_key == acc_key and p.model is None:
-                    p.model = models[0].id
-                    p.effort = models[0].default_effort
+    async def _load_projects_catalog(self, account_key: str) -> bool:
+        projects = await self.backend.projects.list(account_key, sync=False)
+        self.completion_cache.set_projects(account_key, projects)
+        names = {project.id: project.name for project in projects}
+        updated = False
+        for pane in self.workspace.panes.values():
+            if pane.account_key == account_key and pane.project_id in names:
+                name = names[pane.project_id]
+                if pane.project_name != name:
+                    pane.project_name = name
                     updated = True
-            if updated:
+        return updated
+
+    async def _load_chats_catalog(self, account_key: str) -> None:
+        page = await self.backend.chats.list(account_key, limit=200, sync=False)
+        self.completion_cache.set_chats(account_key, page.items)
+
+    async def _refresh_local_catalog_for(self, account_key: str) -> None:
+        """Fill missing catalogs. FlowEvent keeps populated catalogs current."""
+        cache = self.completion_cache
+        reads = []
+        if cache.get_models_cached(account_key) is None:
+            reads.append(self._load_models_catalog(account_key))
+        if cache.get_projects_cached(account_key) is None:
+            reads.append(self._load_projects_catalog(account_key))
+        if cache.get_chats_cached(account_key) is None:
+            reads.append(self._load_chats_catalog(account_key))
+        if reads:
+            results = await asyncio.gather(*reads, return_exceptions=True)
+            if any(result is True for result in results):
                 self.sync_ui()
-
-        async def _load_projects() -> None:
-            try:
-                projects = await self.backend.projects.list(acc_key, sync=False)
-            except Exception:
-                return
-            self.completion_cache.set_projects(acc_key, projects)
-            by_id = {pr.id: pr.name for pr in projects}
-            updated = False
-            for p in self.workspace.panes.values():
-                if p.account_key == acc_key and p.project_id and not p.project_name:
-                    name = by_id.get(p.project_id)
-                    if name:
-                        p.project_name = name
-                        updated = True
-            if updated:
-                self.sync_ui()
-
-        async def _load_chats() -> None:
-            try:
-                page = await self.backend.chats.list(acc_key, limit=200, sync=False)
-            except Exception:
-                return
-            self.completion_cache.set_chats(acc_key, page.items)
-
-        await asyncio.gather(
-            _load_models(), _load_projects(), _load_chats(), return_exceptions=True
-        )
 
     async def _startup_catalogs_and_sync(self) -> None:
         """Warm memory from SQLite immediately, then run diff-sync concurrently in background."""
         try:
-            accounts = await self.completion_cache.get_accounts(self.backend, prefer_cache=False)
+            accounts = await self.completion_cache.get_accounts(self.backend)
         except Exception:
             accounts = ()
         enabled = [a for a in accounts if a.enabled]
@@ -305,6 +302,24 @@ class SiopeApp(App[None]):
         ):
             self.picker.show_model(slash_model)
 
+    async def _refresh_projects_card(self) -> bool:
+        focused = self.workspace.focused
+        card = focused.ephemeral_card
+        if card is None or card.title != "Projects":
+            return False
+        projects = await self.completion_cache.get_all_projects(
+            self.backend, prefer_account=focused.account_key
+        )
+        chats = await self.completion_cache.get_all_chats(
+            self.backend, limit_per_account=200, prefer_account=focused.account_key
+        )
+        if self.workspace.focused is not focused or focused.ephemeral_card is not card:
+            return False
+        focused.ephemeral_card = EphemeralCard(
+            title=card.title, body=format_projects_card(self, projects, chats), kind="help"
+        )
+        return True
+
     async def _on_backend_event(self, envelope: Any) -> None:
         ev = getattr(envelope, "event", envelope)
         etype = getattr(ev, "event_type", "")
@@ -312,15 +327,7 @@ class SiopeApp(App[None]):
 
         if etype == EventNames.MODELS_REFRESHED and acc_key:
             with contextlib.suppress(Exception):
-                models = await self.backend.models.list(acc_key)
-                self.completion_cache.set_models(acc_key, models)
-                pane_updated = False
-                for p in self.workspace.panes.values():
-                    if p.account_key == acc_key and p.model is None and models:
-                        p.model = models[0].id
-                        p.effort = models[0].default_effort
-                        pane_updated = True
-                if pane_updated:
+                if await self._load_models_catalog(acc_key):
                     self.sync_ui()
             if self.picker.model is not None:
                 focused = self.workspace.focused
@@ -336,35 +343,11 @@ class SiopeApp(App[None]):
 
         if etype == EventNames.PROJECT_UPDATED and acc_key:
             with contextlib.suppress(Exception):
-                projects = await self.backend.projects.list(acc_key, sync=False)
-                self.completion_cache.set_projects(acc_key, projects)
-                chats_page = await self.backend.chats.list(acc_key, limit=200, sync=False)
-                self.completion_cache.set_chats(acc_key, chats_page.items)
-                by_id = {pr.id: pr.name for pr in projects}
-                pane_updated = False
-                for p in self.workspace.panes.values():
-                    if p.account_key == acc_key and p.project_id and p.project_id in by_id:
-                        if p.project_name != by_id[p.project_id]:
-                            p.project_name = by_id[p.project_id]
-                            pane_updated = True
-                focused = self.workspace.focused
-                if (
-                    focused.ephemeral_card is not None
-                    and focused.ephemeral_card.title == "Projects"
-                ):
-                    all_projs = await self.completion_cache.get_all_projects(
-                        self.backend, prefer_account=focused.account_key
-                    )
-                    all_chats = await self.completion_cache.get_all_chats(
-                        self.backend, limit_per_account=200, prefer_account=focused.account_key
-                    )
-                    focused.ephemeral_card = EphemeralCard(
-                        title="Projects",
-                        body=format_projects_card(self, all_projs, all_chats),
-                        kind="help",
-                    )
-                    pane_updated = True
-                if pane_updated:
+                pane_updated = await self._load_projects_catalog(acc_key)
+                if (getattr(ev, "data", {}) or {}).get("action") != "synced":
+                    await self._load_chats_catalog(acc_key)
+                card_updated = await self._refresh_projects_card()
+                if pane_updated or card_updated:
                     self.sync_ui()
                 if self.picker.model is not None and self.picker.model.mode == "ac_arg":
                     await self._refresh_open_ac_picker()
@@ -378,8 +361,9 @@ class SiopeApp(App[None]):
         }:
             if acc_key:
                 with contextlib.suppress(Exception):
-                    chats_page = await self.backend.chats.list(acc_key, limit=200, sync=False)
-                    self.completion_cache.set_chats(acc_key, chats_page.items)
+                    await self._load_chats_catalog(acc_key)
+                    if await self._refresh_projects_card():
+                        self.sync_ui()
                 if self.picker.model is not None and self.picker.model.mode == "ac_arg":
                     await self._refresh_open_ac_picker()
             cid = getattr(ev, "chat_id", None)
@@ -401,6 +385,8 @@ class SiopeApp(App[None]):
                     if should_reload:
                         with contextlib.suppress(Exception):
                             win = await self.backend.chats.open(cid, auto_prepare=False)
+                            if self._pane_for_chat(cid) is not target:
+                                return
                             proj_name = target.project_name
                             if win.chat.project_id and target.account_key:
                                 projs = self.completion_cache.get_projects_cached(
@@ -412,21 +398,21 @@ class SiopeApp(App[None]):
                                 )
                             target.apply_summary(win.chat, project_name=proj_name)
                             if etype == EventNames.CHAT_SYNCED and data.get("messages_changed"):
-                                pending_tail = (
-                                    [
+                                pending_tail = []
+                                if target.streaming:
+                                    user_ordinals: dict[str, int] = {}
+                                    for message in win.messages:
+                                        if message.role == "user":
+                                            user_ordinals[message.text] = max(
+                                                user_ordinals.get(message.text, -1),
+                                                message.ordinal,
+                                            )
+                                    pending_tail = [
                                         m
                                         for m in target.messages
                                         if m.id.startswith("pending_u_")
-                                        and not any(
-                                            wm.role == "user"
-                                            and wm.text == m.text
-                                            and wm.ordinal >= m.ordinal
-                                            for wm in win.messages
-                                        )
+                                        and user_ordinals.get(m.text, -1) < m.ordinal
                                     ]
-                                    if target.streaming
-                                    else []
-                                )
                                 target.messages = list(win.messages) + pending_tail
                                 target.has_older = win.has_older
                                 target.oldest_ordinal = win.oldest_ordinal

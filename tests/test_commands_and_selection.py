@@ -20,6 +20,22 @@ from tui.shortcuts import DEFAULT_ALL_SHORTCUTS, ShortcutManager
 
 
 class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_short_chat_picker_does_not_truncate_completion_catalog(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+
+        from tui.commands.completer import CompletionCache
+
+        records = tuple(range(50))
+        read = AsyncMock(
+            side_effect=lambda _, *, limit, sync: SimpleNamespace(items=records[:limit])
+        )
+        backend = SimpleNamespace(chats=SimpleNamespace(list=read))
+        cache = CompletionCache()
+        self.assertEqual(await cache.get_chats(backend, "account", limit=25), records[:25])
+        self.assertEqual(await cache.get_chats(backend, "account", limit=200), records)
+        read.assert_awaited_once_with("account", limit=200, sync=False)
+
     async def test_help_selection_search_artifacts_and_account_dedupe(self) -> None:
         os.environ["SIOPECHAT_NO_BROWSER"] = "1"
         registry = FakeProviderRegistry(stream_delay=0.005)
@@ -514,6 +530,8 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(app.composer.text, "")
 
     async def test_background_sync_project_info_and_live_ui_updates(self) -> None:
+        from unittest.mock import AsyncMock, patch
+
         from webaiprovider import ModelRef
 
         from tui.commands.completer import build_slash_picker
@@ -641,6 +659,22 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.pause()
                     self.assertIsNotNone(app.workspace.focused.chat_id)
                     self.assertEqual(app.workspace.focused.project_name, "Remote Workspace")
+
+                    # An unchanged sync leaves the completion catalog populated.
+                    with (
+                        patch.object(
+                            backend.models, "list", AsyncMock(wraps=backend.models.list)
+                        ) as read_models,
+                        patch.object(
+                            backend.projects, "list", AsyncMock(wraps=backend.projects.list)
+                        ) as read_projects,
+                        patch.object(
+                            backend.chats, "list", AsyncMock(wraps=backend.chats.list)
+                        ) as read_chats,
+                    ):
+                        await app.run_background_sync(account_key=acc.key)
+                    for read in (read_models, read_projects, read_chats):
+                        read.assert_not_awaited()
 
                     # Live refresh of open /model picker when background sync sees a new model
                     await execute_command(app, "/model")
