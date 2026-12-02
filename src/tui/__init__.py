@@ -1,1 +1,1 @@
-"""Terminal UI presentation and workspaces."""
+"""SiopeChat v2 Textual application package."""

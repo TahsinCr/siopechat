@@ -4,15 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siopechat"
-version = "1.6.2b0"
-description = "Provider-oriented terminal workspace for AI web sessions"
+version = "2.0.0a0"
+description = "Textual split-pane terminal workspace for SiopeChat powered by siopechat-backend"
 requires-python = ">=3.10"
 license = "GPL-3.0-only"
 license-files = ["LICENSE", "COPYRIGHT"]
 authors = [{name = "TahsinCr"}]
 readme = "README.md"
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 3 - Alpha",
     "Environment :: Console",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
@@ -24,11 +24,11 @@ classifiers = [
 ]
 dependencies = [
     "exceptiongroup>=1.2,<2; python_version < '3.11'",
-    "platformdirs>=4,<5",
+    "flowcoord>=1.0.0,<2",
+    "orjson>=3.10,<4",
+    "siopechat-backend>=0.1.0a0",
+    "textual>=3,<9",
     "webai-provider>=2.1.2,<3",
-    "flowevent>=2.0.0,<3",
-    "prompt-toolkit>=3.0,<4",
-    "rich>=13,<16",
 ]
 
 [project.scripts]
@@ -36,6 +36,9 @@ siopechat = "bootstrap:main"
 
 [dependency-groups]
 dev = ["build>=1,<2", "ruff>=0.11,<1", "twine>=6,<8"]
+
+[tool.uv.sources]
+siopechat-backend = { path = "../siopechat-backend", editable = true }
 
 [tool.ruff]
 target-version = "py310"
@@ -48,24 +51,16 @@ select = ["E4", "E7", "E9", "F", "I"]
 [tool.setuptools]
 package-dir = {"" = "src"}
 py-modules = [
-    "actions",
     "bootstrap",
-    "cli",
-    "downloads",
-    "runtime",
-    "settings",
 ]
-# Resource-only namespace packages are listed explicitly so setuptools includes
-# their bundled helpers and translations without package-discovery ambiguity.
 packages = [
-    "accounts",
-    "archive",
     "tui",
-    "tui.chat",
+    "tui.assets",
+    "tui.commands",
     "tui.lang",
-    "workspaces",
-    "utils",
+    "tui.widgets",
 ]
 
 [tool.setuptools.package-data]
 "tui.lang" = ["*.json"]
+"tui.assets" = ["*.bin", "*.json"]

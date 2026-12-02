@@ -6,6 +6,14 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 Release versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html);
 Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.2-beta`).
 
+## [Unreleased]
+
+### Changed
+- **SiopeChat v2.0.0a0 Textual Split-Pane TUI**: Legacy v1 (`prompt_toolkit`) TUI and monolithic workspace/archive modules were preserved on the `v1` git branch (`ed233b1`), and `main` was rebuilt on **Textual** (`textual>=3,<9`) consuming `siopechat-backend`.
+- **Zero-Popup Split Workspace**: Up to 9 horizontal/vertical split panes (`Alt+1..9`, `Alt+Arrows`, `Ctrl+Tab`/`Ctrl+Shift+Tab`), minimum pane dimensions with newest-first auto-eviction on terminal shrink, one active chat per pane, global animated scrollable right sidebar (`Ctrl+B`), session layout persistence/restore, and animated binary mascot (`src/tui/assets/mascot.bin`) loaded once via `lru_cache`.
+- **Slash Commands, Shortcuts & Localization**: Hierarchical parent/child `/` commands and unified `/help [command]`, interactive inline composer highlighting (`/` command + arguments + atomic `@tag:` / `@project:` / `@attach:` / `@artifact:` + URLs), customizable keyboard shortcuts (`src/tui/shortcuts.py`), 8 built-in themes (`src/tui/theme.py`), and EN/TR/RU localization (`src/tui/lang/`).
+- **Streaming & Lifecycle**: Early UI completion on `generation_end` paired with background `op.wait()` + `prepare()` synchronization, detached background stream continuation on pane close, and clean cancellation on `Ctrl+Q` / `/quit`.
+
 ## [1.6.2-beta] - 2026-11-29
 
 ### Changed
