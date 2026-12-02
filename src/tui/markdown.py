@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 import textwrap
+import threading
+from collections import OrderedDict
 from dataclasses import dataclass
 from typing import ClassVar
 
@@ -363,10 +365,26 @@ def _rich_markdown_theme(theme: Theme) -> RichTheme:
     return built
 
 
-def render_markdown_rich(text: str, width: int, theme: Theme) -> list[Text]:
+_MD_RENDER_CACHE: OrderedDict[tuple[object, ...], tuple[Text, ...]] = OrderedDict()
+_MD_RENDER_CACHE_LOCK = threading.Lock()
+_MD_RENDER_CACHE_MAX = 256
+
+
+def render_markdown_rich(
+    text: str, width: int, theme: Theme, *, use_cache: bool = True
+) -> list[Text]:
     """Render full CommonMark + GFM Markdown via rich.markdown.Markdown into Rich Text lines."""
     if width <= 0 or not text:
         return []
+
+    cache_key: tuple[object, ...] | None = None
+    if use_cache:
+        cache_key = (text, width, theme.name, theme.text, theme.bg_code, theme.accent)
+        with _MD_RENDER_CACHE_LOCK:
+            cached = _MD_RENDER_CACHE.get(cache_key)
+            if cached is not None:
+                _MD_RENDER_CACHE.move_to_end(cache_key)
+                return [ln.copy() for ln in cached]
 
     code_theme = "monokai" if sum(theme.text) >= 384 else "xcode"
     console = Console(
@@ -414,6 +432,13 @@ def render_markdown_rich(text: str, width: int, theme: Theme) -> list[Text]:
 
     while out and not out[-1].plain:
         out.pop()
+    if cache_key is not None:
+        frozen = tuple(ln.copy() for ln in out)
+        with _MD_RENDER_CACHE_LOCK:
+            _MD_RENDER_CACHE[cache_key] = frozen
+            _MD_RENDER_CACHE.move_to_end(cache_key)
+            while len(_MD_RENDER_CACHE) > _MD_RENDER_CACHE_MAX:
+                _MD_RENDER_CACHE.popitem(last=False)
     return out
 
 
@@ -690,7 +715,12 @@ def render_assistant_turn_lines(
                     )
                     first_th = False
                 else:
-                    body_lines = render_markdown_rich(seg_txt, width, theme)
+                    body_lines = render_markdown_rich(
+                        seg_txt,
+                        width,
+                        theme,
+                        use_cache=not (is_streaming and idx == len(segments) - 1),
+                    )
                     if is_streaming and idx == len(segments) - 1 and body_lines:
                         last = body_lines[-1]
                         if last.cell_len + 2 <= width:
@@ -721,7 +751,7 @@ def render_assistant_turn_lines(
             if live_text:
                 out.append(Text(""))
         if live_text:
-            body_lines = render_markdown_rich(live_text, width, theme)
+            body_lines = render_markdown_rich(live_text, width, theme, use_cache=not is_streaming)
             if is_streaming and body_lines:
                 last = body_lines[-1]
                 if last.cell_len + 2 <= width:

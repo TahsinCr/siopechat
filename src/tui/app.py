@@ -57,7 +57,7 @@ from .state import (
     WorkspaceManager,
 )
 from .theme import DEFAULT_THEME, THEMES, Theme, build_tcss, get_theme
-from .widgets.chat_pane import ChatPaneView, precompute_turns_for_pane
+from .widgets.chat_pane import ChatPaneView, build_turn_cache_key, precompute_turns_for_pane
 from .widgets.composer import ComposerWidget
 from .widgets.picker import InlinePicker, PickerModel, PickerOption
 from .widgets.sidebar import RightSidebar
@@ -678,9 +678,29 @@ class SiopeApp(App[None]):
         th_label = self.lang.t("thinking")
         ex_hint = self.lang.t("thinking_expand", shortcut=t_key)
         co_hint = self.lang.t("thinking_collapse", shortcut=t_key)
-        # Render 1 turn per batch (newest first) so even huge messages never starve the event loop
-        all_indices = list(range(len(turns) - 1, -1, -1))
-        for idx in all_indices:
+        # Render only uncached turns (newest first) in batches so cached toggles are instant
+        uncached_indices: list[int] = []
+        for idx in range(len(turns) - 1, -1, -1):
+            u_msg, ai_msgs = turns[idx]
+            key = build_turn_cache_key(
+                idx,
+                u_msg,
+                ai_msgs,
+                col_width=col_width,
+                left_pad=left_pad,
+                theme_name=self.app_theme.name,
+                provider=pane.provider,
+                selected=pane.selected_turn_index == idx,
+                collapse_prompts=pane.collapse_prompts,
+                show_thinking=self.show_thinking,
+            )
+            if key not in view._turn_cache:
+                uncached_indices.append(idx)
+        if not uncached_indices:
+            return
+        batch_size = 8
+        for start in range(0, len(uncached_indices), batch_size):
+            batch = uncached_indices[start : start + batch_size]
             cached = await asyncio.to_thread(
                 precompute_turns_for_pane,
                 turns,
@@ -693,11 +713,12 @@ class SiopeApp(App[None]):
                 thinking_label=th_label,
                 expand_hint=ex_hint,
                 collapse_hint=co_hint,
-                indices=[idx],
+                indices=batch,
                 selected_turn_index=pane.selected_turn_index,
             )
             view._turn_cache.update(cached)
-            await asyncio.sleep(0)
+            if start + batch_size < len(uncached_indices):
+                await asyncio.sleep(0)
 
     async def _open_chat_pipeline(
         self, pane: PaneState, chat_id: str, old_chat_id: str | None
@@ -829,9 +850,10 @@ class SiopeApp(App[None]):
         await self._rebuild_workspace_grid()
         self.sync_ui()
 
-    async def _resync_panes_offthread(self) -> None:
-        """Wait one layout frame for final widget widths, precompute in batches, then sync."""
-        await asyncio.sleep(0.01)
+    async def _resync_panes_offthread(self, *, wait_layout: bool = True) -> None:
+        """Optionally wait one layout frame for final widget widths, precompute, then sync."""
+        if wait_layout:
+            await asyncio.sleep(0.01)
         for p in list(self.workspace.panes.values()):
             if p.messages:
                 await self._precompute_pane_turns_offthread(p, p.messages)
@@ -1557,7 +1579,7 @@ class SiopeApp(App[None]):
         extra = dict(self.backend.settings.get().extra)
         extra["show_thinking"] = self.show_thinking
         await self.backend.settings.update(extra=extra)
-        await self._resync_panes_offthread()
+        await self._resync_panes_offthread(wait_layout=False)
 
     async def action_toggle_details(self) -> None:
         """Toggle thinking traces and long-prompt folding together without layout jumps."""
@@ -1570,7 +1592,7 @@ class SiopeApp(App[None]):
         extra = dict(self.backend.settings.get().extra)
         extra["show_thinking"] = self.show_thinking
         await self.backend.settings.update(extra=extra)
-        await self._resync_panes_offthread()
+        await self._resync_panes_offthread(wait_layout=False)
 
     async def set_theme_name(self, name: str) -> None:
         self.app_theme = get_theme(name)
