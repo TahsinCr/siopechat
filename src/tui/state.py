@@ -51,6 +51,8 @@ class PaneState:
     selected_turn_index: int | None = None
     pending_action: str | None = None
     pending_action_arg: str = ""
+    editing_ai_msg_id: str | None = None
+    editing_turn_index: int | None = None
     collapse_prompts: bool = False
     ephemeral_card: EphemeralCard | None = None
     loading_source: Literal["db", "remote"] | None = None

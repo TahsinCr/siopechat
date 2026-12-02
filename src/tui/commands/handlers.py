@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import contextlib
 import os
+import time
 import webbrowser
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import orjson
-from siopechat_backend import DuplicateSessionError
+from siopechat_backend import DuplicateSessionError, MessageRecord, PartRecord
 
 from ..markdown import format_preview_card_body
 from ..shortcuts import (
@@ -1136,6 +1137,21 @@ async def _h_turn_action(app: SiopeApp, pane: PaneState, cmd: str, args: list[st
     await apply_turn_action(app, cmd, arg_text)
 
 
+def trim_pane_messages_for_turn(pane: PaneState, turn_idx: int, *, keep_user_msg: bool) -> int:
+    """Drop turns after `turn_idx` (and optionally its user prompt) before edit/retry."""
+    turns = pane.turns()
+    kept: list[MessageRecord] = []
+    for t_i, (u_m, a_ms) in enumerate(turns):
+        if t_i < turn_idx:
+            if u_m is not None:
+                kept.append(u_m)
+            kept.extend(a_ms)
+        elif t_i == turn_idx and keep_user_msg and u_m is not None:
+            kept.append(u_m)
+    pane.messages = kept
+    return (kept[-1].ordinal + 1) if kept else 0
+
+
 async def apply_turn_action(app: SiopeApp, cmd: str, arg_text: str = "") -> None:
     """Execute a turn-targeted command (`/copy*`, `/edit`, `/retry`, `/branch`) on selected turn."""
     pane = app.workspace.focused
@@ -1172,13 +1188,17 @@ async def apply_turn_action(app: SiopeApp, cmd: str, arg_text: str = "") -> None
             pane.chat_id, ai_msg.id, title=arg_text or None
         )
         pane.selected_turn_index = None
+        pane.editing_ai_msg_id = None
+        pane.editing_turn_index = None
         if pane.account_key:
             page = await app.backend.chats.list(pane.account_key, limit=5000, sync=False)
             app.completion_cache.set_chats(pane.account_key, page.items)
         await app.load_chat_into_pane(pane.pane_id, new_summary.id)
-        app.notify_toast(f"Branched into {new_summary.title}.")
+        app.notify_toast(app.lang.t("toast_branched", title=new_summary.title))
         return
     if cmd == "retry" and ai_msg:
+        pane.selected_turn_index = None
+        trim_pane_messages_for_turn(pane, idx, keep_user_msg=True)
         app.start_turn_stream(
             pane,
             lambda: app.backend.messages.retry(
@@ -1192,8 +1212,32 @@ async def apply_turn_action(app: SiopeApp, cmd: str, arg_text: str = "") -> None
     if cmd == "edit" and ai_msg:
         new_prompt = arg_text.strip()
         if not new_prompt:
-            app.notify_toast("Pass new prompt text: /edit <new_text>")
+            pane.editing_ai_msg_id = ai_msg.id
+            pane.editing_turn_index = idx
+            pane.selected_turn_index = None
+            pane.pending_action = None
+            pane.pending_action_arg = ""
+            prompt_txt = user_msg.text if user_msg else ""
+            app.composer.load_text(prompt_txt)
+            app.composer.set_cursor_from_offset(len(prompt_txt))
+            app.composer.focus()
+            app.sync_ui()
+            app.notify_toast(app.lang.t("toast_edit_mode", index=idx))
             return
+        pane.selected_turn_index = None
+        next_ord = trim_pane_messages_for_turn(pane, idx, keep_user_msg=False)
+        pane.messages.append(
+            MessageRecord(
+                id=f"pending_u_{int(time.time() * 1000)}",
+                chat_id=pane.chat_id or "",
+                ordinal=next_ord,
+                role="user",
+                text=new_prompt,
+                parts=(PartRecord(id="text_0", kind="text", text=new_prompt),),
+                model=pane.model,
+                effort=pane.effort,
+            )
+        )
         app.start_turn_stream(
             pane,
             lambda: app.backend.messages.edit(

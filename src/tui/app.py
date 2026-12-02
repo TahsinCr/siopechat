@@ -35,6 +35,7 @@ from .commands.handlers import (
     confirm_and_open_url,
     execute_command,
     format_projects_card,
+    trim_pane_messages_for_turn,
 )
 from .commands.registry import COMMAND_BY_NAME
 from .commands.tags import expand_tags_for_send
@@ -826,6 +827,9 @@ class SiopeApp(App[None]):
         pane.oldest_ordinal = None
         pane.selected_turn_index = None
         pane.pending_action = None
+        pane.pending_action_arg = ""
+        pane.editing_ai_msg_id = None
+        pane.editing_turn_index = None
         pane.ephemeral_card = None
         pane.loading_source = "db"
         if rebuild_sync:
@@ -1295,10 +1299,14 @@ class SiopeApp(App[None]):
                 pane.pending_action_arg = ""
                 await apply_turn_action(self, act, arg)
                 return
+            if pane.editing_ai_msg_id is not None:
+                pane.editing_ai_msg_id = None
+                pane.editing_turn_index = None
+                self.notify_toast(self.lang.t("toast_edit_cancelled"))
             self.sync_ui()
             return
 
-        # Normal prompt submission preserves selected_turn_index (anchored scroll!)
+        # Normal prompt submission or edit-mode submission
         expanded = await expand_tags_for_send(
             stripped,
             atoms,
@@ -1306,6 +1314,38 @@ class SiopeApp(App[None]):
             account_key=pane.account_key,
             active_chat_id=pane.chat_id,
         )
+        if pane.editing_ai_msg_id is not None:
+            edit_ai_id = pane.editing_ai_msg_id
+            edit_idx = pane.editing_turn_index
+            pane.editing_ai_msg_id = None
+            pane.editing_turn_index = None
+            if edit_idx is not None:
+                next_ord = trim_pane_messages_for_turn(pane, edit_idx, keep_user_msg=False)
+            else:
+                next_ord = (pane.messages[-1].ordinal + 1) if pane.messages else 0
+            pane.messages.append(
+                MessageRecord(
+                    id=f"pending_u_{int(time.time() * 1000)}",
+                    chat_id=pane.chat_id or "",
+                    ordinal=next_ord,
+                    role="user",
+                    text=expanded,
+                    parts=(PartRecord(id="text_0", kind="text", text=expanded),),
+                    model=pane.model,
+                    effort=pane.effort,
+                )
+            )
+            self.start_turn_stream(
+                pane,
+                lambda: self.backend.messages.edit(
+                    pane.chat_id or "",
+                    edit_ai_id,
+                    expanded,
+                    model=pane.model,
+                    effort=pane.effort,
+                ),
+            )
+            return
         await self._send_prompt(pane, expanded)
 
     def schedule_precreate_chat(self, pane: PaneState) -> None:
@@ -1485,6 +1525,14 @@ class SiopeApp(App[None]):
         if pane.ephemeral_card is not None:
             pane.ephemeral_card = None
             self.sync_ui()
+            return True
+        if pane.editing_ai_msg_id is not None:
+            pane.editing_ai_msg_id = None
+            pane.editing_turn_index = None
+            self.composer.load_text("")
+            self.composer.styles.height = 1
+            self.sync_ui()
+            self.notify_toast(self.lang.t("toast_edit_cancelled"))
             return True
         if pane.pending_action is not None:
             pane.pending_action = None

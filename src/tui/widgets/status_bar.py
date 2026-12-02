@@ -129,6 +129,11 @@ class StatusBarWidget(Static):
                 f"   {chord_prefix} → …",
                 style=rich_style(theme.accent_bright, bold=True),
             )
+        elif state.editing_turn_index is not None:
+            bar.append(
+                f"   {lang.t('edit_mode_badge', index=state.editing_turn_index)}",
+                style=rich_style(theme.warn, bold=True),
+            )
         elif state.pending_action:
             bar.append(
                 f"   {lang.t('action_pending_select', action=state.pending_action)}",
