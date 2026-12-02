@@ -276,29 +276,24 @@ class ComposerWidget(TextArea):
             event.stop()
             return
 
-        # Guard against terminals that split Alt+<digit/arrow> into Escape + <key> within ~80ms
+        # Guard against terminals that split Alt+<key> into Escape + <key> within ~80ms
         if (
             self._on_shortcut_key is not None
             and (now - self._last_esc_prefix_t) <= 0.08
-            and key
-            in {
-                "1",
-                "2",
-                "3",
-                "4",
-                "5",
-                "6",
-                "7",
-                "8",
-                "9",
-                "up",
-                "down",
-                "left",
-                "right",
-                "z",
-                '"',
-                "quotation_mark",
-            }
+            and (
+                (len(key) == 1 and key.isalnum())
+                or key
+                in {
+                    "up",
+                    "down",
+                    "left",
+                    "right",
+                    "minus",
+                    "backslash",
+                    '"',
+                    "quotation_mark",
+                }
+            )
         ):
             self._last_esc_prefix_t = 0.0
             if self._on_shortcut_key(f"alt+{key}"):
@@ -373,22 +368,8 @@ class ComposerWidget(TextArea):
             event.stop()
             return
 
-        # Never leak Alt/Meta+<digit> or <arrow> into the text input even if unbound
-        if key.startswith(("alt+", "meta+")) and key.split("+", 1)[1] in {
-            "1",
-            "2",
-            "3",
-            "4",
-            "5",
-            "6",
-            "7",
-            "8",
-            "9",
-            "up",
-            "down",
-            "left",
-            "right",
-        }:
+        # Never leak normal Alt/Meta keystrokes into text input (AltGr sends direct chars without alt+/meta+)
+        if key.startswith(("alt+", "meta+")) and key not in {"alt+enter", "meta+enter"}:
             event.prevent_default()
             event.stop()
             return
