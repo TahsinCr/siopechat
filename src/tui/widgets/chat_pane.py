@@ -5,6 +5,7 @@ from __future__ import annotations
 import textwrap
 
 from rich.segment import Segment
+from rich.style import Style
 from rich.text import Text
 from textual import events
 from textual.containers import Horizontal, Vertical, VerticalScroll
@@ -92,10 +93,21 @@ class ChatBodyView(Widget):
                 start = max(0, min(start, width))
                 end = max(start, min(end, width))
                 if end > start:
+                    sel_bg = sel_style.bgcolor
+                    overlay = Style(bgcolor=sel_bg) if sel_bg is not None else sel_style
+                    cropped = strip.crop(start, end)
+                    sel_segs = [
+                        Segment(
+                            seg.text,
+                            (seg.style + overlay) if seg.style else overlay,
+                            seg.control,
+                        )
+                        for seg in cropped._segments
+                    ]
                     parts: list[Strip] = []
                     if start > 0:
                         parts.append(strip.crop(0, start))
-                    parts.append(strip.crop(start, end).apply_style(sel_style))
+                    parts.append(Strip(sel_segs, cropped.cell_length))
                     if end < width:
                         parts.append(strip.crop(end, width))
                     strip = Strip.join(parts)

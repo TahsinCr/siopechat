@@ -353,14 +353,6 @@ class ComposerWidget(TextArea):
                 event.stop()
                 return
 
-        if key == "ctrl+c":
-            copy_fn = getattr(self.app, "_handle_copy_key", None)
-            if callable(copy_fn):
-                copy_fn()
-                event.prevent_default()
-                event.stop()
-                return
-
         # User-customizable & pane-navigation shortcuts remain active at ALL times (even during autocomplete)
         if (
             self._on_shortcut_key is not None
