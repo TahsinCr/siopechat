@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
+import shutil
+import subprocess
 import time
 from typing import Any, Literal
 
@@ -1105,6 +1108,14 @@ class SiopeApp(App[None]):
             if self.workspace.focus_cycle(1 if bound == "pane_next" else -1):
                 self.sync_ui()
             return
+        if bound in {"scroll_page_up", "scroll_page_down"}:
+            view = self.grid.pane_views.get(self.workspace.focused_id)
+            if view is not None:
+                if bound == "scroll_page_up":
+                    view.scroll_page_up(animate=False)
+                else:
+                    view.scroll_page_down(animate=False)
+            return
         cmd_def = COMMAND_BY_NAME.get(bound)
         if cmd_def is not None and cmd_def.requires_args:
             prefill = f"/{cmd_def.name} "
@@ -1207,10 +1218,36 @@ class SiopeApp(App[None]):
         self.sync_ui()
         return True
 
+    def copy_to_clipboard(self, text: str) -> None:
+        super().copy_to_clipboard(text)
+        if self.is_headless or not text:
+            return
+        cmd: list[str] | None = None
+        if os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-copy"):
+            cmd = ["wl-copy"]
+        elif os.environ.get("DISPLAY"):
+            if shutil.which("xclip"):
+                cmd = ["xclip", "-selection", "clipboard"]
+            elif shutil.which("xsel"):
+                cmd = ["xsel", "--clipboard", "--input"]
+        if cmd is None:
+            return
+        with contextlib.suppress(OSError):
+            proc = subprocess.Popen(
+                cmd,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            if proc.stdin is not None:
+                proc.stdin.write(text.encode("utf-8"))
+                proc.stdin.close()
+
     def _handle_copy_key(self) -> None:
         screen_sel = self.screen.get_selected_text()
         if screen_sel:
-            self.copy_to_clipboard(screen_sel)
+            cleaned = "\n".join(ln.rstrip() for ln in screen_sel.splitlines())
+            self.copy_to_clipboard(cleaned)
             self.screen.clear_selection()
             self.notify_toast(self.lang.t("toast_copied", what="selection"))
             return

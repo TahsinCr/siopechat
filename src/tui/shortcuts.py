@@ -21,6 +21,8 @@ SYSTEM_LOCKED_KEYS: dict[str, str] = {
     "alt+right": "pane_dir:right",
     "alt+up": "pane_dir:up",
     "alt+down": "pane_dir:down",
+    "pageup": "scroll_page_up",
+    "pagedown": "scroll_page_down",
 }
 
 LOCKED_KEY_DESCRIPTIONS: dict[str, str] = {
@@ -34,6 +36,7 @@ LOCKED_KEY_DESCRIPTIONS: dict[str, str] = {
     "ctrl+1..9": "Focus split pane #1..#9",
     "ctrl+x": "Combo prefix for secondary shortcuts (ctrl+x <key>)",
     "alt+left/right/up/down": "Focus adjacent split pane",
+    "pageup/pagedown": "Scroll focused chat one page up/down",
 }
 
 # Default customizable pane & effort cycle bindings (unassigned by default)

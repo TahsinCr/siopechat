@@ -78,7 +78,7 @@ class ChatBodyView(Widget):
                 line, options, style=base_style, pad=False, new_lines=False
             )
             segs = rendered[0] if rendered else [Segment(" " * width, base_style)]
-            strip = Strip(segs).adjust_cell_length(width, base_style)
+            strip = Strip(segs).adjust_cell_length(width, base_style).apply_offsets(0, y)
             self._strip_cache[cache_key] = strip
 
         selection = self.text_selection
