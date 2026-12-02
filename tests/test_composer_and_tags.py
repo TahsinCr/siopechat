@@ -336,6 +336,22 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
                         any(tag == "code_num" for _, _, tag in app.composer._highlights.get(2, []))
                     )
 
+                    # Tab inserts 4 spaces inside text/code block when no completion picker is open,
+                    # while keeping action/@tag completion priority when picker IS open.
+                    app.composer.load_text("```python\n")
+                    app.composer.set_cursor_from_offset(len(app.composer.text))
+                    await pilot.press("tab")
+                    await pilot.pause()
+                    self.assertEqual(app.composer.text, "```python\n    ")
+
+                    app.composer.load_text("/chat-op")
+                    app.composer.set_cursor_from_offset(len("/chat-op"))
+                    await pilot.pause(0.05)
+                    self.assertIsNotNone(app.picker.model)
+                    await pilot.press("tab")
+                    await pilot.pause()
+                    self.assertTrue(app.composer.text.startswith("/chat-open "))
+
                     # Soft-wrapped long single line grows composer height up to 4 lines, then caps at 4
                     app.composer.load_text("word " * 80)
                     await pilot.pause()

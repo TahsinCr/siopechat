@@ -58,7 +58,7 @@ class ComposerWidget(TextArea):
             self,
             "",
             soft_wrap=True,
-            tab_behavior="focus",
+            tab_behavior="indent",
             show_line_numbers=False,
             highlight_cursor_line=False,
             placeholder=placeholder,
@@ -387,9 +387,15 @@ class ComposerWidget(TextArea):
                 event.stop()
                 return
 
-        # Tab/Shift+Tab outside picker -> delegate to Response Selection Mode
+        # Tab/Shift+Tab outside picker -> turn selection only when empty/active, else indent text
         if key in {"tab", "shift+tab"}:
             if self._on_tab_fallback(key == "tab"):
+                event.prevent_default()
+                event.stop()
+                return
+            if key == "tab":
+                self.insert("    ")
+                self._rebuild_highlights()
                 event.prevent_default()
                 event.stop()
                 return

@@ -980,6 +980,8 @@ class SiopeApp(App[None]):
 
     def _cycle_turn_selection_via_tab(self, forward: bool) -> bool:
         pane = self.workspace.focused
+        if self.composer.text and pane.selected_turn_index is None:
+            return False
         turns = pane.turns()
         if not turns:
             return False
