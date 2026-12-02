@@ -29,6 +29,8 @@
     "toast_duplicate_session": "Same browser session as '{existing}'. Use another browser/profile or update cookies.",
     "toast_evicted_hint": "Closed newest pane due to reduced workspace size.",
     "ephemeral_hint": "Temporary card — press Esc or send a prompt to dismiss.",
+    "loading_from_db": "Loading chat from database…",
+    "loading_from_remote": "Loading chat from remote server…",
     "settings_title": "Settings",
     "settings_general_title": "General Settings",
     "settings_theme": "Theme",

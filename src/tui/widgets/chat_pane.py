@@ -138,6 +138,26 @@ class ChatPaneView(VerticalScroll):
         turns = state.turns()
         all_lines: list[Text] = []
 
+        # Loading indicator inside chat viewport when switching to a chat from DB or remote
+        if (
+            state.loading_source is not None
+            and not turns
+            and not state.streaming
+            and state.ephemeral_card is None
+        ):
+            msg_key = "loading_from_db" if state.loading_source == "db" else "loading_from_remote"
+            load_line = Text()
+            load_line.append(f"{spinner} ", style=rich_style(theme.accent_bright))
+            load_line.append(lang.t(msg_key), style=rich_style(theme.text_dim, italic=True))
+            pad_top = max(0, (pane_h - 3) // 2)
+            pad_left = max(2, (pane_w - load_line.cell_len) // 2)
+            rows = [Text("") for _ in range(pad_top)]
+            centered = Text(" " * pad_left)
+            centered.append_text(load_line)
+            rows.append(centered)
+            self._body.update(Text("\n").join(rows))
+            return
+
         # Start screen with centered side-by-side mascot when no turns AND no temporary card active
         if not turns and not state.streaming and state.ephemeral_card is None:
             self._body.update(

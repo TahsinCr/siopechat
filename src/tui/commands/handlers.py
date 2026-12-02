@@ -913,6 +913,10 @@ async def _h_chat_new(app: SiopeApp, pane: PaneState, cmd: str, args: list[str])
     old_chat_id = pane.chat_id
     if old_chat_id and not app.streams.is_streaming(old_chat_id):
         app._spawn_bg(app.backend.chats.evict(old_chat_id))
+    if pane.loading_task is not None and not pane.loading_task.done():
+        pane.loading_task.cancel()
+    pane.loading_task = None
+    pane.loading_source = None
     pane.chat_id = None
     pane.chat_title = " ".join(args) if args else ""
     pane.temporary = is_temp

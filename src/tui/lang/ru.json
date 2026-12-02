@@ -29,6 +29,8 @@
     "toast_duplicate_session": "Сессия совпадает с '{existing}'. Используйте другой браузер или cookies.",
     "toast_evicted_hint": "Последняя открытая панель закрыта из-за уменьшения окна.",
     "ephemeral_hint": "Временная карточка — нажмите Esc или отправьте сообщение для скрытия.",
+    "loading_from_db": "Загрузка чата из базы данных…",
+    "loading_from_remote": "Загрузка чата с удалённого сервера…",
     "settings_title": "Настройки",
     "settings_general_title": "Общие настройки",
     "settings_theme": "Тема",
