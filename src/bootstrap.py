@@ -7,6 +7,9 @@ import asyncio
 import os
 from collections.abc import Sequence
 
+# Must be set before importing textual (via tui.app) so LinuxDriver keeps standard ESC+<key> Alt sequences
+os.environ.setdefault("TEXTUAL_DISABLE_KITTY_KEY", "1")
+
 from siopechat_backend import SiopeBackend
 
 from tui.app import SiopeApp
