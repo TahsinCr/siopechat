@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import textwrap
+
 from rich.text import Text
 from textual.containers import VerticalScroll
 from textual.widgets import Static
 
 from ..lang import LanguageBundle
 from ..state import SIDEBAR_TARGET_WIDTH, PaneState
-from ..theme import Theme, rich_style
+from ..theme import PROVIDERS, Theme, rich_style, sparkline
 
 
 class RightSidebar(VerticalScroll):
@@ -51,108 +53,164 @@ class RightSidebar(VerticalScroll):
         return True
 
     def sync_state(self, state: PaneState) -> None:
-        """Render either selected turn details or general chat info + pending attachments + artifacts."""
+        """Render selected turn details or general chat info, stats, sources, and artifacts."""
         theme = self._app_theme
         lang = self._lang
-        blocks: list[Text] = [
-            Text(f" {lang.t('sidebar_title')}", style=rich_style(theme.accent_bright, bold=True)),
-            Text("─" * 34, style=rich_style(theme.border)),
-        ]
+        inner_w = max(20, SIDEBAR_TARGET_WIDTH - 4)
+        blocks: list[Text] = []
+
+        def _section(title: str) -> None:
+            if blocks:
+                blocks.append(Text(""))
+            blocks.append(Text(f" {title}", style=rich_style(theme.accent_bright, bold=True)))
+            blocks.append(Text(" " + "─" * (inner_w - 1), style=rich_style(theme.border)))
+
+        def _kv(label: str, value: str, *, val_style=None) -> None:
+            prefix = f" {label}: "
+            avail = max(8, inner_w - len(prefix))
+            wrapped = textwrap.wrap(value, width=avail) or ["-"]
+            st_lbl = rich_style(theme.text_muted)
+            st_val = val_style or rich_style(theme.text_dim)
+            for idx, part in enumerate(wrapped):
+                row = Text()
+                row.append(prefix if idx == 0 else " " * len(prefix), style=st_lbl)
+                row.append(part, style=st_val)
+                blocks.append(row)
 
         turns = state.turns()
         sel_idx = state.selected_turn_index
         if sel_idx is not None and 0 <= sel_idx < len(turns):
             user_msg, ai_msgs = turns[sel_idx]
-            blocks.append(
-                Text(
-                    f" {lang.t('sidebar_turn', index=sel_idx)}",
-                    style=rich_style(theme.accent, bold=True),
-                )
-            )
+            _section(lang.t("sidebar_turn", index=sel_idx + 1))
             if user_msg is not None:
-                preview = " ".join(user_msg.text.split())[:72]
-                blocks.append(Text(f" Prompt: {preview}", style=rich_style(theme.text_dim)))
+                preview = " ".join(user_msg.text.split())[:140]
+                _kv(lang.t("sidebar_field_prompt"), preview, val_style=rich_style(theme.text))
             for ai in ai_msgs:
-                blocks.append(
-                    Text(
-                        f" Model: {ai.model or '-'} ({ai.effort or 'default'})",
-                        style=rich_style(theme.text),
-                    )
-                )
+                model_str = ai.model or "-"
+                if ai.effort:
+                    model_str = f"{model_str} ({ai.effort})"
+                _kv(lang.t("sidebar_field_model"), model_str, val_style=rich_style(theme.text))
                 if ai.metrics:
-                    blocks.append(
-                        Text(
-                            f" Speed: {ai.metrics.tokens_per_second:.1f} tok/s · {ai.metrics.duration_seconds:.1f}s ({ai.metrics.token_count} tok)",
-                            style=rich_style(theme.text_dim),
-                        )
+                    sp = f" {sparkline(ai.metrics.spark, width=6)}" if ai.metrics.spark else ""
+                    _kv(
+                        lang.t("sidebar_field_speed"),
+                        f"{ai.metrics.tokens_per_second:.1f} tok/s · {ai.metrics.duration_seconds:.1f}s ({ai.metrics.token_count} tok){sp}",
                     )
                 blocks.append(
                     Text(
-                        f" {lang.t('sidebar_sources')}: {len(ai.sources)} {'✓' if ai.sources else 'none'}",
+                        f" {lang.t('sidebar_sources')}: {len(ai.sources) if ai.sources else lang.t('sidebar_none')}",
                         style=rich_style(theme.ok if ai.sources else theme.text_muted),
                     )
                 )
-                for src in ai.sources:
-                    blocks.append(
-                        Text(f"   ◈ {src.title or src.url}", style=rich_style(theme.link))
-                    )
-                blocks.append(
-                    Text(
-                        f" {lang.t('sidebar_artifacts')}: {len(ai.artifacts)}",
-                        style=rich_style(theme.accent_dim),
-                    )
-                )
-                for art in ai.artifacts:
-                    blocks.append(Text(f"   ▤ {art.name}", style=rich_style(theme.text)))
-                if ai.actions:
+                for src in ai.sources[:12]:
                     blocks.append(
                         Text(
-                            f" {lang.t('sidebar_actions')}: {', '.join(ai.actions)}",
-                            style=rich_style(theme.text_muted),
+                            f"   ◈ {(src.title or src.url)[: inner_w - 5]}",
+                            style=rich_style(theme.link),
                         )
                     )
+                if ai.artifacts:
+                    blocks.append(
+                        Text(
+                            f" {lang.t('sidebar_artifacts')}: {len(ai.artifacts)}",
+                            style=rich_style(theme.accent_dim),
+                        )
+                    )
+                    for art in ai.artifacts:
+                        blocks.append(
+                            Text(f"   ▤ {art.name[: inner_w - 5]}", style=rich_style(theme.text))
+                        )
+                if ai.actions:
+                    _kv(
+                        lang.t("sidebar_actions"),
+                        ", ".join(ai.actions),
+                        val_style=rich_style(theme.text_muted),
+                    )
         else:
-            blocks.append(
-                Text(f" {lang.t('sidebar_chat')}", style=rich_style(theme.accent, bold=True))
+            _section(lang.t("sidebar_chat"))
+            _kv(
+                lang.t("sidebar_field_title"),
+                state.chat_title or "New Chat",
+                val_style=rich_style(theme.text, bold=True),
             )
-            blocks.append(
-                Text(f" Title: {state.chat_title or 'Welcome'}", style=rich_style(theme.text))
-            )
-            blocks.append(
-                Text(f" Account: {state.account_key or '-'}", style=rich_style(theme.text_dim))
-            )
+            icon, _ = PROVIDERS.get(state.provider, ("●", theme.accent))
+            acc_display = f"{icon} {state.account_key}" if state.account_key else "-"
+            _kv(lang.t("sidebar_field_account"), acc_display)
             if state.project_name:
-                blocks.append(
-                    Text(f" Project: {state.project_name}", style=rich_style(theme.text_dim))
-                )
+                _kv(lang.t("sidebar_field_project"), state.project_name)
+            if state.model:
+                m_str = f"{state.model} ({state.effort})" if state.effort else state.model
+                _kv(lang.t("sidebar_field_model"), m_str)
             if state.temporary:
-                blocks.append(Text(" Mode: Incognito", style=rich_style(theme.warn)))
+                _kv(
+                    lang.t("sidebar_field_mode"),
+                    lang.t("sidebar_mode_incognito"),
+                    val_style=rich_style(theme.warn),
+                )
+            elif state.streaming:
+                _kv(
+                    lang.t("sidebar_field_mode"),
+                    lang.t("sidebar_mode_streaming"),
+                    val_style=rich_style(theme.accent_bright),
+                )
+
+            all_sources = []
+            seen_urls: set[str] = set()
+            all_artifacts = []
+            latest_metrics = None
+            for m in state.messages:
+                for src in m.sources:
+                    u = src.url or src.title
+                    if u and u not in seen_urls:
+                        seen_urls.add(u)
+                        all_sources.append(src)
+                all_artifacts.extend(m.artifacts)
+                if m.role != "user" and m.metrics:
+                    latest_metrics = m.metrics
+
+            if state.messages or latest_metrics:
+                _section(lang.t("sidebar_stats"))
+                _kv(
+                    lang.t("sidebar_field_turns"),
+                    f"{len(turns)} ({len(state.messages)} msg)",
+                )
+                if latest_metrics:
+                    sp = (
+                        f" {sparkline(latest_metrics.spark, width=6)}"
+                        if latest_metrics.spark
+                        else ""
+                    )
+                    _kv(
+                        lang.t("sidebar_field_speed"),
+                        f"{latest_metrics.tokens_per_second:.1f} tok/s · {latest_metrics.duration_seconds:.1f}s{sp}",
+                    )
 
             if state.pending_attachments:
-                blocks.append(Text(""))
-                blocks.append(
-                    Text(
-                        f" {lang.t('sidebar_attachments')} ({len(state.pending_attachments)})",
-                        style=rich_style(theme.accent, bold=True),
-                    )
-                )
+                _section(f"{lang.t('sidebar_attachments')} ({len(state.pending_attachments)})")
                 for path in state.pending_attachments:
-                    blocks.append(Text(f"   ▤ {path.name}", style=rich_style(theme.text)))
+                    blocks.append(
+                        Text(f"   ▤ {path.name[: inner_w - 5]}", style=rich_style(theme.text))
+                    )
 
-            all_artifacts = []
-            for m in state.messages:
-                all_artifacts.extend(m.artifacts)
-            blocks.append(Text(""))
-            blocks.append(
-                Text(
-                    f" {lang.t('sidebar_artifacts')} ({len(all_artifacts)})",
-                    style=rich_style(theme.accent, bold=True),
-                )
-            )
+            if all_sources:
+                _section(f"{lang.t('sidebar_sources')} ({len(all_sources)})")
+                for src in all_sources[:8]:
+                    blocks.append(
+                        Text(
+                            f"   ◈ {(src.title or src.url)[: inner_w - 5]}",
+                            style=rich_style(theme.link),
+                        )
+                    )
+
+            _section(f"{lang.t('sidebar_artifacts')} ({len(all_artifacts)})")
             if not all_artifacts:
-                blocks.append(Text("   (none)", style=rich_style(theme.text_muted)))
+                blocks.append(
+                    Text(f"   {lang.t('sidebar_none')}", style=rich_style(theme.text_muted))
+                )
             else:
                 for art in all_artifacts:
-                    blocks.append(Text(f"   ▤ {art.name}", style=rich_style(theme.text)))
+                    blocks.append(
+                        Text(f"   ▤ {art.name[: inner_w - 5]}", style=rich_style(theme.text))
+                    )
 
         self._content.update(Text("\n").join(blocks))
