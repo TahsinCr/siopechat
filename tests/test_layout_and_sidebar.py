@@ -1,0 +1,172 @@
+"""Tests for 2D split panes (max 9), min-size eviction, sidebar, background streams, and session restore."""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import tempfile
+import unittest
+
+from rich.console import Console
+from siopechat_backend import SiopeBackend, WebAIProviderType
+
+from tests.fakes import FakeProviderRegistry
+from tui.app import SiopeApp
+from tui.mascot import MascotRenderer
+from tui.state import WorkspaceManager
+
+
+class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
+    async def test_workspace_split_limits_and_newest_first_eviction(self) -> None:
+        mgr = WorkspaceManager()
+        # 9 panes cap enforcement on large screen
+        for i in range(8):
+            pane, err = mgr.split("h" if i % 2 == 0 else "v", 640, 200)
+            self.assertIsNotNone(pane, err)
+        self.assertEqual(len(mgr.panes), 9)
+        tenth, err = mgr.split("h", 640, 200)
+        self.assertIsNone(tenth)
+        self.assertIn("9", err)
+
+        # Cramping workspace shrinks newest-opened panes down cleanly
+        closed = mgr.enforce_bounds(80, 24)
+        self.assertGreater(len(closed), 0)
+        self.assertEqual(closed[0].created_seq, 9)
+
+    async def test_app_split_sidebar_single_chat_background_stream_and_restore(self) -> None:
+        registry = FakeProviderRegistry(stream_delay=0.02, wait_delay=0.02)
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
+                acc = await backend.accounts.add_from_cookies(
+                    WebAIProviderType.CHATGPT,
+                    {"session": "tok"},
+                    label="personal",
+                )
+                c1 = await backend.chats.create(acc.key, title="Alpha")
+                c2 = await backend.chats.create(acc.key, title="Beta")
+
+                app = SiopeApp(backend)
+                async with app.run_test(size=(160, 48)) as pilot:
+                    await pilot.pause()
+                    # Native terminal background preserved & borderless composer matches tui_preview
+                    self.assertEqual(app.screen.styles.background.ansi, -1)
+                    self.assertEqual(app.composer.styles.background.ansi, -1)
+                    self.assertEqual(repr(app.composer.styles.border), "Edges()")
+                    await app.load_chat_into_pane(app.workspace.focused_id, c1.id)
+                    await app.split_focused("h")
+                    await pilot.pause()
+                    self.assertEqual(len(app.workspace.panes), 2)
+
+                    # Opening already-open c1 in pane 2 focuses pane 1 instead of duplicating
+                    p2_id = app.workspace.focused_id
+                    await app.load_chat_into_pane(p2_id, c1.id)
+                    self.assertNotEqual(app.workspace.focused_id, p2_id)
+
+                    # Focus pane 2 and open c2, start stream, then close pane 2 while streaming!
+                    app.workspace.focused_id = p2_id
+                    await app.load_chat_into_pane(p2_id, c2.id)
+                    await app._send_prompt(app.workspace.focused, "Finish in background")
+                    await app.close_focused_pane()
+                    self.assertEqual(len(app.workspace.panes), 1)
+
+                    # Toggle sidebar animatedly and let background stream finish saving to SQLite
+                    await app.action_toggle_sidebar()
+                    self.assertTrue(app.sidebar.is_open)
+                    msgs = ()
+                    for _ in range(40):
+                        msgs = await backend.chats.get_all_messages(c2.id)
+                        if len(msgs) >= 2:
+                            break
+                        await asyncio.sleep(0.05)
+                    self.assertEqual(len(msgs), 2)
+                    self.assertIn("Finish in background", msgs[1].text)
+
+                    # Rapid consecutive prompt send while prior verification tail is still finishing
+                    await app._send_prompt(app.workspace.focused, "First rapid")
+                    await app._send_prompt(app.workspace.focused, "Second rapid")
+                    for _ in range(50):
+                        alpha_msgs = await backend.chats.get_all_messages(c1.id)
+                        if len(alpha_msgs) >= 4:
+                            break
+                        await asyncio.sleep(0.05)
+                    self.assertEqual(len(alpha_msgs), 4)
+                    self.assertIn("Second rapid", alpha_msgs[-1].text)
+
+                    # Quit saves session layout excluding temporary chats
+                    await app.split_focused("h")
+                    tmp_chat = await backend.chats.create(acc.key, title="Secret", temporary=True)
+                    await app.load_chat_into_pane(app.workspace.focused_id, tmp_chat.id)
+                    await app.action_quit()
+
+                # Fresh SiopeApp restores non-temporary c1 pane but NOT temporary Secret pane chat_id
+                restored_app = SiopeApp(backend)
+                async with restored_app.run_test(size=(160, 48)) as pilot:
+                    await pilot.pause()
+                    restored_cids = [p.chat_id for p in restored_app.workspace.panes.values()]
+                    self.assertIn(c1.id, restored_cids)
+                    self.assertNotIn(tmp_chat.id, restored_cids)
+                    self.assertTrue(restored_app.sidebar.is_open)
+
+    async def test_native_ansi_bg_no_account_bar_centering_selection_and_mascot(self) -> None:
+        registry = FakeProviderRegistry()
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
+                app = SiopeApp(backend)
+                async with app.run_test(size=(120, 32)) as pilot:
+                    await pilot.pause()
+
+                    # 1. Native terminal background emits ANSI 49m, NEVER #0c0c0c black fill
+                    upd = app.screen._compositor.render_update(full=True, screen_stack=[app.screen])
+                    buf = io.StringIO()
+                    Console(
+                        file=buf,
+                        color_system="truecolor",
+                        force_terminal=True,
+                        width=120,
+                        height=32,
+                    ).print(upd)
+                    ansi_out = buf.getvalue()
+                    self.assertIn("\x1b[49m", ansi_out)
+                    self.assertNotIn("48;2;12;12;12", ansi_out)
+
+                    # 2. No accounts -> status bar must NOT print 'chatgpt' or fake provider
+                    status_plain = str(app.status_bar.render())
+                    self.assertNotIn("chatgpt", status_plain.lower())
+
+                    # 3. Welcome screen mascot + info block is centered horizontally on 120-col screen
+                    pane = app.grid.pane_views["pane_1"]
+                    welcome_text = str(pane._body.render())
+                    welcome_lines = welcome_text.splitlines()
+                    siope_line = next(ln for ln in welcome_lines if "SiopeChat" in ln)
+                    leading_spaces = len(siope_line) - len(siope_line.lstrip(" "))
+                    self.assertGreaterEqual(leading_spaces, 16)
+
+                    # 4. Mouse drag selection works on ChatPaneView text and Ctrl+C copies it
+                    if app._tick_timer is not None:
+                        app._tick_timer.pause()
+                    target_row = next(i for i, ln in enumerate(welcome_lines) if "SiopeChat" in ln)
+                    col_start = siope_line.index("SiopeChat")
+                    await pilot.mouse_down(pane._body, offset=(col_start, target_row))
+                    await pilot.hover(pane._body, offset=(col_start + 9, target_row))
+                    await pilot.mouse_up(pane._body, offset=(col_start + 9, target_row))
+                    await pilot.pause()
+                    sel = app.screen.get_selected_text()
+                    self.assertIsNotNone(sel)
+                    assert sel is not None
+                    self.assertIn("SiopeChat", sel)
+
+                    copied: list[str] = []
+                    app.copy_to_clipboard = copied.append  # type: ignore[method-assign]
+                    await pilot.press("ctrl+c")
+                    await pilot.pause()
+                    self.assertTrue(copied and "SiopeChat" in copied[-1])
+
+                    # 5. Mascot binary sanity (51 frames, hero 34x15, compact 22x9)
+                    mascot = MascotRenderer()
+                    self.assertEqual(mascot.frame_count, 51)
+                    self.assertEqual(mascot.dimensions("hero"), (34, 15))
+                    self.assertEqual(mascot.dimensions("compact"), (22, 9))
+
+
+if __name__ == "__main__":
+    unittest.main()

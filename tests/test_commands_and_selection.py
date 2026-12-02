@@ -1,0 +1,479 @@
+"""Tests for parent/child /help, selection mode, /branch, /search confirmation, and /account-add."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+
+from siopechat_backend import SiopeBackend, WebAIProviderType
+
+from tests.fakes import FakeProviderRegistry
+from tui.app import SiopeApp
+from tui.commands.handlers import HANDLERS, execute_command
+from tui.commands.registry import COMMANDS
+from tui.lang import load_language
+from tui.shortcuts import DEFAULT_ALL_SHORTCUTS, ShortcutManager
+
+
+class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_help_selection_search_artifacts_and_account_dedupe(self) -> None:
+        os.environ["SIOPECHAT_NO_BROWSER"] = "1"
+        registry = FakeProviderRegistry(stream_delay=0.005)
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
+                acc = await backend.accounts.add_from_cookies(
+                    WebAIProviderType.CHATGPT,
+                    {"session": "tok1"},
+                    label="personal",
+                )
+                chat = await backend.chats.create(acc.key, title="Demo Session")
+                local_file = Path(tmp) / "hello.txt"
+                local_file.write_text("hi\n", encoding="utf-8")
+
+                app = SiopeApp(backend)
+                async with app.run_test(size=(130, 40)) as pilot:
+                    await pilot.pause()
+
+                    # On start screen with no chat loaded, /help hides mascot and opens overview
+                    app.workspace.focused.chat_id = None
+                    app.workspace.focused.messages.clear()
+                    await execute_command(app, "/help")
+                    card = app.workspace.focused.ephemeral_card
+                    self.assertIsNotNone(card)
+                    assert card is not None
+                    self.assertIn("/project", card.body)
+                    self.assertNotIn("/project-list\n", card.body)  # children nested under parent!
+
+                    await execute_command(app, "/help project-list")
+                    detail_card = app.workspace.focused.ephemeral_card
+                    assert detail_card is not None
+                    self.assertIn("/project-list", detail_card.body)
+
+                    # Load chat, attach file, send prompt, and wait for completion
+                    await app.load_chat_into_pane(app.workspace.focused_id, chat.id)
+                    await execute_command(app, f"/attach {local_file}")
+                    self.assertEqual(len(app.workspace.focused.pending_attachments), 1)
+                    await app._send_prompt(app.workspace.focused, "Explain entanglement")
+                    await asyncio.sleep(0.15)
+                    await pilot.pause()
+
+                    turns = app.workspace.focused.turns()
+                    self.assertEqual(len(turns), 1)
+
+                    # Branch without selection auto-enters selection mode and waits for Enter
+                    await execute_command(app, "/branch Forked Demo")
+                    self.assertEqual(app.workspace.focused.selected_turn_index, 0)
+                    self.assertEqual(app.workspace.focused.pending_action, "branch")
+                    await pilot.press("enter")
+                    await asyncio.sleep(0.05)
+                    self.assertEqual(app.workspace.focused.chat_title, "Forked Demo")
+
+                    # Switch back to Demo Session via /chat-open, test /artifact-open & /chat-download
+                    await execute_command(app, "/chat-open Demo Session")
+                    await execute_command(app, "/artifact-open snippet.py")
+                    art_card = app.workspace.focused.ephemeral_card
+                    self.assertIsNotNone(art_card)
+                    assert art_card is not None
+                    self.assertEqual(art_card.kind, "preview")
+                    self.assertIn("print('hello')", art_card.body)
+
+                    await execute_command(app, "/chat-download")
+                    self.assertTrue((backend.paths.downloads_dir / "Demo Session.json").exists())
+
+                    # Selection stays pinned while sending a second prompt below!
+                    await execute_command(app, "/select 0")
+                    self.assertEqual(app.workspace.focused.selected_turn_index, 0)
+                    await app._send_prompt(app.workspace.focused, "Follow up question")
+                    await asyncio.sleep(0.12)
+                    self.assertEqual(app.workspace.focused.selected_turn_index, 0)
+                    self.assertEqual(len(app.workspace.focused.turns()), 2)
+
+                    # /search source opens non-selectable question + Yes/No confirmation
+                    await execute_command(app, "/search example.com sources")
+                    self.assertIsNotNone(app.picker.model)
+                    await pilot.press("enter")
+                    self.assertIsNotNone(app.picker.model)
+                    assert app.picker.model is not None
+                    self.assertEqual(app.picker.model.mode, "confirm")
+                    self.assertIsNotNone(app.picker.model.question)
+                    self.assertEqual([i.kind for i in app.picker.model.items], ["yes", "no"])
+                    await pilot.press("enter")  # Accept Yes
+                    self.assertIsNone(app.picker.model)
+
+                    # Duplicate session warning on /account-add when same cookies detected
+                    from unittest.mock import patch
+
+                    from siopechat_backend import DuplicateSessionError
+
+                    with patch.object(
+                        backend.accounts,
+                        "add_from_browser",
+                        side_effect=DuplicateSessionError(
+                            "dup", existing_account_key="chatgpt:personal"
+                        ),
+                    ):
+                        await execute_command(app, "/account-add work chatgpt")
+                        self.assertIn("chatgpt:personal", app.status_bar._toast)
+
+                    # Up/Down arrow navigation in response selection mode while composer has focus
+                    comp = app.composer
+                    comp.load_text("")
+                    await execute_command(app, "/select 1")
+                    self.assertEqual(app.workspace.focused.selected_turn_index, 1)
+                    await pilot.press("up")
+                    self.assertEqual(app.workspace.focused.selected_turn_index, 0)
+                    await pilot.press("down")
+                    self.assertEqual(app.workspace.focused.selected_turn_index, 1)
+
+                    # /project-delete on non-existent project must NOT delete existing project
+                    proj = await backend.projects.create(acc.key, "KeepMe")
+                    await execute_command(app, "/project-delete NonExistentProj")
+                    self.assertIn("not found", app.status_bar._toast.lower())
+                    remaining_projs = await backend.projects.list(acc.key)
+                    self.assertTrue(any(p.id == proj.id for p in remaining_projs))
+
+                    # /account opens interactive account picker & /pane-focus switches split panes
+                    acc2 = await backend.accounts.add_from_cookies(
+                        WebAIProviderType.CLAUDE,
+                        {"session": "tok2"},
+                        label="work",
+                    )
+                    # Give claude:work a distinct model id so cross-account /model behavior is verified
+                    from webaiprovider import EffortRef, EffortSet, ModelRef
+
+                    prov2 = await backend.accounts.provider_for(acc2.key)
+                    prov2.models._models = [  # type: ignore[attr-defined]
+                        ModelRef(
+                            provider="claude",
+                            id="claude-sonnet-4",
+                            name="Claude Sonnet 4",
+                            efforts=EffortSet.from_refs(
+                                (
+                                    EffortRef(
+                                        provider="claude",
+                                        model_id="claude-sonnet-4",
+                                        id="standard",
+                                        name="Standard",
+                                        rank=1,
+                                    ),
+                                    EffortRef(
+                                        provider="claude",
+                                        model_id="claude-sonnet-4",
+                                        id="extended",
+                                        name="Extended",
+                                        rank=2,
+                                    ),
+                                )
+                            ),
+                        )
+                    ]
+                    await app._refresh_accounts_cache()
+
+                    # New empty pane -> /model lists ALL enabled accounts' models!
+                    await execute_command(app, "/split-h")
+                    empty_pane = app.workspace.focused
+                    self.assertEqual(len(empty_pane.messages), 0)
+                    await execute_command(app, "/model")
+                    self.assertIsNotNone(app.picker.model)
+                    assert app.picker.model is not None
+                    listed_ids = {opt.id for opt in app.picker.model.items}
+                    self.assertIn(f"{acc.key}:gpt-5", listed_ids)
+                    self.assertIn(f"{acc2.key}:claude-sonnet-4", listed_ids)
+                    app.picker.show_model(None)
+
+                    # `/model claude-sonnet-4 extended` switches account on empty pane + sets optional effort
+                    await execute_command(app, "/model claude-sonnet-4 extended")
+                    self.assertEqual(app.workspace.focused.account_key, acc2.key)
+                    self.assertEqual(app.workspace.focused.model, "claude-sonnet-4")
+                    self.assertEqual(app.workspace.focused.effort, "extended")
+                    # Omitting optional [effort] picks provider default
+                    await execute_command(app, "/model gpt-5")
+                    self.assertEqual(app.workspace.focused.account_key, acc.key)
+                    self.assertEqual(app.workspace.focused.model, "gpt-5")
+                    self.assertEqual(app.workspace.focused.effort, "medium")
+
+                    # /pane-focus 1 has 2 messages from chat -> /model shows ONLY that provider's models!
+                    await execute_command(app, "/pane-focus 1")
+                    self.assertGreater(len(app.workspace.focused.messages), 0)
+                    await execute_command(app, "/model")
+                    assert app.picker.model is not None
+                    restricted_ids = {opt.id for opt in app.picker.model.items}
+                    self.assertIn(f"{acc.key}:gpt-5", restricted_ids)
+                    self.assertNotIn(f"{acc2.key}:claude-sonnet-4", restricted_ids)
+                    app.picker.show_model(None)
+
+                    # /account switcher
+                    await execute_command(app, "/account")
+                    self.assertIsNotNone(app.picker.model)
+                    assert app.picker.model is not None
+                    self.assertEqual(app.picker.model.mode, "account")
+                    await pilot.press("down")
+                    await pilot.press("enter")
+                    await pilot.pause()
+                    self.assertEqual(app.workspace.focused.account_key, acc2.key)
+
+                    # /account-sync syncs all enabled accounts
+                    await execute_command(app, "/account-sync")
+                    self.assertIn("2", app.status_bar._toast)
+
+                    # /auth updates existing providers and adds missing authenticated providers
+                    from siopechat_backend import AccountInfo
+
+                    async def _fake_auth_browser(prov: str, *, label: str = "default", **kw: Any):
+                        if prov in {"gemini", "grok"}:
+                            return AccountInfo(
+                                key=f"{prov}:{label}",
+                                provider=prov,
+                                label=label,
+                                enabled=True,
+                                authenticated=True,
+                                session_state="authenticated",
+                            )
+                        raise RuntimeError("no cookies")
+
+                    async def _fake_update_creds(key: str, **kw: Any):
+                        prov = key.split(":", 1)[0]
+                        return AccountInfo(
+                            key=key,
+                            provider=prov,
+                            label=key.split(":", 1)[-1],
+                            enabled=True,
+                            authenticated=True,
+                            session_state="authenticated",
+                        )
+
+                    with (
+                        patch.object(
+                            backend.accounts,
+                            "add_from_browser",
+                            side_effect=_fake_auth_browser,
+                        ) as auth_mock,
+                        patch.object(
+                            backend.accounts,
+                            "update_credentials",
+                            side_effect=_fake_update_creds,
+                        ) as upd_mock,
+                    ):
+                        await execute_command(app, "/auth")
+                        # chatgpt & claude already existed -> updated; gemini & grok -> added
+                        self.assertEqual(
+                            [c.args[0] for c in auth_mock.call_args_list], ["gemini", "grok"]
+                        )
+                        self.assertEqual(
+                            [c.args[0] for c in upd_mock.call_args_list],
+                            [acc.key, acc2.key],
+                        )
+                        self.assertIn("gemini:gemini", app.status_bar._toast)
+
+                    # `/auth <provider>` updates existing account if present or adds if missing
+                    with patch.object(
+                        backend.accounts,
+                        "update_credentials",
+                        side_effect=_fake_update_creds,
+                    ) as single_upd_mock:
+                        await execute_command(app, "/auth chatgpt")
+                        self.assertEqual(
+                            [c.args[0] for c in single_upd_mock.call_args_list], [acc.key]
+                        )
+
+                    # Customizable pane navigation shortcut + persistent clear
+                    await execute_command(app, "/shortcuts pane_next ctrl+n")
+                    self.assertEqual(app.shortcuts.key_for("pane_next"), "ctrl+n")
+                    await execute_command(app, "/shortcuts pane_next clear")
+                    self.assertEqual(app.shortcuts.key_for("pane_next"), "")
+                    saved_sc = backend.settings.get().extra.get("shortcuts", {})
+                    self.assertEqual(saved_sc.get("pane_next"), "")
+
+                    # Picker navigation works even if focus is not on composer (e.g. after click)
+                    await execute_command(app, "/model")
+                    self.assertIsNotNone(app.picker.model)
+                    app.set_focus(None)
+                    await pilot.press("down")
+                    await pilot.press("enter")
+                    await pilot.pause()
+                    self.assertIsNone(app.picker.model)
+
+                    # Closed StreamManager ignores late stream starts instead of raising RuntimeError
+                    await app.streams.cancel_all()
+                    app.streams.start_stream(
+                        "closed_cid",
+                        lambda: None,
+                        on_update=lambda *a: None,
+                        on_done=lambda *a, **kw: None,
+                        on_error=lambda *a: None,
+                    )
+
+    def test_handler_and_en_tr_ru_command_localization_parity(self) -> None:
+        cmd_names = [c.name for c in COMMANDS]
+        self.assertEqual(set(cmd_names), set(HANDLERS.keys()))
+        bundles = {loc: load_language(loc) for loc in ("en", "tr", "ru")}
+        for loc, bundle in bundles.items():
+            for name in cmd_names:
+                doc = bundle.cmd(name)
+                self.assertTrue(doc.desc, f"Missing description for /{name} in {loc}.json")
+                self.assertNotEqual(
+                    doc.desc, name, f"Fell back to command id for /{name} in {loc}.json"
+                )
+
+    def test_shortcut_manager_o1_index_and_reset_defaults(self) -> None:
+        mgr = ShortcutManager.from_settings_extra({})
+        self.assertEqual(mgr.action_for_key("ctrl+b"), "sidebar")
+        ok, nk = mgr.assign("sidebar", "alt+s")
+        self.assertTrue(ok)
+        self.assertEqual(nk, "alt+s")
+        self.assertIsNone(mgr.action_for_key("ctrl+b"))
+        self.assertEqual(mgr.action_for_key("alt+s"), "sidebar")
+        mgr.reset_defaults()
+        self.assertEqual(mgr.action_to_key, DEFAULT_ALL_SHORTCUTS)
+        self.assertEqual(mgr.action_for_key("ctrl+b"), "sidebar")
+        # Locked effort and alt+pane shortcuts cannot be overwritten
+        for locked_key in ("ctrl+1", "ctrl+right", "ctrl+left", "ctrl+tab", "alt+1", "alt+left"):
+            ok_locked, _ = mgr.assign("sidebar", locked_key)
+            self.assertFalse(ok_locked)
+
+    async def test_new_actions_accounts_projects_downloads_tools_and_older(self) -> None:
+        registry = FakeProviderRegistry(stream_delay=0.005)
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
+                acc = await backend.accounts.add_from_cookies(
+                    WebAIProviderType.CHATGPT,
+                    {"session": "tok1"},
+                    label="main",
+                )
+                proj = await backend.projects.create(acc.key, "DocsProj")
+                spec_file = Path(tmp) / "spec.md"
+                spec_file.write_text("# Spec\n", encoding="utf-8")
+                await backend.projects.add_attachment(proj.id, spec_file, name="spec.md")
+
+                chat = await backend.chats.create(acc.key, title="Paged Chat")
+                for idx in range(5):
+                    async for _ in backend.messages.send(chat.id, f"msg {idx}"):
+                        pass
+
+                app = SiopeApp(backend)
+                async with app.run_test(size=(130, 40)) as pilot:
+                    await pilot.pause()
+
+                    # /tool sets and clears pane.active_tool
+                    await execute_command(app, "/tool web")
+                    self.assertEqual(app.workspace.focused.active_tool, "web")
+                    await execute_command(app, "/tool none")
+                    self.assertIsNone(app.workspace.focused.active_tool)
+
+                    # /account-status & /account-logout
+                    await execute_command(app, "/account-status main")
+                    self.assertIn(acc.key, app.status_bar._toast)
+                    await execute_command(app, "/account-logout main")
+                    self.assertIn(acc.key, app.status_bar._toast)
+
+                    # /project-files & /project-detach
+                    await execute_command(app, "/project-files DocsProj")
+                    pf_card = app.workspace.focused.ephemeral_card
+                    self.assertIsNotNone(pf_card)
+                    assert pf_card is not None
+                    self.assertIn("spec.md", pf_card.body)
+                    await execute_command(app, "/project-detach DocsProj spec.md")
+                    self.assertEqual(await backend.projects.list_attachments(proj.id), ())
+
+                    # /chat-download markdown -> /artifact-download -> /downloads -> /download-remove
+                    await app.load_chat_into_pane(app.workspace.focused_id, chat.id)
+                    await execute_command(app, "/chat-download markdown")
+                    self.assertTrue((backend.paths.downloads_dir / "Paged Chat.md").exists())
+                    await execute_command(app, "/artifact-download snippet.py")
+                    await execute_command(app, "/downloads")
+                    dl_card = app.workspace.focused.ephemeral_card
+                    self.assertIsNotNone(dl_card)
+                    assert dl_card is not None
+                    self.assertIn("snippet.py", dl_card.body)
+                    dls = await backend.downloads.list_downloads()
+                    self.assertGreaterEqual(len(dls), 1)
+                    dl_id = dls[0].id
+                    await execute_command(app, f"/download-remove {dl_id}")
+                    self.assertEqual(await backend.downloads.list_downloads(), ())
+
+                    # /chat-older loads prior page when has_older=True
+                    pane = app.workspace.focused
+                    win = await backend.chats.open(chat.id, limit=2, auto_prepare=False)
+                    pane.messages = list(win.messages)
+                    pane.has_older = win.has_older
+                    pane.oldest_ordinal = win.oldest_ordinal
+                    self.assertTrue(pane.has_older)
+                    before_count = len(pane.messages)
+                    await execute_command(app, "/chat-older")
+                    self.assertGreater(len(pane.messages), before_count)
+
+                    # /shortcuts-reset restores default bindings persistently
+                    await execute_command(app, "/shortcuts sidebar alt+z")
+                    self.assertEqual(app.shortcuts.key_for("sidebar"), "alt+z")
+                    await execute_command(app, "/shortcuts-reset")
+                    self.assertEqual(app.shortcuts.key_for("sidebar"), "ctrl+b")
+
+                    # /shortcuts lists locked system shortcuts as disabled + unassigned actions
+                    await execute_command(app, "/shortcuts")
+                    self.assertIsNotNone(app.picker.model)
+                    assert app.picker.model is not None
+                    locked_opts = [o for o in app.picker.model.items if o.disabled]
+                    self.assertTrue(any("ctrl+1..9" in o.label for o in locked_opts))
+                    self.assertTrue(any("alt+1..9" in o.label for o in locked_opts))
+                    self.assertTrue(any(o.id == "model" for o in app.picker.model.items))
+                    app.picker.show_model(None)
+
+                    # /shortcuts-list renders complete /help-style card in chat
+                    await execute_command(app, "/shortcuts-list")
+                    sc_card = app.workspace.focused.ephemeral_card
+                    self.assertIsNotNone(sc_card)
+                    assert sc_card is not None
+                    self.assertEqual(sc_card.kind, "help")
+                    self.assertIn("ctrl+1..9", sc_card.body)
+                    self.assertIn("/model", sc_card.body)
+                    self.assertIn("/sidebar", sc_card.body)
+
+                    # Interactive key capture via `/shortcuts model`: press key -> Esc retry -> press key -> Enter confirm
+                    await execute_command(app, "/shortcuts model")
+                    self.assertIsNotNone(app.picker.model)
+                    assert app.picker.model is not None
+                    self.assertEqual(app.picker.model.mode, "shortcut_capture")
+                    await pilot.press("ctrl+k")
+                    await pilot.pause()
+                    self.assertIn("ctrl+k", app.picker.model.question or "")
+                    await pilot.press("escape")
+                    await pilot.pause()
+                    self.assertIsNotNone(app.picker.model)
+                    self.assertNotIn("ctrl+k", app.picker.model.question or "")
+                    await pilot.press("alt+m")
+                    await pilot.pause()
+                    await pilot.press("enter")
+                    await pilot.pause()
+                    self.assertIsNone(app.picker.model)
+                    self.assertEqual(app.shortcuts.key_for("model"), "alt+m")
+
+                    await pilot.press("ctrl+1")
+                    await pilot.pause()
+                    self.assertEqual(app.workspace.focused.effort, "medium")
+                    await pilot.press("ctrl+right")
+                    await pilot.pause()
+                    self.assertEqual(app.workspace.focused.effort, "high")
+                    await pilot.press("ctrl+left")
+                    await pilot.pause()
+                    self.assertEqual(app.workspace.focused.effort, "medium")
+                    await pilot.press("ctrl+tab")
+                    await pilot.pause()
+                    self.assertEqual(app.workspace.focused.effort, "high")
+
+                    # Alt+1..9 (including split Escape+digit sequences) never leak digits into composer
+                    from textual import events as t_events
+
+                    app.composer.load_text("")
+                    await pilot.press("alt+1", "alt+2", "alt+9")
+                    await app.composer._on_key(t_events.Key("escape", None))
+                    await app.composer._on_key(t_events.Key("3", "3"))
+                    await pilot.pause()
+                    self.assertEqual(app.composer.text, "")
+
+
+if __name__ == "__main__":
+    unittest.main()
