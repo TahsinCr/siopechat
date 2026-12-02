@@ -72,6 +72,8 @@ COMMANDS: tuple[CommandDef, ...] = (
             "chat-new",
             "chat-temp",
             "chat-close",
+            "chat-top",
+            "chat-bottom",
             "chat-older",
             "chat-rename",
             "chat-delete",
@@ -84,6 +86,8 @@ COMMANDS: tuple[CommandDef, ...] = (
     CommandDef("chat-new", parent="chat"),
     CommandDef("chat-temp", parent="chat", required_capability="temporary"),
     CommandDef("chat-close", parent="chat"),
+    CommandDef("chat-top", parent="chat"),
+    CommandDef("chat-bottom", parent="chat"),
     CommandDef("chat-older", parent="chat"),
     CommandDef(
         "chat-rename",
@@ -238,6 +242,7 @@ COMMANDS: tuple[CommandDef, ...] = (
     CommandDef("pane-focus", parent="split", requires_args=True, min_args=1),
     CommandDef("sidebar"),
     CommandDef("thinking"),
+    CommandDef("details"),
     CommandDef(
         "settings",
         children=("general", "theme", "shortcut", "lang"),

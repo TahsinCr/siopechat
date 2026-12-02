@@ -39,6 +39,7 @@ from .lang import LanguageBundle, load_language
 from .markdown import format_preview_card_body
 from .mascot import MascotRenderer
 from .shortcuts import (
+    CHORD_PREFIX,
     EXTRA_BINDABLE_ACTIONS,
     LOCKED_KEY_DESCRIPTIONS,
     SYSTEM_LOCKED_KEYS,
@@ -95,6 +96,8 @@ class SiopeApp(App[None]):
         self._input_seq = 0
         self._dismissed_ac_text: str | None = None
         self._shortcut_capture: dict[str, str | None] | None = None
+        self._chord_prefix: str | None = None
+        self._capture_chord_pending: bool = False
         self._picker_task: asyncio.Task[None] | None = None
         self._event_sub: Any = None
         self._sync_bg_task: asyncio.Task[None] | None = None
@@ -120,6 +123,7 @@ class SiopeApp(App[None]):
             on_shortcut_key=self._dispatch_bound_shortcut_from_composer,
             on_capture_key=self._handle_shortcut_capture_key,
             on_escape_key=self._handle_escape_stack,
+            chord_active_fn=lambda: self._chord_prefix is not None,
             placeholder=self.lang.t("composer_placeholder"),
         )
         self.status_bar = StatusBarWidget(theme=self.app_theme, lang=self.lang)
@@ -582,7 +586,9 @@ class SiopeApp(App[None]):
             has_accounts=bool(self._accounts_cache),
             frame_idx=self._frame_idx,
             spinner=spinner,
-            thinking_key=self.shortcuts.key_for("thinking") or "alt+t",
+            thinking_key=self.shortcuts.key_for("details")
+            or self.shortcuts.key_for("thinking")
+            or "ctrl+r",
         )
         if self.sidebar.is_open:
             self.sidebar.sync_state(pane)
@@ -594,7 +600,13 @@ class SiopeApp(App[None]):
         )
         ids = self.workspace.pane_ids()
         focused_pos = (ids.index(pane.pane_id) + 1) if pane.pane_id in ids else 1
-        self.status_bar.sync_status(pane, pane_count=len(ids), focused_idx=focused_pos, width=cols)
+        self.status_bar.sync_status(
+            pane,
+            pane_count=len(ids),
+            focused_idx=focused_pos,
+            width=cols,
+            chord_prefix=self._chord_prefix,
+        )
 
     def notify_toast(self, message: str) -> None:
         self.status_bar.set_toast(message)
@@ -662,7 +674,7 @@ class SiopeApp(App[None]):
         turns = tmp.turns()
         if not turns:
             return
-        t_key = self.shortcuts.key_for("thinking") or "alt+t"
+        t_key = self.shortcuts.key_for("details") or self.shortcuts.key_for("thinking") or "ctrl+r"
         th_label = self.lang.t("thinking")
         ex_hint = self.lang.t("thinking_expand", shortcut=t_key)
         co_hint = self.lang.t("thinking_collapse", shortcut=t_key)
@@ -843,7 +855,13 @@ class SiopeApp(App[None]):
         )
         ids = self.workspace.pane_ids()
         focused_pos = (ids.index(pane.pane_id) + 1) if pane.pane_id in ids else 1
-        self.status_bar.sync_status(pane, pane_count=len(ids), focused_idx=focused_pos, width=cols)
+        self.status_bar.sync_status(
+            pane,
+            pane_count=len(ids),
+            focused_idx=focused_pos,
+            width=cols,
+            chord_prefix=self._chord_prefix,
+        )
 
     async def on_resize(self, event: events.Resize) -> None:
         del event
@@ -1075,7 +1093,34 @@ class SiopeApp(App[None]):
         self._spawn_bg(execute_command(self, f"/{bound}"))
 
     def _dispatch_bound_shortcut_from_composer(self, key: str) -> bool:
-        bound = locked_action_for_key(key)
+        nk = normalize_key(key)
+        if self._chord_prefix is not None:
+            prefix = self._chord_prefix
+            self._chord_prefix = None
+            if nk == "escape":
+                self._sync_chrome_only()
+                return True
+            combo = normalize_key(f"{prefix} {nk}")
+            if combo:
+                locked = locked_action_for_key(combo)
+                if locked is not None:
+                    self._sync_chrome_only()
+                    self._dispatch_bound_action_sync_or_async(locked)
+                    return True
+                bound = self.shortcuts.action_for_key(combo)
+                if bound is not None:
+                    self._sync_chrome_only()
+                    self._dispatch_bound_action_sync_or_async(bound)
+                    return True
+            self.notify_toast(f"Unbound: {prefix} {nk}")
+            return True
+
+        if nk == CHORD_PREFIX:
+            self._chord_prefix = CHORD_PREFIX
+            self._sync_chrome_only()
+            return True
+
+        bound = locked_action_for_key(nk)
         if bound is not None and bound not in {
             "system_copy",
             "system_paste",
@@ -1085,7 +1130,7 @@ class SiopeApp(App[None]):
         }:
             self._dispatch_bound_action_sync_or_async(bound)
             return True
-        bound = self.shortcuts.action_for_key(key)
+        bound = self.shortcuts.action_for_key(nk)
         if bound is None:
             return False
         self._dispatch_bound_action_sync_or_async(bound)
@@ -1465,7 +1510,13 @@ class SiopeApp(App[None]):
                 event.stop()
                 return
 
-        # Locked system shortcuts (effort quick-switch & alt+pane navigation) + customizable shortcuts
+        if self._chord_prefix is not None or normalize_key(key) == CHORD_PREFIX:
+            event.prevent_default()
+            event.stop()
+            self._dispatch_bound_shortcut_from_composer(key)
+            return
+
+        # Locked system shortcuts (ctrl+pane navigation) + customizable shortcuts
         locked = locked_action_for_key(key)
         if locked is not None and locked not in {
             "system_copy",
@@ -1501,6 +1552,17 @@ class SiopeApp(App[None]):
 
     async def action_toggle_thinking(self) -> None:
         self.show_thinking = not self.show_thinking
+        extra = dict(self.backend.settings.get().extra)
+        extra["show_thinking"] = self.show_thinking
+        await self.backend.settings.update(extra=extra)
+        self.sync_ui()
+
+    async def action_toggle_details(self) -> None:
+        """Toggle both thinking trace visibility and long user prompt folding together."""
+        pane = self.workspace.focused
+        new_state = not self.show_thinking
+        self.show_thinking = new_state
+        pane.collapse_prompts = new_state
         extra = dict(self.backend.settings.get().extra)
         extra["show_thinking"] = self.show_thinking
         await self.backend.settings.update(extra=extra)
@@ -1716,6 +1778,7 @@ class SiopeApp(App[None]):
         self.open_shortcut_capture(str(opt.payload))
 
     def open_shortcut_capture(self, action: str) -> None:
+        self._capture_chord_pending = False
         self._shortcut_capture = {"action": action, "candidate": None}
         self._refresh_shortcut_capture_picker()
 
@@ -1799,12 +1862,29 @@ class SiopeApp(App[None]):
         if not nk:
             return True
         if nk == "escape":
+            self._capture_chord_pending = False
             if self._shortcut_capture.get("candidate"):
                 self._shortcut_capture["candidate"] = None
                 self._refresh_shortcut_capture_picker()
             else:
                 self._shortcut_capture = None
                 self.picker.show_model(None)
+            return True
+        if self._capture_chord_pending:
+            self._capture_chord_pending = False
+            combo = normalize_key(f"{CHORD_PREFIX} {nk}")
+            if not combo:
+                self.notify_toast(f"Invalid combo: {CHORD_PREFIX} {nk}")
+                return True
+            if combo in SYSTEM_LOCKED_KEYS:
+                self.notify_toast(self.lang.t("shortcut_reserved_toast", key=combo))
+                return True
+            self._shortcut_capture["candidate"] = combo
+            self._refresh_shortcut_capture_picker()
+            return True
+        if nk == CHORD_PREFIX and not self._shortcut_capture.get("candidate"):
+            self._capture_chord_pending = True
+            self.notify_toast(f"{CHORD_PREFIX} → …")
             return True
         if nk == "enter":
             cand = self._shortcut_capture.get("candidate")

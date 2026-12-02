@@ -352,17 +352,25 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
         mgr.reset_defaults()
         self.assertEqual(mgr.action_to_key, DEFAULT_ALL_SHORTCUTS)
         self.assertEqual(mgr.action_for_key("ctrl+b"), "sidebar")
-        # Locked system, F1/F2, effort-index, and alt+pane shortcuts cannot be overwritten
-        for locked_key in ("ctrl+1", "f1", "f2", "alt+1", "alt+left"):
+        # Locked system, F1/F2, ctrl+1..9 pane-index, and alt+dir shortcuts cannot be overwritten
+        for locked_key in ("ctrl+1", "f1", "f2", "alt+left"):
             ok_locked, _ = mgr.assign("sidebar", locked_key)
             self.assertFalse(ok_locked)
+        # Only ctrl+x <key> combos are allowed; other chord prefixes are rejected
+        ok_bad_chord, _ = mgr.assign("sidebar", "ctrl+k h")
+        self.assertFalse(ok_bad_chord)
+        ok_good_chord, nk_chord = mgr.assign("sidebar", "ctrl+x b")
+        self.assertTrue(ok_good_chord)
+        self.assertEqual(nk_chord, "ctrl+x b")
         # ctrl+z is free for undo/redo in composer
         ok_z, _ = mgr.assign("sidebar", "ctrl+z")
         self.assertTrue(ok_z)
-        # " alias normalizes cleanly to quotation_mark and F4/F6 map to effort_cycle/pane_next
         self.assertEqual(normalize_key('ctrl+"'), "ctrl+quotation_mark")
-        self.assertEqual(mgr.action_for_key("f4"), "effort_cycle")
-        self.assertEqual(mgr.action_for_key("f6"), "pane_next")
+        self.assertEqual(mgr.action_for_key("ctrl+n"), "model")
+        self.assertEqual(mgr.action_for_key("ctrl+e"), "effort")
+        self.assertEqual(mgr.action_for_key("ctrl+x h"), "split-h")
+        self.assertEqual(mgr.action_for_key("ctrl+x up"), "chat-top")
+        self.assertEqual(mgr.action_for_key("ctrl+x down"), "chat-bottom")
 
     async def test_new_actions_accounts_projects_downloads_tools_and_older(self) -> None:
         registry = FakeProviderRegistry(stream_delay=0.005)
@@ -449,7 +457,7 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     assert app.picker.model is not None
                     locked_opts = [o for o in app.picker.model.items if o.disabled]
                     self.assertTrue(any("ctrl+1..9" in o.label for o in locked_opts))
-                    self.assertTrue(any("alt+1..9" in o.label for o in locked_opts))
+                    self.assertTrue(any("ctrl+x" in o.label for o in locked_opts))
                     self.assertTrue(any(o.id == "model" for o in app.picker.model.items))
                     app.picker.show_model(None)
 
@@ -492,25 +500,19 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.pause()
                     self.assertIsNotNone(app.picker.model)
                     self.assertNotIn("ctrl+k", app.picker.model.question or "")
-                    await pilot.press("alt+m")
+                    await pilot.press("ctrl+n")
                     await pilot.pause()
                     await pilot.press("enter")
                     await pilot.pause()
                     self.assertIsNone(app.picker.model)
-                    self.assertEqual(app.shortcuts.key_for("model"), "alt+m")
+                    self.assertEqual(app.shortcuts.key_for("model"), "ctrl+n")
 
-                    await pilot.press("ctrl+1")
+                    # Ctrl+R toggles both thinking traces and collapse_prompts together
+                    prev_th = app.show_thinking
+                    await pilot.press("ctrl+r")
                     await pilot.pause()
-                    self.assertEqual(app.workspace.focused.effort, "medium")
-                    await pilot.press("f4")
-                    await pilot.pause()
-                    self.assertEqual(app.workspace.focused.effort, "high")
-                    await pilot.press("f4")
-                    await pilot.pause()
-                    self.assertEqual(app.workspace.focused.effort, "medium")
-                    await pilot.press("f5")
-                    await pilot.pause()
-                    self.assertEqual(app.workspace.focused.effort, "high")
+                    self.assertEqual(app.show_thinking, not prev_th)
+                    self.assertEqual(app.workspace.focused.collapse_prompts, not prev_th)
 
                     # Ctrl+Left/Right move by word in composer without changing effort
                     app.composer.load_text("hello world")
@@ -518,23 +520,24 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.press("ctrl+left")
                     await pilot.pause()
                     self.assertLess(app.composer.cursor_offset_index(), len("hello world"))
-                    self.assertEqual(app.workspace.focused.effort, "high")
+                    app.composer.load_text("")
 
-                    # F6 and F7 cycle split panes forward/backward (wrapping around)
-                    await execute_command(app, "/split-h")
+                    # Ctrl+X h splits horizontally, Ctrl+1 / Ctrl+2 switch panes, Ctrl+X w closes
+                    await pilot.press("ctrl+x", "h")
                     await pilot.pause()
                     pane_ids = app.workspace.pane_ids()
                     self.assertEqual(len(pane_ids), 2)
-                    await pilot.press("f6")
+                    await pilot.press("ctrl+1")
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused_id, pane_ids[0])
-                    await pilot.press("f7")
+                    await pilot.press("ctrl+2")
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused_id, pane_ids[1])
-                    await execute_command(app, "/pane-close")
+                    await pilot.press("ctrl+x", "w")
                     await pilot.pause()
+                    self.assertEqual(len(app.workspace.panes), 1)
 
-                    # F1 (/help), F2 (/shortcut), F3 (/account-list), and arg-prefill shortcuts (ctrl+o / alt+o / ctrl+f)
+                    # F1 (/help), F2 (/shortcut), F3 (/account-list), and arg-prefill shortcuts (ctrl+o / ctrl+x o / ctrl+f)
                     await pilot.press("f1")
                     await pilot.pause()
                     self.assertIsNotNone(app.workspace.focused.ephemeral_card)
@@ -552,7 +555,7 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.press("ctrl+o")
                     await pilot.pause()
                     self.assertEqual(app.composer.text, "/chat-open ")
-                    await pilot.press("alt+o")
+                    await pilot.press("ctrl+x", "o")
                     await pilot.pause()
                     self.assertEqual(app.composer.text, "/project-chat-open ")
                     await pilot.press("ctrl+f")
@@ -571,13 +574,11 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIn("Proj Chat Item", cl_card.body)
                     self.assertIn("DocsProj", cl_card.body)
 
-                    # Alt+1..9 (including split Escape+digit sequences) never leak digits into composer
-                    from textual import events as t_events
-
+                    # Ctrl+1..9, Alt+1..9, and Ctrl+X combos never leak characters into composer
                     app.composer.load_text("")
-                    await pilot.press("alt+1", "alt+2", "alt+9")
-                    await app.composer._on_key(t_events.Key("escape", None))
-                    await app.composer._on_key(t_events.Key("3", "3"))
+                    await pilot.press(
+                        "ctrl+1", "ctrl+2", "ctrl+9", "alt+1", "ctrl+x", "up", "ctrl+x", "down"
+                    )
                     await pilot.pause()
                     self.assertEqual(app.composer.text, "")
 

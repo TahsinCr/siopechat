@@ -97,6 +97,7 @@ class StatusBarWidget(Static):
         pane_count: int,
         focused_idx: int,
         width: int = 80,
+        chord_prefix: str | None = None,
     ) -> None:
         theme = self._app_theme
         lang = self._lang
@@ -123,7 +124,12 @@ class StatusBarWidget(Static):
         if state.pending_attachments:
             bar.append(f"  ▤ {len(state.pending_attachments)}", style=rich_style(theme.accent))
 
-        if state.pending_action:
+        if chord_prefix:
+            bar.append(
+                f"   {chord_prefix} → …",
+                style=rich_style(theme.accent_bright, bold=True),
+            )
+        elif state.pending_action:
             bar.append(
                 f"   {lang.t('action_pending_select', action=state.pending_action)}",
                 style=rich_style(theme.warn, bold=True),

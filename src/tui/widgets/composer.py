@@ -53,6 +53,7 @@ class ComposerWidget(TextArea):
         on_shortcut_key: Callable[[str], bool] | None = None,
         on_capture_key: Callable[[str], bool] | None = None,
         on_escape_key: Callable[[], bool] | None = None,
+        chord_active_fn: Callable[[], bool] | None = None,
         placeholder: str = "",
     ) -> None:
         TextArea.__init__(
@@ -75,6 +76,7 @@ class ComposerWidget(TextArea):
         self._on_shortcut_key = on_shortcut_key
         self._on_capture_key = on_capture_key
         self._on_escape_key = on_escape_key
+        self._chord_active_fn = chord_active_fn
         self._last_esc_prefix_t = 0.0
         self._last_height = 1
         self._history: list[str] = []
@@ -272,6 +274,16 @@ class ComposerWidget(TextArea):
         now = time.monotonic()
 
         if self._on_capture_key is not None and self._on_capture_key(key):
+            event.prevent_default()
+            event.stop()
+            return
+
+        if (
+            self._chord_active_fn is not None
+            and self._chord_active_fn()
+            and self._on_shortcut_key is not None
+        ):
+            self._on_shortcut_key(key)
             event.prevent_default()
             event.stop()
             return

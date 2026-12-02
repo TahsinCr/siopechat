@@ -5,7 +5,9 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
-# Non-overridable system & navigation/effort bindings
+CHORD_PREFIX: str = "ctrl+x"
+
+# Non-overridable system & navigation bindings
 SYSTEM_LOCKED_KEYS: dict[str, str] = {
     "ctrl+c": "system_copy",
     "ctrl+v": "system_paste",
@@ -14,8 +16,7 @@ SYSTEM_LOCKED_KEYS: dict[str, str] = {
     "escape": "system_escape",
     "f1": "help",
     "f2": "shortcut",
-    **{f"ctrl+{i}": f"effort_index:{i}" for i in range(1, 10)},
-    **{f"alt+{i}": f"pane_index:{i}" for i in range(1, 10)},
+    **{f"ctrl+{i}": f"pane_index:{i}" for i in range(1, 10)},
     "alt+left": "pane_dir:left",
     "alt+right": "pane_dir:right",
     "alt+up": "pane_dir:up",
@@ -30,44 +31,42 @@ LOCKED_KEY_DESCRIPTIONS: dict[str, str] = {
     "escape": "Dismiss picker / card / selection / stop stream",
     "f1": "Open /help reference card",
     "f2": "Open /shortcut reference card",
-    "ctrl+1..9": "Select reasoning effort level by rank (lowest to highest)",
-    "alt+1..9": "Focus split pane #1..#9",
-    "alt+left": "Focus split pane to the left",
-    "alt+right": "Focus split pane to the right",
-    "alt+up": "Focus split pane above",
-    "alt+down": "Focus split pane below",
+    "ctrl+1..9": "Focus split pane #1..#9",
+    "ctrl+x": "Combo prefix for secondary shortcuts (ctrl+x <key>)",
+    "alt+left/right/up/down": "Focus adjacent split pane",
 }
 
-# Default customizable pane & effort cycle bindings
+# Default customizable pane & effort cycle bindings (unassigned by default)
 DEFAULT_PANE_SHORTCUTS: dict[str, str] = {
-    "pane_next": "f6",
-    "pane_prev": "f7",
+    "pane_next": "",
+    "pane_prev": "",
 }
 
 DEFAULT_EFFORT_SHORTCUTS: dict[str, str] = {
-    "effort_cycle": "f4",
-    "effort_cycle_prev": "f5",
+    "effort_cycle": "",
+    "effort_cycle_prev": "",
 }
 
-# Default action bindings (all customizable via /shortcut-edit, Konsole + Turkish-Q safe)
+# Default action bindings (all customizable via /shortcut-edit; combos use ctrl+x <key>)
 DEFAULT_ACTION_SHORTCUTS: dict[str, str] = {
     "sidebar": "ctrl+b",
-    "thinking": "alt+t",
+    "details": "ctrl+r",
     "select": "ctrl+s",
-    "collapse-prompts": "alt+c",
-    "split-h": "alt+h",
-    "split-v": "alt+v",
-    "pane-close": "alt+w",
     "chat-new": "ctrl+t",
-    "chat-temp": "alt+n",
+    "chat-temp": "ctrl+p",
     "chat-open": "ctrl+o",
     "chat-close": "ctrl+w",
-    "project-chat-open": "alt+o",
     "search": "ctrl+f",
-    "model": "alt+m",
-    "effort": "alt+e",
-    "project-list": "ctrl+p",
+    "model": "ctrl+n",
+    "effort": "ctrl+e",
     "account-list": "f3",
+    "split-h": "ctrl+x h",
+    "split-v": "ctrl+x v",
+    "pane-close": "ctrl+x w",
+    "project-chat-open": "ctrl+x o",
+    "project-list": "ctrl+x p",
+    "chat-top": "ctrl+x up",
+    "chat-bottom": "ctrl+x down",
 }
 
 DEFAULT_ALL_SHORTCUTS: dict[str, str] = {
@@ -90,8 +89,7 @@ def is_bindable_action(action: str, command_names: Iterable[str]) -> bool:
     )
 
 
-def normalize_key(key: str) -> str:
-    """Normalize key combo tokens into lowercase canonical Textual key strings."""
+def _normalize_single_key(key: str) -> str:
     parts = [p.strip().lower() for p in key.strip().split("+") if p.strip()]
     if not parts:
         return ""
@@ -110,7 +108,25 @@ def normalize_key(key: str) -> str:
     norm = [alias.get(p, p) for p in parts]
     modifiers = sorted([p for p in norm if p in {"ctrl", "alt", "shift"}])
     rest = [p for p in norm if p not in {"ctrl", "alt", "shift"}]
+    if not rest:
+        return ""
     return "+".join(modifiers + rest)
+
+
+def normalize_key(key: str) -> str:
+    """Normalize key combo tokens into lowercase canonical Textual key strings (supports `ctrl+x <key>`)."""
+    raw = key.strip()
+    if not raw:
+        return ""
+    tokens = raw.split()
+    if len(tokens) == 1:
+        return _normalize_single_key(tokens[0])
+    if len(tokens) == 2:
+        p1 = _normalize_single_key(tokens[0])
+        p2 = _normalize_single_key(tokens[1])
+        if p1 == CHORD_PREFIX and p2 and p2 != CHORD_PREFIX:
+            return f"{CHORD_PREFIX} {p2}"
+    return ""
 
 
 def locked_action_for_key(key: str) -> str | None:
@@ -174,10 +190,15 @@ class ShortcutManager:
         return self._key_to_action.get(nk)
 
     def assign(self, action: str, key: str) -> tuple[bool, str]:
-        """Assign `key` to `action`, rejecting reserved system shortcuts."""
+        """Assign `key` to `action`, rejecting reserved system shortcuts and non-ctrl+x chords."""
+        raw_tokens = key.strip().split()
         nk = normalize_key(key)
         if not nk:
+            if len(raw_tokens) > 1:
+                return False, f"Only '{CHORD_PREFIX} <key>' combos are supported."
             return False, "Empty key combination."
+        if nk == CHORD_PREFIX:
+            return False, f"'{CHORD_PREFIX}' is reserved as the combo prefix."
         if nk in SYSTEM_LOCKED_KEYS:
             return False, f"Key '{nk}' is reserved by system shortcuts."
         prior_action = self._key_to_action.get(nk)
