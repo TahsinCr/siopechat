@@ -1,0 +1,284 @@
+"""Parent/child English slash-command registry with capability & argument metadata."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True, slots=True)
+class CommandDef:
+    """Metadata describing an English slash action."""
+
+    name: str
+    parent: str | None = None
+    children: tuple[str, ...] = ()
+    fixed_args: tuple[str, ...] = ()
+    required_capability: str | None = None
+    needs_turn_selection: bool = False
+    is_picker: bool = False
+    requires_args: bool = False
+    min_args: int = 0
+    hidden_from_help: bool = False
+
+
+COMMANDS: tuple[CommandDef, ...] = (
+    CommandDef("help", children=()),
+    CommandDef(
+        "account",
+        children=(
+            "account-list",
+            "account-add",
+            "account-cookies",
+            "account-update",
+            "account-disable",
+            "account-enable",
+            "account-remove",
+            "account-auth",
+            "account-logout",
+            "account-status",
+            "account-sync",
+            "auth",
+        ),
+        is_picker=True,
+    ),
+    CommandDef("account-list", parent="account"),
+    CommandDef("account-add", parent="account", requires_args=True, min_args=2),
+    CommandDef("account-cookies", parent="account", requires_args=True, min_args=3),
+    CommandDef("account-update", parent="account", requires_args=True, min_args=1),
+    CommandDef("account-disable", parent="account", requires_args=True, min_args=1),
+    CommandDef("account-enable", parent="account", requires_args=True, min_args=1),
+    CommandDef("account-remove", parent="account", requires_args=True, min_args=1),
+    CommandDef("account-auth", parent="account", requires_args=True, min_args=1),
+    CommandDef("account-logout", parent="account", requires_args=True, min_args=1),
+    CommandDef("account-status", parent="account"),
+    CommandDef("account-sync", parent="account"),
+    CommandDef("auth", parent="account", fixed_args=("chatgpt", "gemini", "claude", "grok")),
+    CommandDef("model", required_capability="models", is_picker=True),
+    CommandDef("effort", required_capability="effort", is_picker=True),
+    CommandDef("tool", fixed_args=("none", "web", "research", "image")),
+    CommandDef(
+        "research",
+        required_capability="deep_research",
+        fixed_args=("start", "pause", "cancel", "wait"),
+        requires_args=True,
+        min_args=1,
+    ),
+    CommandDef(
+        "chat",
+        children=(
+            "chat-list",
+            "chat-open",
+            "chat-new",
+            "chat-temp",
+            "chat-older",
+            "chat-rename",
+            "chat-delete",
+            "chat-move",
+            "chat-download",
+        ),
+    ),
+    CommandDef("chat-list", parent="chat"),
+    CommandDef("chat-open", parent="chat", requires_args=True, min_args=1),
+    CommandDef("chat-new", parent="chat"),
+    CommandDef("chat-temp", parent="chat", required_capability="temporary"),
+    CommandDef("chat-older", parent="chat"),
+    CommandDef(
+        "chat-rename",
+        parent="chat",
+        required_capability="rename",
+        requires_args=True,
+        min_args=1,
+    ),
+    CommandDef("chat-delete", parent="chat", required_capability="delete"),
+    CommandDef(
+        "chat-move",
+        parent="chat",
+        required_capability="project_membership",
+        requires_args=True,
+        min_args=1,
+    ),
+    CommandDef("chat-download", parent="chat", fixed_args=("json", "markdown")),
+    CommandDef(
+        "project",
+        children=(
+            "project-list",
+            "project-create",
+            "project-rename",
+            "project-delete",
+            "project-instructions",
+            "project-files",
+            "project-attach",
+            "project-detach",
+        ),
+        required_capability="projects",
+    ),
+    CommandDef("project-list", parent="project", required_capability="projects"),
+    CommandDef(
+        "project-create",
+        parent="project",
+        required_capability="project_create",
+        requires_args=True,
+        min_args=1,
+    ),
+    CommandDef(
+        "project-rename",
+        parent="project",
+        required_capability="project_update",
+        requires_args=True,
+        min_args=2,
+    ),
+    CommandDef(
+        "project-delete",
+        parent="project",
+        required_capability="project_delete",
+        requires_args=True,
+        min_args=1,
+    ),
+    CommandDef(
+        "project-instructions",
+        parent="project",
+        required_capability="project_update",
+        requires_args=True,
+        min_args=2,
+    ),
+    CommandDef(
+        "project-files",
+        parent="project",
+        required_capability="resources",
+        requires_args=True,
+        min_args=1,
+    ),
+    CommandDef(
+        "project-attach",
+        parent="project",
+        required_capability="resources",
+        requires_args=True,
+        min_args=2,
+    ),
+    CommandDef(
+        "project-detach",
+        parent="project",
+        required_capability="resources",
+        requires_args=True,
+        min_args=2,
+    ),
+    CommandDef(
+        "attach",
+        children=("attach-remove", "attach-clear", "attach-download"),
+        requires_args=True,
+        min_args=1,
+    ),
+    CommandDef("attach-remove", parent="attach", requires_args=True, min_args=1),
+    CommandDef("attach-clear", parent="attach"),
+    CommandDef("attach-download", parent="attach", requires_args=True, min_args=1),
+    CommandDef(
+        "artifact",
+        children=("artifact-open", "artifact-close", "artifact-download"),
+    ),
+    CommandDef("artifact-open", parent="artifact", requires_args=True, min_args=1),
+    CommandDef("artifact-close", parent="artifact"),
+    CommandDef("artifact-download", parent="artifact", requires_args=True, min_args=1),
+    CommandDef("downloads", children=("download-remove",)),
+    CommandDef("download-remove", parent="downloads", requires_args=True, min_args=1),
+    CommandDef(
+        "copy",
+        children=("copy-response", "copy-message", "copy-think", "copy-chat"),
+        needs_turn_selection=True,
+    ),
+    CommandDef("copy-response", parent="copy", needs_turn_selection=True),
+    CommandDef("copy-message", parent="copy", needs_turn_selection=True),
+    CommandDef("copy-think", parent="copy", needs_turn_selection=True),
+    CommandDef("copy-chat", parent="copy"),
+    CommandDef("select"),
+    CommandDef("edit", required_capability="message_edit", needs_turn_selection=True),
+    CommandDef("retry", required_capability="message_retry", needs_turn_selection=True),
+    CommandDef("branch", required_capability="chat_branch", needs_turn_selection=True),
+    CommandDef("collapse-prompts"),
+    CommandDef(
+        "search",
+        fixed_args=("all", "chats", "messages", "artifacts", "sources"),
+        requires_args=True,
+        min_args=1,
+    ),
+    CommandDef(
+        "split",
+        children=("split-h", "split-v", "pane-close", "pane-focus"),
+        fixed_args=("h", "v"),
+    ),
+    CommandDef("split-h", parent="split"),
+    CommandDef("split-v", parent="split"),
+    CommandDef("pane-close", parent="split"),
+    CommandDef("pane-focus", parent="split", requires_args=True, min_args=1),
+    CommandDef("sidebar"),
+    CommandDef("thinking"),
+    CommandDef(
+        "settings",
+        children=(
+            "general",
+            "theme",
+            "shortcuts",
+            "shortcuts-list",
+            "shortcuts-reset",
+            "mascot",
+            "lang",
+        ),
+        is_picker=True,
+    ),
+    CommandDef("general", parent="settings", is_picker=True),
+    CommandDef("theme", parent="settings", is_picker=True),
+    CommandDef("shortcuts", parent="settings", is_picker=True, min_args=2),
+    CommandDef("shortcuts-list", parent="settings"),
+    CommandDef("shortcuts-reset", parent="settings"),
+    CommandDef("mascot", parent="settings", fixed_args=("home", "mini", "off"), is_picker=True),
+    CommandDef("lang", parent="settings", fixed_args=("en", "tr", "ru"), is_picker=True),
+    CommandDef("sync"),
+    CommandDef("update"),
+    CommandDef("tag", children=("tag-add", "tag-list", "tag-remove")),
+    CommandDef("tag-add", parent="tag", requires_args=True, min_args=2),
+    CommandDef("tag-list", parent="tag"),
+    CommandDef("tag-remove", parent="tag", requires_args=True, min_args=1),
+    CommandDef("quit"),
+)
+
+COMMAND_BY_NAME: dict[str, CommandDef] = {c.name: c for c in COMMANDS}
+
+
+def available_commands(capabilities: Sequence[str] | None) -> tuple[CommandDef, ...]:
+    """Filter commands by focused account capabilities; shows all when no account selected."""
+    if not capabilities:
+        return COMMANDS
+    cap_set = set(capabilities)
+    return tuple(
+        c for c in COMMANDS if c.required_capability is None or c.required_capability in cap_set
+    )
+
+
+def parent_commands(capabilities: Sequence[str] | None = None) -> tuple[CommandDef, ...]:
+    """Return top-level parent actions (used by `/help` without argument)."""
+    return tuple(c for c in available_commands(capabilities) if c.parent is None)
+
+
+def match_commands(
+    prefix: str,
+    *,
+    capabilities: Sequence[str] | None = None,
+) -> list[CommandDef]:
+    """Rank slash commands matching `prefix` for live completion."""
+    q = prefix.strip().lower()
+    pool = available_commands(capabilities)
+    if not q:
+        return list(pool)
+    starts = [c for c in pool if c.name.startswith(q)]
+    contains = [c for c in pool if q in c.name and not c.name.startswith(q)]
+    return starts + contains
+
+
+def is_valid_command_name(name: str, *, capabilities: Sequence[str] | None = None) -> bool:
+    """Return True only when `name` is an exact enabled slash command."""
+    cmd = COMMAND_BY_NAME.get(name.strip().lower())
+    if cmd is None:
+        return False
+    if capabilities and cmd.required_capability and cmd.required_capability not in capabilities:
+        return False
+    return True
