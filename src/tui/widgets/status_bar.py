@@ -1,0 +1,146 @@
+"""Live streaming strip and single-source-of-truth whisper status/notification bar."""
+
+from __future__ import annotations
+
+import time
+
+from rich.text import Text
+from textual.widgets import Static
+
+from ..lang import LanguageBundle
+from ..mascot import MascotRenderer
+from ..state import PaneState
+from ..theme import PROVIDERS, Theme, rich_style, sparkline
+
+
+class StreamingBarWidget(Static):
+    """1-line live throughput bar shown directly above the composer hairline while streaming."""
+
+    def __init__(self, *, theme: Theme, lang: LanguageBundle, mascot: MascotRenderer) -> None:
+        Static.__init__(self, "", id="streaming-bar")
+        self._app_theme = theme
+        self._lang = lang
+        self._mascot = mascot
+
+    def apply_theme_and_lang(self, theme: Theme, lang: LanguageBundle) -> None:
+        self._app_theme = theme
+        self._lang = lang
+
+    def sync_stream(
+        self,
+        state: PaneState,
+        *,
+        mascot_mode: str,
+        frame_idx: int,
+        spinner: str,
+        width: int = 80,
+    ) -> None:
+        if not state.streaming:
+            self.remove_class("visible")
+            self.update("")
+            return
+        del mascot_mode, frame_idx
+        self.add_class("visible")
+        theme = self._app_theme
+        lang = self._lang
+        line = Text("  ")
+        if state.provider:
+            p_icon, p_rgb = PROVIDERS.get(state.provider, ("●", theme.accent))
+            line.append(f"{p_icon} ", style=rich_style(p_rgb))
+        line.append(f"{spinner} ", style=rich_style(theme.accent_bright))
+        if state.live_thinking and not state.live_text:
+            line.append(f"{lang.t('thinking')}…", style=rich_style(theme.accent))
+        else:
+            line.append(f"{lang.t('streaming')}…", style=rich_style(theme.accent))
+            if state.live_tok_s > 0:
+                tok_label = (
+                    f"{state.live_tok_s:.1f}"
+                    if state.live_tok_s < 1.0
+                    else f"{state.live_tok_s:.0f}"
+                )
+                line.append(f" · {tok_label} tok/s", style=rich_style(theme.text_dim))
+            if state.live_spark:
+                line.append(
+                    f" {sparkline(state.live_spark, width=8)}", style=rich_style(theme.accent_dim)
+                )
+        right = f"{lang.t('esc_stop')}  "
+        gap = width - line.cell_len - len(right)
+        if gap >= 2:
+            line.append(" " * gap)
+            line.append(right, style=rich_style(theme.text_muted))
+        else:
+            line.append(f"   {lang.t('esc_stop')}", style=rich_style(theme.text_muted))
+        self.update(line)
+
+
+class StatusBarWidget(Static):
+    """Single-source-of-truth bottom bar showing focused model(effort), project/temp/attach & toast."""
+
+    def __init__(self, *, theme: Theme, lang: LanguageBundle) -> None:
+        Static.__init__(self, "", id="status-bar")
+        self._app_theme = theme
+        self._lang = lang
+        self._toast: str = ""
+        self._toast_until: float = 0.0
+
+    def apply_theme_and_lang(self, theme: Theme, lang: LanguageBundle) -> None:
+        self._app_theme = theme
+        self._lang = lang
+
+    def set_toast(self, message: str, *, ttl: float = 4.5) -> None:
+        self._toast = message
+        self._toast_until = time.monotonic() + ttl
+
+    def sync_status(
+        self,
+        state: PaneState,
+        *,
+        pane_count: int,
+        focused_idx: int,
+        width: int = 80,
+    ) -> None:
+        theme = self._app_theme
+        lang = self._lang
+        bar = Text("  ")
+
+        if state.account_key:
+            icon, p_rgb = PROVIDERS.get(state.provider, ("●", theme.accent))
+            bar.append(f"{icon} ", style=rich_style(p_rgb))
+            bar.append(state.model or state.provider, style=rich_style(theme.text_dim))
+            if state.effort:
+                bar.append(f" ({state.effort})", style=rich_style(theme.text_muted))
+
+            # Project shown ONLY when assigned
+            if state.project_name:
+                bar.append(f" · ◇ {state.project_name}", style=rich_style(theme.text_muted))
+
+        # Temp badge shown ONLY when temporary
+        if state.temporary:
+            bar.append("  ◌ temp", style=rich_style(theme.warn))
+
+        if pane_count > 1:
+            bar.append(f"  [{focused_idx}/{pane_count}]", style=rich_style(theme.accent_dim))
+
+        if state.pending_attachments:
+            bar.append(f"  ▤ {len(state.pending_attachments)}", style=rich_style(theme.accent))
+
+        if state.pending_action:
+            bar.append(
+                f"   {lang.t('action_pending_select', action=state.pending_action)}",
+                style=rich_style(theme.warn, bold=True),
+            )
+        elif state.selected_turn_index is not None:
+            bar.append(
+                f"   {lang.t('selection_badge', index=state.selected_turn_index)}",
+                style=rich_style(theme.accent_bright),
+            )
+        elif self._toast and time.monotonic() < self._toast_until:
+            bar.append(f"   {self._toast}", style=rich_style(theme.accent_bright))
+        else:
+            right = "ctrl+b sidebar · /help  "
+            gap = width - bar.cell_len - len(right)
+            if gap >= 3:
+                bar.append(" " * gap)
+                bar.append(right, style=rich_style(theme.text_muted))
+
+        self.update(bar)
