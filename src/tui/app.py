@@ -582,6 +582,7 @@ class SiopeApp(App[None]):
             has_accounts=bool(self._accounts_cache),
             frame_idx=self._frame_idx,
             spinner=spinner,
+            thinking_key=self.shortcuts.key_for("thinking") or "alt+t",
         )
         if self.sidebar.is_open:
             self.sidebar.sync_state(pane)
@@ -661,9 +662,10 @@ class SiopeApp(App[None]):
         turns = tmp.turns()
         if not turns:
             return
+        t_key = self.shortcuts.key_for("thinking") or "alt+t"
         th_label = self.lang.t("thinking")
-        ex_hint = self.lang.t("thinking_expand")
-        co_hint = self.lang.t("thinking_collapse")
+        ex_hint = self.lang.t("thinking_expand", shortcut=t_key)
+        co_hint = self.lang.t("thinking_collapse", shortcut=t_key)
         # Render 1 turn per batch (newest first) so even huge messages never starve the event loop
         all_indices = list(range(len(turns) - 1, -1, -1))
         for idx in all_indices:

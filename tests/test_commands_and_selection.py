@@ -16,7 +16,7 @@ from tui.app import SiopeApp
 from tui.commands.handlers import HANDLERS, execute_command
 from tui.commands.registry import COMMANDS
 from tui.lang import load_language
-from tui.shortcuts import DEFAULT_ALL_SHORTCUTS, ShortcutManager
+from tui.shortcuts import DEFAULT_ALL_SHORTCUTS, ShortcutManager, normalize_key
 
 
 class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
@@ -359,9 +359,10 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
         # ctrl+z is free for undo/redo in composer
         ok_z, _ = mgr.assign("sidebar", "ctrl+z")
         self.assertTrue(ok_z)
-        # " alias normalizes cleanly to quotation_mark
-        self.assertEqual(mgr.action_for_key('ctrl+"'), "effort_cycle")
-        self.assertEqual(mgr.action_for_key('alt+"'), "pane_next")
+        # " alias normalizes cleanly to quotation_mark and F4/F6 map to effort_cycle/pane_next
+        self.assertEqual(normalize_key('ctrl+"'), "ctrl+quotation_mark")
+        self.assertEqual(mgr.action_for_key("f4"), "effort_cycle")
+        self.assertEqual(mgr.action_for_key("f6"), "pane_next")
 
     async def test_new_actions_accounts_projects_downloads_tools_and_older(self) -> None:
         registry = FakeProviderRegistry(stream_delay=0.005)
@@ -501,13 +502,13 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.press("ctrl+1")
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused.effort, "medium")
-                    await pilot.press("ctrl+quotation_mark")
+                    await pilot.press("f4")
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused.effort, "high")
-                    await pilot.press("ctrl+quotation_mark")
+                    await pilot.press("f4")
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused.effort, "medium")
-                    await pilot.press("ctrl+shift+quotation_mark")
+                    await pilot.press("f5")
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused.effort, "high")
 
@@ -519,21 +520,21 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertLess(app.composer.cursor_offset_index(), len("hello world"))
                     self.assertEqual(app.workspace.focused.effort, "high")
 
-                    # Alt+" and Alt+Shift+" cycle split panes forward/backward (wrapping around)
+                    # F6 and F7 cycle split panes forward/backward (wrapping around)
                     await execute_command(app, "/split-h")
                     await pilot.pause()
                     pane_ids = app.workspace.pane_ids()
                     self.assertEqual(len(pane_ids), 2)
-                    await pilot.press("alt+quotation_mark")
+                    await pilot.press("f6")
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused_id, pane_ids[0])
-                    await pilot.press("alt+shift+quotation_mark")
+                    await pilot.press("f7")
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused_id, pane_ids[1])
                     await execute_command(app, "/pane-close")
                     await pilot.pause()
 
-                    # F1 (/help), F2 (/shortcut), F3 (/account-list), and arg-prefill shortcuts (ctrl+o / ctrl+shift+o / ctrl+f)
+                    # F1 (/help), F2 (/shortcut), F3 (/account-list), and arg-prefill shortcuts (ctrl+o / alt+o / ctrl+f)
                     await pilot.press("f1")
                     await pilot.pause()
                     self.assertIsNotNone(app.workspace.focused.ephemeral_card)
@@ -551,7 +552,7 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.press("ctrl+o")
                     await pilot.pause()
                     self.assertEqual(app.composer.text, "/chat-open ")
-                    await pilot.press("ctrl+shift+o")
+                    await pilot.press("alt+o")
                     await pilot.pause()
                     self.assertEqual(app.composer.text, "/project-chat-open ")
                     await pilot.press("ctrl+f")

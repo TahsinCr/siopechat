@@ -448,6 +448,7 @@ class ChatPaneView(Vertical):
         has_accounts: bool,
         frame_idx: int = 0,
         spinner: str = "⠋",
+        thinking_key: str = "alt+t",
     ) -> None:
         """Render current PaneState (start mascot, turns, or ephemeral card cleanly)."""
         self._last_state = state
@@ -610,8 +611,8 @@ class ChatPaneView(Vertical):
                 live_thinking=state.live_thinking if streaming_here else "",
                 spinner=spinner,
                 thinking_label=lang.t("thinking"),
-                expand_hint=lang.t("thinking_expand"),
-                collapse_hint=lang.t("thinking_collapse"),
+                expand_hint=lang.t("thinking_expand", shortcut=thinking_key),
+                collapse_hint=lang.t("thinking_collapse", shortcut=thinking_key),
             )
             indented = indent_lines(turn_lines, left_pad)
             if cache_key is not None:

@@ -92,6 +92,7 @@ class WorkspaceGrid(Container):
         has_accounts: bool,
         frame_idx: int,
         spinner: str,
+        thinking_key: str = "alt+t",
     ) -> None:
         """Refresh all mounted ChatPaneViews from their PaneState."""
         ids = workspace.pane_ids()
@@ -108,6 +109,7 @@ class WorkspaceGrid(Container):
                     has_accounts=has_accounts,
                     frame_idx=frame_idx,
                     spinner=spinner,
+                    thinking_key=thinking_key,
                 )
 
     def sync_animated(

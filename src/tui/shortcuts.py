@@ -40,31 +40,31 @@ LOCKED_KEY_DESCRIPTIONS: dict[str, str] = {
 
 # Default customizable pane & effort cycle bindings
 DEFAULT_PANE_SHORTCUTS: dict[str, str] = {
-    "pane_next": "alt+quotation_mark",
-    "pane_prev": "alt+shift+quotation_mark",
+    "pane_next": "f6",
+    "pane_prev": "f7",
 }
 
 DEFAULT_EFFORT_SHORTCUTS: dict[str, str] = {
-    "effort_cycle": "ctrl+quotation_mark",
-    "effort_cycle_prev": "ctrl+shift+quotation_mark",
+    "effort_cycle": "f4",
+    "effort_cycle_prev": "f5",
 }
 
-# Default action bindings (all customizable via /shortcut-edit)
+# Default action bindings (all customizable via /shortcut-edit, Konsole + Turkish-Q safe)
 DEFAULT_ACTION_SHORTCUTS: dict[str, str] = {
     "sidebar": "ctrl+b",
     "thinking": "alt+t",
     "select": "ctrl+s",
     "collapse-prompts": "alt+c",
-    "split-h": "alt+backslash",
-    "split-v": "alt+minus",
+    "split-h": "alt+h",
+    "split-v": "alt+v",
     "pane-close": "alt+w",
     "chat-new": "ctrl+t",
-    "chat-temp": "ctrl+shift+t",
+    "chat-temp": "alt+n",
     "chat-open": "ctrl+o",
-    "project-chat-open": "ctrl+shift+o",
+    "project-chat-open": "alt+o",
     "search": "ctrl+f",
-    "model": "ctrl+m",
-    "effort": "ctrl+shift+m",
+    "model": "alt+m",
+    "effort": "alt+e",
     "project-list": "ctrl+p",
     "account-list": "f3",
 }
