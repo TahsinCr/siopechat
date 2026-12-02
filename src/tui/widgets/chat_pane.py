@@ -207,6 +207,18 @@ class TurnMinimap(Widget):
             event.stop()
             self.post_message(self.TurnClicked(event.y - start_row))
 
+    async def on_mouse_scroll_up(self, event: events.MouseScrollUp) -> None:
+        pane = self.parent.parent if self.parent is not None else None
+        if isinstance(pane, ChatPaneView):
+            event.stop()
+            pane._scroller.scroll_up(animate=False)
+
+    async def on_mouse_scroll_down(self, event: events.MouseScrollDown) -> None:
+        pane = self.parent.parent if self.parent is not None else None
+        if isinstance(pane, ChatPaneView):
+            event.stop()
+            pane._scroller.scroll_down(animate=False)
+
 
 class _PaneScroller(VerticalScroll):
     """Scrollable chat body container that notifies its parent pane on scroll."""
@@ -214,7 +226,7 @@ class _PaneScroller(VerticalScroll):
     can_focus = False
 
     def watch_scroll_y(self, old_value: float, new_value: float) -> None:
-        del old_value
+        super().watch_scroll_y(old_value, new_value)
         parent = self.parent
         pane = parent.parent if parent is not None else None
         if isinstance(pane, ChatPaneView):
