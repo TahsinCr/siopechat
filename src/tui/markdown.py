@@ -10,6 +10,7 @@ from typing import ClassVar
 from rich.cells import cell_len
 from rich.console import Console, ConsoleOptions, JustifyMethod, RenderResult
 from rich.markdown import CodeBlock, Heading, Markdown
+from rich.segment import Segment
 from rich.style import Style
 from rich.syntax import Syntax
 from rich.text import Text
@@ -254,20 +255,51 @@ class _SiopeHeading(Heading):
 
 
 class _SiopeCodeBlock(CodeBlock):
-    """Fenced code block rendered with Pygments Syntax using the active theme's code background."""
+    """Fenced code block with `▎` accent bar, language header, and Pygments highlighting."""
 
     def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
         code = str(self.text).rstrip()
         bg_color = console.get_style("markdown.code_block").bgcolor
         bg_arg = bg_color.name if bg_color is not None else None
-        yield Syntax(
+        bar_color = console.get_style("markdown.list").color
+        lbl_color = console.get_style("markdown.link_url").color
+        sp_style = Style(bgcolor=bg_color)
+        bar_style = Style(color=bar_color, bgcolor=bg_color)
+        lbl_style = Style(color=lbl_color, bgcolor=bg_color, italic=True)
+
+        max_w = max(4, options.max_width)
+        inner_w = max(1, max_w - 2)
+
+        if self.lexer_name and self.lexer_name.lower() not in {"text", "none"}:
+            lang_txt = self.lexer_name[:inner_w]
+            pad = max(0, inner_w - cell_len(lang_txt))
+            yield Segment("▎", bar_style)
+            yield Segment(" ", sp_style)
+            yield Segment(lang_txt, lbl_style)
+            if pad:
+                yield Segment(" " * pad, sp_style)
+            yield Segment.line()
+
+        syntax = Syntax(
             code,
             self.lexer_name,
             theme=self.theme,
             word_wrap=True,
-            padding=(0, 1),
+            padding=0,
             background_color=bg_arg,
         )
+        rendered = console.render_lines(
+            syntax,
+            options.update_width(inner_w),
+            style=sp_style,
+            pad=True,
+            new_lines=False,
+        )
+        for line_segs in rendered:
+            yield Segment("▎", bar_style)
+            yield Segment(" ", sp_style)
+            yield from line_segs
+            yield Segment.line()
 
 
 class _SiopeMarkdown(Markdown):
