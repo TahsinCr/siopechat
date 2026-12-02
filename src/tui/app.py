@@ -8,6 +8,7 @@ import time
 from typing import Any, Literal
 
 from siopechat_backend import (
+    EventNames,
     MessageRecord,
     PartRecord,
     SiopeBackend,
@@ -30,6 +31,7 @@ from .commands.handlers import (
     apply_turn_action,
     confirm_and_open_url,
     execute_command,
+    format_projects_card,
 )
 from .commands.registry import COMMAND_BY_NAME
 from .commands.tags import expand_tags_for_send
@@ -94,6 +96,8 @@ class SiopeApp(App[None]):
         self._dismissed_ac_text: str | None = None
         self._shortcut_capture: dict[str, str | None] | None = None
         self._picker_task: asyncio.Task[None] | None = None
+        self._event_sub: Any = None
+        self._sync_bg_task: asyncio.Task[None] | None = None
         self._bg_tasks: set[asyncio.Task[None]] = set()
 
         self.grid = WorkspaceGrid()
@@ -166,48 +170,262 @@ class SiopeApp(App[None]):
         self.call_after_refresh(self.sync_ui)
         self.composer.focus()
         self._tick_timer = self.set_interval(0.08, self._on_animation_tick)
-        self._spawn_bg(self._warm_catalogs_bg())
+        self._event_sub = await self.backend.events.subscribe(self._on_backend_event)
+        self._spawn_bg(self._startup_catalogs_and_sync())
 
-    async def _warm_catalogs_bg(self) -> None:
-        """Warm browser profiles & models from backend SQLite first, then sync remote silently."""
+    async def _safe_sync_chat(self, chat_id: str) -> None:
+        with contextlib.suppress(Exception):
+            await self.backend.chats.sync_chat(chat_id)
 
-        async def _warm_models_all() -> None:
+    async def _refresh_local_catalog_for(self, acc_key: str) -> None:
+        """Load local SQLite models/projects/chats for one account into memory immediately."""
+
+        async def _load_models() -> None:
             try:
-                accounts = await self.completion_cache.get_accounts(self.backend, prefer_cache=True)
+                models = await asyncio.wait_for(self.backend.models.list(acc_key), timeout=8.0)
             except Exception:
                 return
-            enabled = [a for a in accounts if a.enabled]
-            if not enabled:
+            if not models:
                 return
+            self.completion_cache.set_models(acc_key, models)
+            updated = False
+            for p in self.workspace.panes.values():
+                if p.account_key == acc_key and p.model is None:
+                    p.model = models[0].id
+                    p.effort = models[0].default_effort
+                    updated = True
+            if updated:
+                self.sync_ui()
 
-            def _apply_models(acc_key: str, models: tuple[Any, ...]) -> None:
-                self.completion_cache.set_models(acc_key, models)
-                updated = False
-                for p in self.workspace.panes.values():
-                    if p.account_key == acc_key and p.model is None:
-                        p.model = models[0].id
-                        p.effort = models[0].default_effort
+        async def _load_projects() -> None:
+            try:
+                projects = await self.backend.projects.list(acc_key, sync=False)
+            except Exception:
+                return
+            self.completion_cache.set_projects(acc_key, projects)
+            by_id = {pr.id: pr.name for pr in projects}
+            updated = False
+            for p in self.workspace.panes.values():
+                if p.account_key == acc_key and p.project_id and not p.project_name:
+                    name = by_id.get(p.project_id)
+                    if name:
+                        p.project_name = name
                         updated = True
-                if updated:
-                    self.sync_ui()
+            if updated:
+                self.sync_ui()
 
-            async def _sync_one(acc_key: str) -> None:
-                # Load once at startup from backend SQLite/L1 (or fetch once if not yet cached).
-                # Subsequent /model queries read strictly from memory until /sync or /account-sync.
-                try:
-                    models = await asyncio.wait_for(self.backend.models.list(acc_key), timeout=8.0)
-                    if models:
-                        _apply_models(acc_key, models)
-                except Exception:
-                    pass
-
-            await asyncio.gather(*(_sync_one(a.key) for a in enabled), return_exceptions=True)
+        async def _load_chats() -> None:
+            try:
+                page = await self.backend.chats.list(acc_key, limit=200, sync=False)
+            except Exception:
+                return
+            self.completion_cache.set_chats(acc_key, page.items)
 
         await asyncio.gather(
+            _load_models(), _load_projects(), _load_chats(), return_exceptions=True
+        )
+
+    async def _startup_catalogs_and_sync(self) -> None:
+        """Warm memory from SQLite immediately, then run diff-sync concurrently in background."""
+        try:
+            accounts = await self.completion_cache.get_accounts(self.backend, prefer_cache=False)
+        except Exception:
+            accounts = ()
+        enabled = [a for a in accounts if a.enabled]
+        await asyncio.gather(
             self.completion_cache.get_browser_profiles(self.backend),
-            _warm_models_all(),
+            *(self._refresh_local_catalog_for(a.key) for a in enabled),
             return_exceptions=True,
         )
+        for p in self.workspace.panes.values():
+            if p.chat_id and not p.temporary:
+                self._spawn_bg(self._safe_sync_chat(p.chat_id))
+        await self.run_background_sync(account_key=None, notify=False)
+
+    def run_background_sync_now(
+        self,
+        *,
+        account_key: str | None = None,
+        chat_id: str | None = None,
+        notify: bool = False,
+    ) -> asyncio.Task[None]:
+        """Schedule non-blocking concurrent background sync and return its task."""
+        task = self._spawn_bg(
+            self.run_background_sync(account_key=account_key, chat_id=chat_id, notify=notify)
+        )
+        self._sync_bg_task = task
+        return task
+
+    async def run_background_sync(
+        self,
+        *,
+        account_key: str | None = None,
+        chat_id: str | None = None,
+        notify: bool = False,
+    ) -> None:
+        """Sync providers (and optional active chat) in background without blocking UI."""
+        any_changed = False
+        try:
+            if account_key is not None:
+                res = await self.backend.sync_account(account_key)
+                any_changed = any(bool(v) for v in res.values())
+                await self._refresh_local_catalog_for(account_key)
+            else:
+                all_res = await self.backend.sync_all()
+                any_changed = any(bool(v) for acc_res in all_res.values() for v in acc_res.values())
+                await asyncio.gather(
+                    *(self._refresh_local_catalog_for(k) for k in all_res),
+                    return_exceptions=True,
+                )
+            if chat_id:
+                pane = self._pane_for_chat(chat_id)
+                if pane is None or not pane.temporary:
+                    chat_changed = await self.backend.chats.sync_chat(chat_id)
+                    any_changed = any_changed or bool(chat_changed)
+        except Exception as exc:
+            if notify:
+                self.notify_toast(f"Sync failed: {exc}")
+            return
+        if notify:
+            self.notify_toast(
+                "Sync complete (updated)." if any_changed else "Sync complete (up to date)."
+            )
+
+    async def _refresh_open_ac_picker(self) -> None:
+        if self.picker.model is None or self.picker.model.mode != "ac_arg":
+            return
+        text = self.composer.text
+        if not text.strip():
+            return
+        slash_model = await build_slash_picker(self, text, self.composer.cursor_index())
+        if (
+            slash_model is not None
+            and self.picker.model is not None
+            and self.picker.model.mode == "ac_arg"
+        ):
+            self.picker.show_model(slash_model)
+
+    async def _on_backend_event(self, envelope: Any) -> None:
+        ev = getattr(envelope, "event", envelope)
+        etype = getattr(ev, "event_type", "")
+        acc_key = getattr(ev, "account_key", None)
+
+        if etype == EventNames.MODELS_REFRESHED and acc_key:
+            with contextlib.suppress(Exception):
+                models = await self.backend.models.list(acc_key)
+                self.completion_cache.set_models(acc_key, models)
+                pane_updated = False
+                for p in self.workspace.panes.values():
+                    if p.account_key == acc_key and p.model is None and models:
+                        p.model = models[0].id
+                        p.effort = models[0].default_effort
+                        pane_updated = True
+                if pane_updated:
+                    self.sync_ui()
+            if self.picker.model is not None:
+                focused = self.workspace.focused
+                if self.picker.model.mode == "model" and (
+                    not focused.messages or focused.account_key == acc_key
+                ):
+                    await self.open_model_picker()
+                elif self.picker.model.mode == "effort" and focused.account_key == acc_key:
+                    await self.open_effort_picker()
+                elif self.picker.model.mode == "ac_arg":
+                    await self._refresh_open_ac_picker()
+            return
+
+        if etype == EventNames.PROJECT_UPDATED and acc_key:
+            with contextlib.suppress(Exception):
+                projects = await self.backend.projects.list(acc_key, sync=False)
+                self.completion_cache.set_projects(acc_key, projects)
+                chats_page = await self.backend.chats.list(acc_key, limit=200, sync=False)
+                self.completion_cache.set_chats(acc_key, chats_page.items)
+                by_id = {pr.id: pr.name for pr in projects}
+                pane_updated = False
+                for p in self.workspace.panes.values():
+                    if p.account_key == acc_key and p.project_id and p.project_id in by_id:
+                        if p.project_name != by_id[p.project_id]:
+                            p.project_name = by_id[p.project_id]
+                            pane_updated = True
+                focused = self.workspace.focused
+                if (
+                    focused.account_key == acc_key
+                    and focused.ephemeral_card is not None
+                    and focused.ephemeral_card.title == "Projects"
+                ):
+                    focused.ephemeral_card = EphemeralCard(
+                        title="Projects",
+                        body=format_projects_card(self, projects, chats_page.items),
+                        kind="help",
+                    )
+                    pane_updated = True
+                if pane_updated:
+                    self.sync_ui()
+                if self.picker.model is not None and self.picker.model.mode == "ac_arg":
+                    await self._refresh_open_ac_picker()
+            return
+
+        if etype in {
+            EventNames.CHAT_SYNCED,
+            EventNames.CHAT_CREATED,
+            EventNames.CHAT_UPDATED,
+            EventNames.CHAT_DELETED,
+        }:
+            if acc_key:
+                with contextlib.suppress(Exception):
+                    chats_page = await self.backend.chats.list(acc_key, limit=200, sync=False)
+                    self.completion_cache.set_chats(acc_key, chats_page.items)
+                if self.picker.model is not None and self.picker.model.mode == "ac_arg":
+                    await self._refresh_open_ac_picker()
+            cid = getattr(ev, "chat_id", None)
+            if cid:
+                target = self._pane_for_chat(cid)
+                if target is not None:
+                    if etype == EventNames.CHAT_DELETED:
+                        target.chat_id = None
+                        target.chat_title = ""
+                        target.messages.clear()
+                        self.sync_ui()
+                        return
+                    data = getattr(ev, "data", {}) or {}
+                    should_reload = (
+                        etype in {EventNames.CHAT_UPDATED, EventNames.CHAT_CREATED}
+                        or bool(data.get("messages_changed"))
+                        or bool(data.get("title_changed"))
+                    )
+                    if should_reload:
+                        with contextlib.suppress(Exception):
+                            win = await self.backend.chats.open(cid, auto_prepare=False)
+                            proj_name = target.project_name
+                            if win.chat.project_id and target.account_key:
+                                projs = self.completion_cache.get_projects_cached(
+                                    target.account_key
+                                )
+                                proj_name = next(
+                                    (pr.name for pr in projs if pr.id == win.chat.project_id),
+                                    proj_name,
+                                )
+                            target.apply_summary(win.chat, project_name=proj_name)
+                            if etype == EventNames.CHAT_SYNCED and data.get("messages_changed"):
+                                pending_tail = (
+                                    [
+                                        m
+                                        for m in target.messages
+                                        if m.id.startswith("pending_u_")
+                                        and not any(
+                                            wm.role == "user"
+                                            and wm.text == m.text
+                                            and wm.ordinal >= m.ordinal
+                                            for wm in win.messages
+                                        )
+                                    ]
+                                    if target.streaming
+                                    else []
+                                )
+                                target.messages = list(win.messages) + pending_tail
+                                target.has_older = win.has_older
+                                target.oldest_ordinal = win.oldest_ordinal
+                            self.sync_ui()
 
     async def _sanitize_restored_panes(self) -> None:
         """Reset any restored pane whose account_key was removed before startup."""
@@ -419,7 +637,10 @@ class SiopeApp(App[None]):
         window = await self.backend.chats.open(chat_id, auto_prepare=True)
         proj_name: str | None = None
         if window.chat.project_id:
-            for p in await self.backend.projects.list(window.chat.account_key):
+            cached_projs = self.completion_cache.get_projects_cached(window.chat.account_key)
+            if not cached_projs:
+                cached_projs = await self.backend.projects.list(window.chat.account_key, sync=False)
+            for p in cached_projs:
                 if p.id == window.chat.project_id:
                     proj_name = p.name
                     break
@@ -433,6 +654,9 @@ class SiopeApp(App[None]):
 
         if old_chat_id and old_chat_id != chat_id and not self.streams.is_streaming(old_chat_id):
             await self.backend.chats.evict(old_chat_id)
+
+        if not window.chat.temporary:
+            self._spawn_bg(self._safe_sync_chat(chat_id))
 
         if rebuild_sync:
             self.sync_ui()
@@ -931,6 +1155,8 @@ class SiopeApp(App[None]):
                     target.live_text = ""
                     target.live_thinking = ""
                     self.sync_ui()
+                    if not target.temporary and (target.chat_id or cid):
+                        self._spawn_bg(self._safe_sync_chat(target.chat_id or cid))
                 elif cid:
                     await self.backend.chats.evict(cid)
 
@@ -1518,6 +1744,10 @@ class SiopeApp(App[None]):
 
     async def on_unmount(self) -> None:
         self._cancel_picker_task()
+        if self._event_sub is not None:
+            with contextlib.suppress(Exception):
+                await self._event_sub.close()
+            self._event_sub = None
         if self._tick_timer is not None:
             self._tick_timer.stop()
             self._tick_timer = None
@@ -1528,6 +1758,10 @@ class SiopeApp(App[None]):
 
     async def action_quit(self) -> None:
         self._cancel_picker_task()
+        if self._event_sub is not None:
+            with contextlib.suppress(Exception):
+                await self._event_sub.close()
+            self._event_sub = None
         if self._tick_timer is not None:
             self._tick_timer.stop()
             self._tick_timer = None

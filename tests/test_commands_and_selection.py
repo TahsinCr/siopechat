@@ -474,6 +474,122 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.pause()
                     self.assertEqual(app.composer.text, "")
 
+    async def test_background_sync_project_info_and_live_ui_updates(self) -> None:
+        from webaiprovider import ModelRef
+
+        from tui.commands.completer import build_slash_picker
+
+        os.environ["SIOPECHAT_NO_BROWSER"] = "1"
+        registry = FakeProviderRegistry(stream_delay=0.005)
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
+                acc = await backend.accounts.add_from_cookies(
+                    WebAIProviderType.CHATGPT,
+                    {"session": "tok1"},
+                    label="syncer",
+                )
+                prov = await backend.accounts.provider_for(acc.key)
+                remote_proj = await prov.projects.create(
+                    "Remote Workspace", instruction="Keep answers concise."
+                )
+                await remote_proj.attachments.create(b"spec body", name="brief.txt")
+                remote_proj_chat = await prov.chats.create("Proj Thread", project=remote_proj)
+                op = await remote_proj_chat.responses.create("hello inside project")
+                await op.wait()
+
+                app = SiopeApp(backend)
+                async with app.run_test(size=(130, 40)) as pilot:
+                    # Wait briefly for non-blocking startup sync_all task to settle
+                    for _ in range(40):
+                        if app.completion_cache.get_projects_cached(
+                            acc.key
+                        ) and app.completion_cache.get_chats_cached(acc.key):
+                            break
+                        await asyncio.sleep(0.02)
+                    await pilot.pause()
+
+                    cached_projs = app.completion_cache.get_projects_cached(acc.key)
+                    cached_chats = app.completion_cache.get_chats_cached(acc.key)
+                    self.assertEqual([p.name for p in cached_projs], ["Remote Workspace"])
+                    self.assertEqual([c.title for c in cached_chats], ["Proj Thread"])
+
+                    # /project-list & /project-info render /help-style cards from synced metadata
+                    await execute_command(app, "/project-list")
+                    plist = app.workspace.focused.ephemeral_card
+                    self.assertIsNotNone(plist)
+                    assert plist is not None
+                    self.assertEqual(plist.title, "Projects")
+                    self.assertEqual(plist.kind, "help")
+                    self.assertIn("Remote Workspace", plist.body)
+                    self.assertIn("1 chat(s)", plist.body)
+
+                    await execute_command(app, '/project-info "Remote Workspace"')
+                    pinfo = app.workspace.focused.ephemeral_card
+                    self.assertIsNotNone(pinfo)
+                    assert pinfo is not None
+                    self.assertEqual(pinfo.kind, "help")
+                    self.assertIn("Keep answers concise.", pinfo.body)
+                    self.assertIn("brief.txt", pinfo.body)
+                    self.assertIn("Proj Thread", pinfo.body)
+
+                    # In-memory /chat-open and /project-info completions include project details
+                    chat_ac = await build_slash_picker(app, "/chat-open ", len("/chat-open "))
+                    self.assertIsNotNone(chat_ac)
+                    assert chat_ac is not None
+                    self.assertTrue(
+                        any(
+                            o.label == "Proj Thread" and "Remote Workspace" in o.detail
+                            for o in chat_ac.items
+                        )
+                    )
+                    proj_ac = await build_slash_picker(app, "/project-info ", len("/project-info "))
+                    self.assertIsNotNone(proj_ac)
+                    assert proj_ac is not None
+                    self.assertTrue(any(o.label == "Remote Workspace" for o in proj_ac.items))
+
+                    # Live refresh of open /model picker when background sync sees a new model
+                    await execute_command(app, "/model")
+                    self.assertIsNotNone(app.picker.model)
+                    assert app.picker.model is not None
+                    self.assertEqual(app.picker.model.mode, "model")
+                    prov.models._models.append(
+                        ModelRef(provider=acc.provider, id="gpt-5-pro", name="GPT-5 Pro")
+                    )
+                    await app.run_background_sync(account_key=acc.key, notify=False)
+                    await pilot.pause()
+                    self.assertIsNotNone(app.picker.model)
+                    assert app.picker.model is not None
+                    self.assertIn(f"{acc.key}:gpt-5-pro", {o.id for o in app.picker.model.items})
+                    app.picker.show_model(None)
+
+                    # Live refresh of open Projects card via non-blocking /sync
+                    await execute_command(app, "/project-list")
+                    await prov.projects.create("Added Project", instruction="Extra rules")
+                    await execute_command(app, "/sync")
+                    if app._sync_bg_task is not None:
+                        await app._sync_bg_task
+                    await pilot.pause()
+                    updated_card = app.workspace.focused.ephemeral_card
+                    self.assertIsNotNone(updated_card)
+                    assert updated_card is not None
+                    self.assertIn("Added Project", updated_card.body)
+
+                    # Open synced chat and live-sync remote title + new message without blocking
+                    await execute_command(app, "/chat-open Proj Thread")
+                    await pilot.pause()
+                    pane = app.workspace.focused
+                    self.assertIsNotNone(pane.chat_id)
+                    assert pane.chat_id is not None
+                    self.assertTrue(any("hello inside project" in m.text for m in pane.messages))
+
+                    await remote_proj_chat.rename("Proj Thread Renamed")
+                    op2 = await remote_proj_chat.responses.create("later remote turn")
+                    await op2.wait()
+                    self.assertTrue(await backend.chats.sync_chat(pane.chat_id))
+                    await pilot.pause()
+                    self.assertEqual(pane.chat_title, "Proj Thread Renamed")
+                    self.assertTrue(any("later remote turn" in m.text for m in pane.messages))
+
 
 if __name__ == "__main__":
     unittest.main()
