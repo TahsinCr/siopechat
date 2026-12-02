@@ -369,6 +369,10 @@ Screen {{
     layout: vertical;
 }}
 
+Screen > .screen--selection {{
+    background: {bg_select};
+}}
+
 #main-row {{
     width: 100%;
     height: 1fr;
