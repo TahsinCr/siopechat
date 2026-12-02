@@ -820,16 +820,16 @@ async def _complete_pane_focus(ctx: ArgCtx) -> PickerModel | None:
     return ctx.make_picker("/pane-focus options", _filter_candidates(ctx, cands))
 
 
-async def _complete_shortcuts(ctx: ArgCtx) -> PickerModel | None:
+async def _complete_shortcut_edit(ctx: ArgCtx) -> PickerModel | None:
     if ctx.arg_index == 0:
         caps = ctx.app.capabilities_for(ctx.pane.account_key)
         cands = [(c.name, ctx.app.lang.cmd(c.name).desc, False) for c in available_commands(caps)]
-        cands.extend((p, "pane navigation", False) for p in PANE_NAV_ACTIONS)
-        return ctx.make_picker("/shortcuts action", _filter_candidates(ctx, cands))
+        cands.extend((p, ctx.app.lang.t(f"shortcut_act_{p}"), False) for p in PANE_NAV_ACTIONS)
+        return ctx.make_picker("/shortcut-edit action", _filter_candidates(ctx, cands))
     if ctx.arg_index == 1:
         return ctx.make_picker(
-            "/shortcuts key",
-            _filter_candidates(ctx, [("clear", "Remove shortcut binding", False)]),
+            "/shortcut-edit key",
+            _filter_candidates(ctx, [("clear", ctx.app.lang.t("shortcut_clear_existing"), False)]),
         )
     return None
 
@@ -880,7 +880,7 @@ _ARG_COMPLETERS: dict[str, ArgCompleter] = {
     "search": _complete_search,
     "select": _complete_select,
     "pane-focus": _complete_pane_focus,
-    "shortcuts": _complete_shortcuts,
+    "shortcut-edit": _complete_shortcut_edit,
     "tag-remove": _complete_tag_remove,
 }
 

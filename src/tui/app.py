@@ -840,7 +840,7 @@ class SiopeApp(App[None]):
             if opt is None:
                 return False
             if opt.disabled:
-                self.notify_toast("Locked system shortcut cannot be modified.")
+                self.notify_toast(self.lang.t("shortcut_locked_toast"))
                 return True
             if model.on_accept is not None:
                 res = model.on_accept(opt)
@@ -1452,11 +1452,21 @@ class SiopeApp(App[None]):
 
     def open_settings_picker(self, *, general_only: bool = False) -> None:
         opts = [
-            PickerOption(id="theme", label="Theme", detail=self.app_theme.name, payload="theme"),
-            PickerOption(id="lang", label="Language", detail=self.lang.locale, payload="lang"),
+            PickerOption(
+                id="theme",
+                label=self.lang.t("settings_theme"),
+                detail=self.app_theme.name,
+                payload="theme",
+            ),
+            PickerOption(
+                id="lang",
+                label=self.lang.t("settings_language"),
+                detail=self.lang.locale,
+                payload="lang",
+            ),
             PickerOption(
                 id="thinking",
-                label="Show Thinking",
+                label=self.lang.t("settings_thinking"),
                 detail="on" if self.show_thinking else "off",
                 payload="thinking",
             ),
@@ -1465,23 +1475,27 @@ class SiopeApp(App[None]):
             opts.append(
                 PickerOption(
                     id="accounts",
-                    label="Accounts",
-                    detail="list configured",
+                    label=self.lang.t("settings_accounts"),
+                    detail=self.lang.t("settings_accounts_detail"),
                     payload="account-list",
                 )
             )
             opts.append(
                 PickerOption(
-                    id="shortcuts",
-                    label="Shortcuts",
-                    detail="customize bindings",
-                    payload="shortcuts",
+                    id="shortcut-edit",
+                    label=self.lang.t("settings_shortcuts"),
+                    detail=self.lang.t("settings_shortcuts_detail"),
+                    payload="shortcut-edit",
                 )
             )
         self.picker.show_model(
             PickerModel(
                 mode="settings_menu",
-                title="General Settings" if general_only else "Settings",
+                title=(
+                    self.lang.t("settings_general_title")
+                    if general_only
+                    else self.lang.t("settings_title")
+                ),
                 items=opts,
                 on_accept=lambda opt: self._on_settings_option(str(opt.payload)),
             )
@@ -1495,12 +1509,17 @@ class SiopeApp(App[None]):
         all_bindable = sorted(set(COMMAND_BY_NAME.keys()) | set(PANE_NAV_ACTIONS))
         assigned = [a for a in all_bindable if self.shortcuts.key_for(a)]
         unassigned = [a for a in all_bindable if not self.shortcuts.key_for(a)]
+        unassigned_lbl = self.lang.t("shortcut_unassigned")
         items = [
             PickerOption(
                 id=act,
                 label=act if ":" in act or act.startswith("pane_") else f"/{act}",
-                detail=self.lang.cmd(act).desc if act in COMMAND_BY_NAME else "pane navigation",
-                right_hint=self.shortcuts.key_for(act) or "unassigned",
+                detail=(
+                    self.lang.cmd(act).desc
+                    if act in COMMAND_BY_NAME
+                    else self.lang.t(f"shortcut_act_{act}")
+                ),
+                right_hint=self.shortcuts.key_for(act) or unassigned_lbl,
                 active=bool(self.shortcuts.key_for(act)),
                 payload=act,
             )
@@ -1510,7 +1529,11 @@ class SiopeApp(App[None]):
             PickerOption(
                 id=f"locked:{key_label}",
                 label=key_label,
-                detail=desc,
+                detail=(
+                    self.lang.t(f"shortcut_key_{key_label}")
+                    if self.lang.t(f"shortcut_key_{key_label}") != f"shortcut_key_{key_label}"
+                    else desc
+                ),
                 right_hint=key_label,
                 disabled=True,
             )
@@ -1519,7 +1542,7 @@ class SiopeApp(App[None]):
         self.picker.show_model(
             PickerModel(
                 mode="settings_shortcuts",
-                title="Shortcuts (select action to bind · /shortcuts-list for full card)",
+                title=self.lang.t("shortcut_picker_title"),
                 items=items,
                 on_accept=self._on_shortcut_action_selected,
             )
@@ -1538,22 +1561,36 @@ class SiopeApp(App[None]):
         act = str(self._shortcut_capture["action"])
         cand = self._shortcut_capture.get("candidate")
         label = act if act in PANE_NAV_ACTIONS else f"/{act}"
-        cur = self.shortcuts.key_for(act) or "unassigned"
+        cur = self.shortcuts.key_for(act) or self.lang.t("shortcut_unassigned")
         if cand:
-            q = f"Bind {label} → [{cand}]?  Enter: confirm · Esc: retry"
+            q = self.lang.t("shortcut_capture_prompt_cand", label=label, cand=cand)
             opts = [
-                PickerOption(id="confirm", label=f"Confirm [{cand}]", kind="yes", payload=cand),
-                PickerOption(id="retry", label="Retry / clear", kind="no", payload=None),
+                PickerOption(
+                    id="confirm",
+                    label=self.lang.t("shortcut_confirm", cand=cand),
+                    kind="yes",
+                    payload=cand,
+                ),
+                PickerOption(
+                    id="retry",
+                    label=self.lang.t("shortcut_retry"),
+                    kind="no",
+                    payload=None,
+                ),
             ]
         else:
-            q = f"Press new key combo for {label} (current: {cur}) · Backspace: clear · Esc: cancel"
+            q = self.lang.t("shortcut_capture_prompt_wait", label=label, cur=cur)
             opts = [
-                PickerOption(id="clear", label="Clear existing shortcut", payload="clear"),
+                PickerOption(
+                    id="clear",
+                    label=self.lang.t("shortcut_clear_existing"),
+                    payload="clear",
+                ),
             ]
         self.picker.show_model(
             PickerModel(
                 mode="shortcut_capture",
-                title=f"Shortcut Capture ({label})",
+                title=self.lang.t("shortcut_capture_title", label=label),
                 question=q,
                 items=opts,
                 on_accept=lambda opt: self._finish_shortcut_capture(opt),
@@ -1569,7 +1606,7 @@ class SiopeApp(App[None]):
             self.picker.show_model(None)
             self.shortcuts.clear(act)
             await self.persist_shortcuts()
-            self.notify_toast(f"Cleared shortcut for {act}")
+            self.notify_toast(self.lang.t("shortcut_cleared_toast", action=act))
             return
         if opt.id == "retry":
             self._shortcut_capture["candidate"] = None
@@ -1585,7 +1622,7 @@ class SiopeApp(App[None]):
             self.notify_toast(msg)
             return
         await self.persist_shortcuts()
-        self.notify_toast(f"Bound {act} → {msg}")
+        self.notify_toast(self.lang.t("shortcut_bound_toast", action=act, key=msg))
 
     def _handle_shortcut_capture_key(self, raw_key: str) -> bool:
         if (
@@ -1620,7 +1657,7 @@ class SiopeApp(App[None]):
         if nk in {"up", "down", "tab"}:
             return True
         if nk in SYSTEM_LOCKED_KEYS:
-            self.notify_toast(f"Key '{nk}' is reserved by system shortcuts.")
+            self.notify_toast(self.lang.t("shortcut_reserved_toast", key=nk))
             return True
         self._shortcut_capture["candidate"] = nk
         self._refresh_shortcut_capture_picker()

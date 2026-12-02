@@ -281,9 +281,9 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                         )
 
                     # Customizable pane navigation shortcut + persistent clear
-                    await execute_command(app, "/shortcuts pane_next ctrl+n")
+                    await execute_command(app, "/shortcut-edit pane_next ctrl+n")
                     self.assertEqual(app.shortcuts.key_for("pane_next"), "ctrl+n")
-                    await execute_command(app, "/shortcuts pane_next clear")
+                    await execute_command(app, "/shortcut-edit pane_next clear")
                     self.assertEqual(app.shortcuts.key_for("pane_next"), "")
                     saved_sc = backend.settings.get().extra.get("shortcuts", {})
                     self.assertEqual(saved_sc.get("pane_next"), "")
@@ -406,14 +406,14 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await execute_command(app, "/chat-older")
                     self.assertGreater(len(pane.messages), before_count)
 
-                    # /shortcuts-reset restores default bindings persistently
-                    await execute_command(app, "/shortcuts sidebar alt+x")
+                    # /shortcut-reset restores default bindings persistently
+                    await execute_command(app, "/shortcut-edit sidebar alt+x")
                     self.assertEqual(app.shortcuts.key_for("sidebar"), "alt+x")
-                    await execute_command(app, "/shortcuts-reset")
+                    await execute_command(app, "/shortcut-reset")
                     self.assertEqual(app.shortcuts.key_for("sidebar"), "ctrl+b")
 
-                    # /shortcuts lists locked system shortcuts as disabled + unassigned actions
-                    await execute_command(app, "/shortcuts")
+                    # /shortcut-edit lists system shortcuts as disabled + unassigned actions
+                    await execute_command(app, "/shortcut-edit")
                     self.assertIsNotNone(app.picker.model)
                     assert app.picker.model is not None
                     locked_opts = [o for o in app.picker.model.items if o.disabled]
@@ -422,18 +422,29 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(any(o.id == "model" for o in app.picker.model.items))
                     app.picker.show_model(None)
 
-                    # /shortcuts-list renders complete /help-style card in chat
-                    await execute_command(app, "/shortcuts-list")
+                    # /shortcut and /shortcut-list render complete /help-style card in chat without [locked]
+                    await execute_command(app, "/shortcut")
                     sc_card = app.workspace.focused.ephemeral_card
                     self.assertIsNotNone(sc_card)
                     assert sc_card is not None
                     self.assertEqual(sc_card.kind, "help")
+                    self.assertNotIn("[locked]", sc_card.body)
                     self.assertIn("ctrl+1..9", sc_card.body)
                     self.assertIn("/model", sc_card.body)
                     self.assertIn("/sidebar", sc_card.body)
 
-                    # Interactive key capture via `/shortcuts model`: press key -> Esc retry -> press key -> Enter confirm
-                    await execute_command(app, "/shortcuts model")
+                    # Turkish localization translates shortcut descriptions while preserving keys & commands
+                    await execute_command(app, "/lang tr")
+                    await execute_command(app, "/shortcut-list")
+                    tr_card = app.workspace.focused.ephemeral_card
+                    assert tr_card is not None
+                    self.assertIn("Klavye Kısayolları", tr_card.body)
+                    self.assertIn("ctrl+1..9", tr_card.body)
+                    self.assertIn("/shortcut-edit", tr_card.body)
+                    await execute_command(app, "/lang en")
+
+                    # Interactive key capture via `/shortcut-edit model`: press key -> Esc retry -> press key -> Enter confirm
+                    await execute_command(app, "/shortcut-edit model")
                     self.assertIsNotNone(app.picker.model)
                     assert app.picker.model is not None
                     self.assertEqual(app.picker.model.mode, "shortcut_capture")

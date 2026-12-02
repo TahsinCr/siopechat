@@ -279,43 +279,42 @@ async def _h_lang(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -
 
 def format_shortcuts_card(app: SiopeApp) -> str:
     """Render full /help-style shortcut reference with customizable and locked bindings."""
+    unassigned = app.lang.t("shortcut_unassigned")
     lines: list[str] = [
-        "# Keyboard Shortcuts",
+        f"# {app.lang.t('shortcuts_card_title')}",
         "",
-        "## Locked System, Effort & Split Shortcuts",
+        f"## {app.lang.t('shortcuts_locked_heading')}",
         "",
     ]
-    for key_label, desc in LOCKED_KEY_DESCRIPTIONS.items():
-        lines.append(f"- **`{key_label}`** `[locked]` — {desc}")
+    for key_label, fallback_desc in LOCKED_KEY_DESCRIPTIONS.items():
+        desc = app.lang.t(f"shortcut_key_{key_label}")
+        if desc == f"shortcut_key_{key_label}":
+            desc = fallback_desc
+        lines.append(f"- **`{key_label}`** — {desc}")
 
-    lines.extend(["", "## Pane Navigation (Customizable)", ""])
+    lines.extend(["", f"## {app.lang.t('shortcuts_pane_heading')}", ""])
     for act in PANE_NAV_ACTIONS:
-        bound = app.shortcuts.key_for(act) or "unassigned"
-        lines.append(f"- **`{act}`** — `[{bound}]`")
+        bound = app.shortcuts.key_for(act) or unassigned
+        act_desc = app.lang.t(f"shortcut_act_{act}")
+        lines.append(f"- **`{act}`** `[{bound}]` — {act_desc}")
 
-    lines.extend(["", "## Action Shortcuts (Customizable)", ""])
+    lines.extend(["", f"## {app.lang.t('shortcuts_action_heading')}", ""])
     for cmd in COMMAND_BY_NAME.values():
-        bound = app.shortcuts.key_for(cmd.name) or "unassigned"
+        bound = app.shortcuts.key_for(cmd.name) or unassigned
         desc = app.lang.cmd(cmd.name).desc
         lines.append(f"- **`/{cmd.name}`** `[{bound}]` — {desc}")
 
-    lines.extend(
-        [
-            "",
-            "Run `/shortcuts` or `/shortcuts <action>` to capture a new key combo, "
-            "or `/shortcuts-reset` to restore defaults.",
-        ]
-    )
+    lines.extend(["", app.lang.t("shortcuts_footer_hint")])
     return "\n".join(lines)
 
 
-async def _h_shortcuts(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
+async def _h_shortcut_edit(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
     if not args:
         app.open_shortcuts_picker()
         return
     action = args[0].lstrip("/").lower()
     if not is_bindable_action(action, COMMAND_BY_NAME):
-        app.notify_toast(f"Unknown action: {action}")
+        app.notify_toast(app.lang.t("shortcut_unknown_action", action=action))
         return
     if len(args) == 1:
         app.open_shortcut_capture(action)
@@ -323,30 +322,30 @@ async def _h_shortcuts(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[st
     if args[1].lower() in {"clear", "none"}:
         app.shortcuts.clear(action)
         await app.persist_shortcuts()
-        app.notify_toast(f"Cleared shortcut for {action}")
+        app.notify_toast(app.lang.t("shortcut_cleared_toast", action=action))
         return
     ok, msg = app.shortcuts.assign(action, args[1])
     if not ok:
         app.notify_toast(msg)
         return
     await app.persist_shortcuts()
-    app.notify_toast(f"Bound /{action} → {msg}")
+    app.notify_toast(app.lang.t("shortcut_bound_toast", action=f"/{action}", key=msg))
 
 
-async def _h_shortcuts_list(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
+async def _h_shortcut_list(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
     pane.ephemeral_card = EphemeralCard(
-        title="Keyboard Shortcuts (/shortcuts-list)",
+        title=f"{app.lang.t('shortcuts_card_title')} (/shortcut-list)",
         body=format_shortcuts_card(app),
         kind="help",
     )
     app.sync_ui()
 
 
-async def _h_shortcuts_reset(app: SiopeApp, _pane: PaneState, _cmd: str, _args: list[str]) -> None:
+async def _h_shortcut_reset(app: SiopeApp, _pane: PaneState, _cmd: str, _args: list[str]) -> None:
     app.shortcuts.reset_defaults()
     await app.persist_shortcuts()
     app.sync_ui()
-    app.notify_toast("Reset all shortcuts to defaults.")
+    app.notify_toast(app.lang.t("shortcut_reset_toast"))
 
 
 async def _h_sync(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
@@ -1408,9 +1407,10 @@ HANDLERS: dict[str, CommandHandler] = {
     "general": _h_settings,
     "theme": _h_theme,
     "lang": _h_lang,
-    "shortcuts": _h_shortcuts,
-    "shortcuts-list": _h_shortcuts_list,
-    "shortcuts-reset": _h_shortcuts_reset,
+    "shortcut": _h_shortcut_list,
+    "shortcut-list": _h_shortcut_list,
+    "shortcut-edit": _h_shortcut_edit,
+    "shortcut-reset": _h_shortcut_reset,
     "sync": _h_sync,
     "update": _h_update,
     "account": _h_account,
