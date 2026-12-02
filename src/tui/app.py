@@ -1341,6 +1341,7 @@ class SiopeApp(App[None]):
 
     async def action_toggle_sidebar(self) -> None:
         self.sidebar.is_open = not self.sidebar.is_open
+        self.sidebar.step_animation()
         if self.sidebar.is_open:
             await self._enforce_workspace_bounds()
         self.sync_ui()

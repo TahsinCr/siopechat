@@ -40,7 +40,7 @@ class RightSidebar(VerticalScroll):
             return False
         if self.is_open and not self.has_class("visible"):
             self.add_class("visible")
-        step = 19
+        step = 24
         if self._current_width < target:
             self._current_width = min(target, self._current_width + step)
         else:
