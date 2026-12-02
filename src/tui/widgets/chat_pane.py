@@ -261,8 +261,8 @@ class ChatPaneView(VerticalScroll):
                 return 0, 0, 20, 0
         pane_w = max(24, pane_w)
         pane_h = max(8, pane_h)
-        col_width = max(18, pane_w - 2) if multi_pane else max(20, min(96, pane_w - 4))
-        left_pad = 1 if multi_pane else max(0, (pane_w - col_width) // 2)
+        col_width = max(18, pane_w - 2) if multi_pane else max(20, pane_w - 6)
+        left_pad = 1 if multi_pane else max(2, (pane_w - col_width) // 2)
         return pane_w, pane_h, col_width, left_pad
 
     async def on_click(self, event: events.Click) -> None:

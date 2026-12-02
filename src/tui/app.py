@@ -818,6 +818,7 @@ class SiopeApp(App[None]):
         del event
         await self._enforce_workspace_bounds()
         self.sync_ui()
+        self.call_after_refresh(self.sync_ui)
 
     async def _enforce_workspace_bounds(self) -> None:
         w, h = self._workspace_dimensions()
