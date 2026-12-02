@@ -29,6 +29,7 @@ def rich_style(
     italic: bool = False,
     dim: bool = False,
     underline: bool = False,
+    strike: bool = False,
 ) -> Style:
     """Create a Rich Style from theme RGB tuples."""
     return Style(
@@ -38,6 +39,7 @@ def rich_style(
         italic=italic,
         dim=dim,
         underline=underline,
+        strike=strike,
     )
 
 
