@@ -359,6 +359,7 @@ class ChatPaneView(Vertical):
         self._last_body_sig: tuple[object, ...] | None = None
         self._last_chat_id: str | None = None
         self._last_msg_count: int = 0
+        self._last_turn_offsets: list[int] = []
         self._frame_idx = 0
 
     def compose(self):
@@ -652,7 +653,10 @@ class ChatPaneView(Vertical):
         body_w = max(1, pane_w - (2 if self._minimap.display else 0))
         self._body.set_lines(all_lines, width=body_w)
 
-        # Scroll to top for cards; preserve user scroll position on resize unless pinned to bottom
+        old_turn_offsets = self._last_turn_offsets
+        self._last_turn_offsets = list(turn_offsets)
+
+        # Scroll to top for cards; preserve exact turn-anchored scroll position unless pinned to bottom
         if card is not None and not turns:
             self.scroll_home(animate=False)
             self.call_after_refresh(self.scroll_home, animate=False)
@@ -666,9 +670,24 @@ class ChatPaneView(Vertical):
                 self.scroll_end(animate=False)
                 self.call_after_refresh(self.scroll_end, animate=False)
             elif prev_max_scroll > 0:
-                ratio = old_scroll_y / prev_max_scroll
-                new_max = max(0, len(all_lines) - pane_h)
-                target_y = round(ratio * new_max)
+                if (
+                    old_turn_offsets
+                    and len(old_turn_offsets) == len(turn_offsets)
+                    and len(turn_offsets) > 0
+                ):
+                    anchor_idx = 0
+                    for idx, off in enumerate(old_turn_offsets):
+                        if off <= old_scroll_y + 1:
+                            anchor_idx = idx
+                        else:
+                            break
+                    delta_in_turn = old_scroll_y - old_turn_offsets[anchor_idx]
+                    new_max = max(0, len(all_lines) - pane_h)
+                    target_y = max(0, min(new_max, turn_offsets[anchor_idx] + delta_in_turn))
+                else:
+                    ratio = old_scroll_y / prev_max_scroll
+                    new_max = max(0, len(all_lines) - pane_h)
+                    target_y = round(ratio * new_max)
                 self.scroll_to(y=target_y, animate=False)
                 self.call_after_refresh(self.scroll_to, y=target_y, animate=False)
                 self._minimap.update_active_turn_for_scroll(

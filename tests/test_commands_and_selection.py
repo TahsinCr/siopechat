@@ -507,12 +507,12 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIsNone(app.picker.model)
                     self.assertEqual(app.shortcuts.key_for("model"), "ctrl+n")
 
-                    # Ctrl+R toggles both thinking traces and collapse_prompts together
+                    # Ctrl+R toggles thinking traces (on) and collapse_prompts (off) inversely
                     prev_th = app.show_thinking
                     await pilot.press("ctrl+r")
                     await pilot.pause()
                     self.assertEqual(app.show_thinking, not prev_th)
-                    self.assertEqual(app.workspace.focused.collapse_prompts, not prev_th)
+                    self.assertEqual(app.workspace.focused.collapse_prompts, not app.show_thinking)
 
                     # Ctrl+Left/Right move by word in composer without changing effort
                     app.composer.load_text("hello world")

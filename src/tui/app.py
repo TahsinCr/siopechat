@@ -1552,21 +1552,25 @@ class SiopeApp(App[None]):
 
     async def action_toggle_thinking(self) -> None:
         self.show_thinking = not self.show_thinking
+        for view in self.grid.pane_views.values():
+            view._show_thinking = self.show_thinking
         extra = dict(self.backend.settings.get().extra)
         extra["show_thinking"] = self.show_thinking
         await self.backend.settings.update(extra=extra)
-        self.sync_ui()
+        await self._resync_panes_offthread()
 
     async def action_toggle_details(self) -> None:
-        """Toggle both thinking trace visibility and long user prompt folding together."""
+        """Toggle thinking traces and long-prompt folding together without layout jumps."""
         pane = self.workspace.focused
-        new_state = not self.show_thinking
-        self.show_thinking = new_state
-        pane.collapse_prompts = new_state
+        new_show = not self.show_thinking
+        self.show_thinking = new_show
+        pane.collapse_prompts = not new_show
+        for view in self.grid.pane_views.values():
+            view._show_thinking = new_show
         extra = dict(self.backend.settings.get().extra)
         extra["show_thinking"] = self.show_thinking
         await self.backend.settings.update(extra=extra)
-        self.sync_ui()
+        await self._resync_panes_offthread()
 
     async def set_theme_name(self, name: str) -> None:
         self.app_theme = get_theme(name)
