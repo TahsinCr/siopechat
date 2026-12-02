@@ -61,6 +61,7 @@ DEFAULT_ACTION_SHORTCUTS: dict[str, str] = {
     "chat-new": "ctrl+t",
     "chat-temp": "alt+n",
     "chat-open": "ctrl+o",
+    "chat-close": "ctrl+w",
     "project-chat-open": "alt+o",
     "search": "ctrl+f",
     "model": "alt+m",
