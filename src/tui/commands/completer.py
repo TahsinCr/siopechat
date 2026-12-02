@@ -120,16 +120,16 @@ class CompletionCache:
             return ()
 
     async def get_chats(
-        self, backend: Any, account_key: str, *, limit: int = 200, prefer_cache: bool = True
+        self, backend: Any, account_key: str, *, limit: int = 5000, prefer_cache: bool = True
     ) -> tuple[Any, ...]:
         if limit <= 0:
             return ()
         cached = self._chats.get(account_key)
-        if prefer_cache and cached is not None and (limit <= 200 or len(cached) >= limit):
+        if prefer_cache and cached is not None and (limit <= 5000 or len(cached) >= limit):
             return cached[:limit]
         try:
             # The short chat picker and full completion list share one local snapshot.
-            page = await backend.chats.list(account_key, limit=max(200, limit), sync=False)
+            page = await backend.chats.list(account_key, limit=max(5000, limit), sync=False)
             items = tuple(page.items)
             self._chats[account_key] = items
             return items[:limit]
@@ -152,7 +152,7 @@ class CompletionCache:
     async def get_project_chats(
         self, backend: Any, account_key: str, project_id: str
     ) -> tuple[Any, ...]:
-        chats = await self.get_chats(backend, account_key, limit=200, prefer_cache=True)
+        chats = await self.get_chats(backend, account_key, limit=5000, prefer_cache=True)
         return tuple(c for c in chats if c.project_id == project_id)
 
     async def _ordered_enabled_account_keys(
@@ -180,7 +180,7 @@ class CompletionCache:
         self,
         backend: Any,
         *,
-        limit_per_account: int = 200,
+        limit_per_account: int = 5000,
         prefer_account: str | None = None,
     ) -> tuple[Any, ...]:
         keys = await self._ordered_enabled_account_keys(backend, prefer_account)
@@ -686,7 +686,7 @@ async def _complete_chat_open(ctx: ArgCtx) -> PickerModel | None:
     if ctx.arg_index != 0:
         return None
     chats = await ctx.app.completion_cache.get_all_chats(
-        ctx.app.backend, limit_per_account=200, prefer_account=ctx.pane.account_key
+        ctx.app.backend, limit_per_account=5000, prefer_account=ctx.pane.account_key
     )
     projs = await ctx.app.completion_cache.get_all_projects(
         ctx.app.backend, prefer_account=ctx.pane.account_key
@@ -1025,7 +1025,7 @@ async def build_at_picker(app: SiopeApp, text: str, cursor: int) -> PickerModel 
             chats = (
                 await app.completion_cache.get_project_chats(app.backend, pane.account_key, proj_id)
                 if proj_id
-                else await app.completion_cache.get_chats(app.backend, pane.account_key, limit=200)
+                else await app.completion_cache.get_chats(app.backend, pane.account_key, limit=5000)
             )
             for ch in chats:
                 if not q or q in ch.title.lower():

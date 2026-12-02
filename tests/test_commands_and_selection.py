@@ -33,8 +33,8 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
         backend = SimpleNamespace(chats=SimpleNamespace(list=read))
         cache = CompletionCache()
         self.assertEqual(await cache.get_chats(backend, "account", limit=25), records[:25])
-        self.assertEqual(await cache.get_chats(backend, "account", limit=200), records)
-        read.assert_awaited_once_with("account", limit=200, sync=False)
+        self.assertEqual(await cache.get_chats(backend, "account", limit=5000), records)
+        read.assert_awaited_once_with("account", limit=5000, sync=False)
 
     async def test_help_selection_search_artifacts_and_account_dedupe(self) -> None:
         os.environ["SIOPECHAT_NO_BROWSER"] = "1"

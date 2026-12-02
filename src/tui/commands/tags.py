@@ -273,7 +273,7 @@ async def _find_chat_id(
             if p.name.lower() == project_name.lower():
                 proj_id = p.id
                 break
-    page = await backend.chats.list(account_key, project_id=proj_id, limit=100, sync=False)
+    page = await backend.chats.list(account_key, project_id=proj_id, limit=5000, sync=False)
     for item in page.items:
         if item.title.lower() == chat_title.lower():
             return item.id

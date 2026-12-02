@@ -877,7 +877,7 @@ async def _h_download_remove(app: SiopeApp, _pane: PaneState, _cmd: str, args: l
 
 async def _h_chat_list(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
     chats = await app.completion_cache.get_all_chats(
-        app.backend, limit_per_account=25, prefer_account=pane.account_key
+        app.backend, limit_per_account=5000, prefer_account=pane.account_key
     )
     projs = await app.completion_cache.get_all_projects(
         app.backend, prefer_account=pane.account_key
@@ -953,7 +953,7 @@ async def _h_chat_open(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str
         return
     query_name = " ".join(args)
     chats = await app.completion_cache.get_all_chats(
-        app.backend, limit_per_account=200, prefer_account=pane.account_key
+        app.backend, limit_per_account=5000, prefer_account=pane.account_key
     )
     match = next(
         (c for c in chats if c.id == query_name or c.title.lower() == query_name.lower()),
@@ -972,7 +972,7 @@ async def _h_chat_rename(app: SiopeApp, pane: PaneState, _cmd: str, args: list[s
     updated = await app.backend.chats.rename(pane.chat_id, " ".join(args))
     pane.chat_title = updated.title
     if pane.account_key:
-        page = await app.backend.chats.list(pane.account_key, limit=200, sync=False)
+        page = await app.backend.chats.list(pane.account_key, limit=5000, sync=False)
         app.completion_cache.set_chats(pane.account_key, page.items)
     app.notify_toast(f"Renamed chat to {updated.title}.")
     app.sync_ui()
@@ -991,7 +991,7 @@ async def _h_chat_delete(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[
     pane.oldest_ordinal = None
     pane.selected_turn_index = None
     if acc_key:
-        page = await app.backend.chats.list(acc_key, limit=200, sync=False)
+        page = await app.backend.chats.list(acc_key, limit=5000, sync=False)
         app.completion_cache.set_chats(acc_key, page.items)
     app.notify_toast("Deleted chat.")
     app.sync_ui()
@@ -1007,7 +1007,7 @@ async def _h_chat_move(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str
         return
     updated = await app.backend.chats.move_to_project(pane.chat_id, proj.id)
     pane.apply_summary(updated, project_name=proj.name)
-    page = await app.backend.chats.list(pane.account_key, limit=200, sync=False)
+    page = await app.backend.chats.list(pane.account_key, limit=5000, sync=False)
     app.completion_cache.set_chats(pane.account_key, page.items)
     app.notify_toast(f"Moved chat to {proj.name}.")
     app.sync_ui()
@@ -1117,7 +1117,7 @@ async def apply_turn_action(app: SiopeApp, cmd: str, arg_text: str = "") -> None
         )
         pane.selected_turn_index = None
         if pane.account_key:
-            page = await app.backend.chats.list(pane.account_key, limit=200, sync=False)
+            page = await app.backend.chats.list(pane.account_key, limit=5000, sync=False)
             app.completion_cache.set_chats(pane.account_key, page.items)
         await app.load_chat_into_pane(pane.pane_id, new_summary.id)
         app.notify_toast(f"Branched into {new_summary.title}.")
@@ -1176,7 +1176,7 @@ async def _h_project_list(app: SiopeApp, pane: PaneState, _cmd: str, _args: list
         app.backend, prefer_account=pane.account_key
     )
     chats = await app.completion_cache.get_all_chats(
-        app.backend, limit_per_account=200, prefer_account=pane.account_key
+        app.backend, limit_per_account=5000, prefer_account=pane.account_key
     )
     pane.ephemeral_card = EphemeralCard(
         title="Projects", body=format_projects_card(app, projects, chats), kind="help"

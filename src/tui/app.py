@@ -204,7 +204,7 @@ class SiopeApp(App[None]):
         return updated
 
     async def _load_chats_catalog(self, account_key: str) -> None:
-        page = await self.backend.chats.list(account_key, limit=200, sync=False)
+        page = await self.backend.chats.list(account_key, limit=5000, sync=False)
         self.completion_cache.set_chats(account_key, page.items)
 
     async def _refresh_local_catalog_for(self, account_key: str) -> None:
@@ -311,7 +311,7 @@ class SiopeApp(App[None]):
             self.backend, prefer_account=focused.account_key
         )
         chats = await self.completion_cache.get_all_chats(
-            self.backend, limit_per_account=200, prefer_account=focused.account_key
+            self.backend, limit_per_account=5000, prefer_account=focused.account_key
         )
         if self.workspace.focused is not focused or focused.ephemeral_card is not card:
             return False
