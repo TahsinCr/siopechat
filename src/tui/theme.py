@@ -475,6 +475,13 @@ ComposerWidget, ComposerWidget:focus {{
     padding: 0;
     background: {bg_base};
     color: {text_fg};
+    scrollbar-background: {bg_base};
+    scrollbar-background-hover: {bg_base};
+    scrollbar-background-active: {bg_base};
+    scrollbar-color: {border};
+    scrollbar-color-hover: {accent_dim};
+    scrollbar-color-active: {accent};
+    scrollbar-size-vertical: 1;
 }}
 
 StatusBarWidget {{
