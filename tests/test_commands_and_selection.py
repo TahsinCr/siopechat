@@ -618,7 +618,9 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     assert pco_c is not None
                     self.assertEqual([o.label for o in pco_c.items], ["Proj Thread"])
 
-                    await execute_command(app, '/project-chat-open "Remote Workspace" "Proj Thread"')
+                    await execute_command(
+                        app, '/project-chat-open "Remote Workspace" "Proj Thread"'
+                    )
                     await pilot.pause()
                     self.assertIsNotNone(app.workspace.focused.chat_id)
                     self.assertEqual(app.workspace.focused.project_name, "Remote Workspace")
@@ -665,6 +667,56 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.pause()
                     self.assertEqual(pane.chat_title, "Proj Thread Renamed")
                     self.assertTrue(any("later remote turn" in m.text for m in pane.messages))
+
+                    # Cross-account /chat-open & /project-chat-open list all accounts regardless of active model,
+                    # and opening a chat sets pane model/effort from last response or provider default.
+                    acc2 = await backend.accounts.add_from_cookies(
+                        WebAIProviderType.CLAUDE,
+                        {"session": "tok2"},
+                        label="work",
+                    )
+                    await backend.accounts.set_preferences(
+                        acc2.key, default_model="claude-sonnet-4", default_effort="high"
+                    )
+                    app.completion_cache.invalidate()
+                    empty_claude_chat = await backend.chats.create(acc2.key, title="Empty Claude")
+                    resp_chat = await backend.chats.create(acc.key, title="Modelled Chat")
+                    async for _ in backend.messages.send(
+                        resp_chat.id, "hi", model="gpt-5-mini", effort="low"
+                    ):
+                        pass
+
+                    # Switch active pane to Claude account first
+                    await execute_command(app, "/chat-new")
+                    app.workspace.focused.account_key = acc2.key
+                    app.workspace.focused.provider = acc2.provider
+                    app.workspace.focused.model = "claude-sonnet-4"
+                    await pilot.pause()
+                    self.assertEqual(app.workspace.focused.account_key, acc2.key)
+
+                    # Even with Claude active, /chat-open and /project-chat-open list ChatGPT chats & projects
+                    cross_chats = await build_slash_picker(app, "/chat-open ", len("/chat-open "))
+                    self.assertIsNotNone(cross_chats)
+                    assert cross_chats is not None
+                    self.assertTrue(any(o.label == "Modelled Chat" for o in cross_chats.items))
+                    cross_projs = await build_slash_picker(
+                        app, "/project-chat-open ", len("/project-chat-open ")
+                    )
+                    self.assertIsNotNone(cross_projs)
+                    assert cross_projs is not None
+                    self.assertTrue(any(o.label == "Remote Workspace" for o in cross_projs.items))
+
+                    # Opening chat with response selects response's model/effort
+                    await execute_command(app, '/chat-open "Modelled Chat"')
+                    await pilot.pause()
+                    self.assertEqual(app.workspace.focused.model, "gpt-5-mini")
+                    self.assertEqual(app.workspace.focused.effort, "low")
+
+                    # Opening empty chat selects provider account default model/effort
+                    await execute_command(app, f"/chat-open {empty_claude_chat.id}")
+                    await pilot.pause()
+                    self.assertEqual(app.workspace.focused.model, "claude-sonnet-4")
+                    self.assertEqual(app.workspace.focused.effort, "high")
 
                     # Switching themes clears previous composer TextArea bgcolor and emits no redundant toast
                     app.status_bar.set_toast("")

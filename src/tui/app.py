@@ -348,13 +348,18 @@ class SiopeApp(App[None]):
                             pane_updated = True
                 focused = self.workspace.focused
                 if (
-                    focused.account_key == acc_key
-                    and focused.ephemeral_card is not None
+                    focused.ephemeral_card is not None
                     and focused.ephemeral_card.title == "Projects"
                 ):
+                    all_projs = await self.completion_cache.get_all_projects(
+                        self.backend, prefer_account=focused.account_key
+                    )
+                    all_chats = await self.completion_cache.get_all_chats(
+                        self.backend, limit_per_account=200, prefer_account=focused.account_key
+                    )
                     focused.ephemeral_card = EphemeralCard(
                         title="Projects",
-                        body=format_projects_card(self, projects, chats_page.items),
+                        body=format_projects_card(self, all_projs, all_chats),
                         kind="help",
                     )
                     pane_updated = True
@@ -612,6 +617,44 @@ class SiopeApp(App[None]):
         self.status_bar.set_toast(message)
         self.sync_ui()
 
+    async def _apply_chat_model_and_effort(
+        self, pane: PaneState, account_key: str, messages: list[MessageRecord]
+    ) -> None:
+        """Select last response's model/effort, or fall back to account/provider defaults."""
+        chosen_model: str | None = None
+        chosen_effort: str | None = None
+        for msg in reversed(messages):
+            if msg.role != "user" and msg.model:
+                chosen_model = msg.model
+                chosen_effort = msg.effort
+                break
+
+        models = self.completion_cache.get_models_cached(account_key)
+        if not models:
+            with contextlib.suppress(Exception):
+                models = await self.completion_cache.get_models(
+                    self.backend, account_key, prefer_cache=True
+                )
+
+        if chosen_model is not None:
+            if chosen_effort is None and models:
+                matched = next((m for m in models if m.id == chosen_model), None)
+                if matched is not None:
+                    chosen_effort = matched.default_effort
+        else:
+            accounts = await self.completion_cache.get_accounts(self.backend, prefer_cache=True)
+            acc = next((a for a in accounts if a.key == account_key), None)
+            if acc is not None and acc.default_model:
+                chosen_model = acc.default_model
+                chosen_effort = acc.default_effort
+            elif models:
+                chosen_model = models[0].id
+                chosen_effort = models[0].default_effort
+
+        if chosen_model is not None:
+            pane.model = chosen_model
+            pane.effort = chosen_effort
+
     async def load_chat_into_pane(
         self,
         pane_id: str,
@@ -640,6 +683,7 @@ class SiopeApp(App[None]):
                     break
         pane.apply_summary(window.chat, project_name=proj_name)
         pane.messages = list(window.messages)
+        await self._apply_chat_model_and_effort(pane, window.chat.account_key, pane.messages)
         pane.has_older = window.has_older
         pane.oldest_ordinal = window.oldest_ordinal
         pane.selected_turn_index = None

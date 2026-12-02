@@ -157,8 +157,17 @@ async def _resolve_account_key(app: SiopeApp, token: str) -> str:
     return token
 
 
-async def _resolve_project(app: SiopeApp, account_key: str, token: str) -> Any | None:
-    projects = await app.completion_cache.get_projects(app.backend, account_key)
+async def _resolve_project(
+    app: SiopeApp, account_key: str | None, token: str, *, all_accounts: bool = False
+) -> Any | None:
+    if all_accounts:
+        projects = await app.completion_cache.get_all_projects(
+            app.backend, prefer_account=account_key
+        )
+    elif account_key:
+        projects = await app.completion_cache.get_projects(app.backend, account_key)
+    else:
+        return None
     for p in projects:
         if p.id == token or p.name.lower() == token.lower():
             return p
@@ -856,10 +865,9 @@ async def _h_download_remove(app: SiopeApp, _pane: PaneState, _cmd: str, args: l
 
 
 async def _h_chat_list(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
-    if not pane.account_key:
-        app.notify_toast("No active account.")
-        return
-    chats = await app.completion_cache.get_chats(app.backend, pane.account_key, limit=25)
+    chats = await app.completion_cache.get_all_chats(
+        app.backend, limit_per_account=25, prefer_account=pane.account_key
+    )
     lines = [f"- `{c.title}` (`{c.id}`)" for c in chats] or ["(no saved chats)"]
     pane.ephemeral_card = EphemeralCard(title="Chats", body="\n".join(lines), kind="help")
     app.sync_ui()
@@ -908,11 +916,13 @@ async def _h_chat_older(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[s
 
 
 async def _h_chat_open(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    if not args or not pane.account_key:
+    if not args:
         app.notify_toast("Usage: /chat-open <chat_title_or_id>")
         return
     query_name = " ".join(args)
-    chats = await app.completion_cache.get_chats(app.backend, pane.account_key, limit=100)
+    chats = await app.completion_cache.get_all_chats(
+        app.backend, limit_per_account=200, prefer_account=pane.account_key
+    )
     match = next(
         (c for c in chats if c.id == query_name or c.title.lower() == query_name.lower()),
         None,
@@ -1130,11 +1140,12 @@ def format_projects_card(app: SiopeApp, projects: tuple[Any, ...], chats: tuple[
 
 
 async def _h_project_list(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
-    if not pane.account_key:
-        app.notify_toast("No active account.")
-        return
-    projects = await app.completion_cache.get_projects(app.backend, pane.account_key)
-    chats = await app.completion_cache.get_chats(app.backend, pane.account_key)
+    projects = await app.completion_cache.get_all_projects(
+        app.backend, prefer_account=pane.account_key
+    )
+    chats = await app.completion_cache.get_all_chats(
+        app.backend, limit_per_account=200, prefer_account=pane.account_key
+    )
     pane.ephemeral_card = EphemeralCard(
         title="Projects", body=format_projects_card(app, projects, chats), kind="help"
     )
@@ -1142,11 +1153,11 @@ async def _h_project_list(app: SiopeApp, pane: PaneState, _cmd: str, _args: list
 
 
 async def _h_project_info(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    if not pane.account_key or not args:
+    if not args:
         app.notify_toast("Usage: /project-info <project>")
         return
     target = " ".join(args)
-    proj = await _resolve_project(app, pane.account_key, target)
+    proj = await _resolve_project(app, pane.account_key, target, all_accounts=True)
     if proj is None:
         app.notify_toast(f"Project not found: {target}")
         return
@@ -1159,7 +1170,7 @@ async def _h_project_info(app: SiopeApp, pane: PaneState, _cmd: str, args: list[
     except Exception:
         atts = ()
     proj_chats = await app.completion_cache.get_project_chats(
-        app.backend, pane.account_key, fresh_proj.id
+        app.backend, fresh_proj.account_key, fresh_proj.id
     )
     lines = [
         f"## `{fresh_proj.name}`",
@@ -1187,16 +1198,16 @@ async def _h_project_info(app: SiopeApp, pane: PaneState, _cmd: str, args: list[
 
 
 async def _h_project_chat_list(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    if not pane.account_key or not args:
+    if not args:
         app.notify_toast("Usage: /project-chat-list <project>")
         return
     target = " ".join(args)
-    proj = await _resolve_project(app, pane.account_key, target)
+    proj = await _resolve_project(app, pane.account_key, target, all_accounts=True)
     if proj is None:
         app.notify_toast(f"Project not found: {target}")
         return
     proj_chats = await app.completion_cache.get_project_chats(
-        app.backend, pane.account_key, proj.id
+        app.backend, proj.account_key, proj.id
     )
     lines = [f"# {proj.name} — Chats", ""]
     if proj_chats:
@@ -1211,16 +1222,16 @@ async def _h_project_chat_list(app: SiopeApp, pane: PaneState, _cmd: str, args: 
 
 
 async def _h_project_chat_open(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    if not pane.account_key or len(args) < 2:
+    if len(args) < 2:
         app.notify_toast("Usage: /project-chat-open <project> <chat>")
         return
-    proj = await _resolve_project(app, pane.account_key, args[0])
+    proj = await _resolve_project(app, pane.account_key, args[0], all_accounts=True)
     if proj is None:
         app.notify_toast(f"Project not found: {args[0]}")
         return
     chat_query = " ".join(args[1:])
     proj_chats = await app.completion_cache.get_project_chats(
-        app.backend, pane.account_key, proj.id
+        app.backend, proj.account_key, proj.id
     )
     match = next(
         (c for c in proj_chats if c.id == chat_query or c.title.lower() == chat_query.lower()),

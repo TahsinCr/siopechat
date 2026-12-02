@@ -147,6 +147,44 @@ class CompletionCache:
         chats = await self.get_chats(backend, account_key, limit=200, prefer_cache=True)
         return tuple(c for c in chats if c.project_id == project_id)
 
+    async def _ordered_enabled_account_keys(
+        self, backend: Any, prefer_account: str | None = None
+    ) -> list[str]:
+        accounts = await self.get_accounts(backend, prefer_cache=True)
+        keys = [a.key for a in accounts if a.enabled]
+        if prefer_account and prefer_account in keys:
+            keys.remove(prefer_account)
+            keys.insert(0, prefer_account)
+        elif prefer_account and not keys:
+            keys = [prefer_account]
+        return keys
+
+    async def get_all_projects(
+        self, backend: Any, *, prefer_account: str | None = None
+    ) -> tuple[Any, ...]:
+        keys = await self._ordered_enabled_account_keys(backend, prefer_account)
+        if not keys:
+            return ()
+        groups = await asyncio.gather(*(self.get_projects(backend, k) for k in keys))
+        return tuple(p for sub in groups for p in sub)
+
+    async def get_all_chats(
+        self,
+        backend: Any,
+        *,
+        limit_per_account: int = 200,
+        prefer_account: str | None = None,
+    ) -> tuple[Any, ...]:
+        keys = await self._ordered_enabled_account_keys(backend, prefer_account)
+        if not keys:
+            return ()
+        groups = await asyncio.gather(
+            *(self.get_chats(backend, k, limit=limit_per_account) for k in keys)
+        )
+        items = [c for sub in groups for c in sub]
+        items.sort(key=lambda c: getattr(c, "updated_at", 0.0) or 0.0, reverse=True)
+        return tuple(items)
+
     async def get_tags(self, backend: Any) -> tuple[Any, ...]:
         if self._tags is not None and self._fresh(self._tags[0]):
             return self._tags[1]
@@ -527,11 +565,23 @@ async def _complete_lang(ctx: ArgCtx) -> PickerModel | None:
 
 
 async def _complete_project_cmd(ctx: ArgCtx) -> PickerModel | None:
-    if not ctx.pane.account_key:
+    if ctx.cmd_name == "chat-move":
+        if not ctx.pane.account_key:
+            return None
+        projects = await ctx.app.completion_cache.get_projects(
+            ctx.app.backend, ctx.pane.account_key
+        )
+    else:
+        projects = await ctx.app.completion_cache.get_all_projects(
+            ctx.app.backend, prefer_account=ctx.pane.account_key
+        )
+    if not projects:
         return None
-    projects = await ctx.app.completion_cache.get_projects(ctx.app.backend, ctx.pane.account_key)
+    multi_acc = len({p.account_key for p in projects}) > 1
     if ctx.arg_index == 0:
-        cands = [(p.name, p.id, True) for p in projects]
+        cands = [
+            (p.name, f"{p.account_key} · {p.id}" if multi_acc else p.id, True) for p in projects
+        ]
         return ctx.make_picker(
             f"/{ctx.cmd_name} options", _filter_candidates(ctx, cands), limit=None
         )
@@ -599,19 +649,33 @@ async def _complete_artifact(ctx: ArgCtx) -> PickerModel | None:
 
 
 async def _complete_chat_open(ctx: ArgCtx) -> PickerModel | None:
-    if not ctx.pane.account_key or ctx.arg_index != 0:
+    if ctx.arg_index != 0:
         return None
-    chats = await ctx.app.completion_cache.get_chats(
-        ctx.app.backend, ctx.pane.account_key, limit=200
+    chats = await ctx.app.completion_cache.get_all_chats(
+        ctx.app.backend, limit_per_account=200, prefer_account=ctx.pane.account_key
     )
-    projs = await ctx.app.completion_cache.get_projects(ctx.app.backend, ctx.pane.account_key)
+    projs = await ctx.app.completion_cache.get_all_projects(
+        ctx.app.backend, prefer_account=ctx.pane.account_key
+    )
+    accounts = await ctx.app.completion_cache.get_accounts(ctx.app.backend, prefer_cache=True)
+    acc_labels = {a.key: (a.label or a.provider) for a in accounts}
+    multi_acc = len([a for a in accounts if a.enabled]) > 1
     proj_names = {p.id: p.name for p in projs}
     items: list[PickerOption] = []
     for ch in chats:
         p_name = proj_names.get(ch.project_id, "") if ch.project_id else ""
-        if ctx.q and ctx.q not in ch.title.lower() and ctx.q not in p_name.lower():
+        acc_label = acc_labels.get(ch.account_key, ch.account_key)
+        if (
+            ctx.q
+            and ctx.q not in ch.title.lower()
+            and ctx.q not in p_name.lower()
+            and ctx.q not in acc_label.lower()
+        ):
             continue
-        detail = f"◇ {p_name}" if p_name else ch.id
+        if p_name:
+            detail = f"◇ {p_name} · {acc_label}" if multi_acc else f"◇ {p_name}"
+        else:
+            detail = f"{acc_label} · {ch.id}" if multi_acc else ch.id
         items.append(
             PickerOption(
                 id=ch.id,
@@ -625,19 +689,23 @@ async def _complete_chat_open(ctx: ArgCtx) -> PickerModel | None:
 
 
 async def _complete_project_chat_open(ctx: ArgCtx) -> PickerModel | None:
-    if not ctx.pane.account_key:
-        return None
-    projs = await ctx.app.completion_cache.get_projects(ctx.app.backend, ctx.pane.account_key)
+    projs = await ctx.app.completion_cache.get_all_projects(
+        ctx.app.backend, prefer_account=ctx.pane.account_key
+    )
+    multi_acc = len({p.account_key for p in projs}) > 1
     if ctx.arg_index == 0:
         items = [
             PickerOption(
                 id=p.id,
                 label=p.name,
-                detail=p.id,
+                detail=f"{p.account_key} · {p.id}" if multi_acc else p.id,
                 payload=ctx.payload(p.name, quote_if_spaces=True),
             )
             for p in projs
-            if not ctx.q or ctx.q in p.name.lower() or ctx.q in p.id.lower()
+            if not ctx.q
+            or ctx.q in p.name.lower()
+            or ctx.q in p.id.lower()
+            or ctx.q in p.account_key.lower()
         ]
         return ctx.make_picker("/project-chat-open [project]", items, limit=None)
     if ctx.prefix_tokens:
@@ -649,13 +717,13 @@ async def _complete_project_chat_open(ctx: ArgCtx) -> PickerModel | None:
         if proj is None:
             return None
         proj_chats = await ctx.app.completion_cache.get_project_chats(
-            ctx.app.backend, ctx.pane.account_key, proj.id
+            ctx.app.backend, proj.account_key, proj.id
         )
         items = [
             PickerOption(
                 id=ch.id,
                 label=ch.title,
-                detail=ch.id,
+                detail=f"{proj.account_key} · {ch.id}" if multi_acc else ch.id,
                 active=(ch.id == ctx.pane.chat_id),
                 payload=ctx.payload(ch.title, quote_if_spaces=True),
             )
