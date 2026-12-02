@@ -25,6 +25,13 @@ from ..theme import PROVIDERS, Theme, rich_style
 class ChatBodyView(Widget):
     """Virtualized line viewport: O(1) updates and O(visible_rows) rendering instead of Static."""
 
+    DEFAULT_CSS = """
+    ChatBodyView {
+        width: 1fr;
+        height: auto;
+    }
+    """
+
     can_focus = False
     allow_select = True
 
@@ -458,8 +465,10 @@ class ChatPaneView(VerticalScroll):
         # Scroll to top when viewing an ephemeral card (like /help); anchor selection; else follow bottom
         if card is not None and not turns:
             self.scroll_home(animate=False)
+            self.call_after_refresh(self.scroll_home, animate=False)
         elif state.selected_turn_index is None:
             self.scroll_end(animate=False)
+            self.call_after_refresh(self.scroll_end, animate=False)
 
     def _build_welcome_renderable(
         self,

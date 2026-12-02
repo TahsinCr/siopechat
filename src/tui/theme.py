@@ -381,7 +381,7 @@ ChatPaneView {{
     scrollbar-size-vertical: 1;
 }}
 
-ChatPaneView > Static {{
+ChatPaneView > Static, ChatPaneView > ChatBodyView {{
     background: {bg_base};
 }}
 
