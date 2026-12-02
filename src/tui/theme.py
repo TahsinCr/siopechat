@@ -374,6 +374,19 @@ ChatPaneView {{
     padding: 0;
     background: {bg_base};
     border: none;
+}}
+
+ChatPaneView .pane-split-row {{
+    width: 1fr;
+    height: 1fr;
+    background: {bg_base};
+}}
+
+ChatPaneView VerticalScroll {{
+    width: 1fr;
+    height: 100%;
+    padding: 0;
+    background: {bg_base};
     scrollbar-background: {bg_base};
     scrollbar-background-hover: {bg_base};
     scrollbar-background-active: {bg_base};
@@ -383,7 +396,7 @@ ChatPaneView {{
     scrollbar-size-vertical: 1;
 }}
 
-ChatPaneView > Static, ChatPaneView > ChatBodyView {{
+ChatPaneView Static, ChatPaneView ChatBodyView, ChatPaneView TurnMinimap {{
     background: {bg_base};
 }}
 

@@ -7,7 +7,7 @@ import textwrap
 from rich.segment import Segment
 from rich.text import Text
 from textual import events
-from textual.containers import VerticalScroll
+from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.geometry import Size
 from textual.message import Message
 from textual.selection import Selection
@@ -41,11 +41,6 @@ class ChatBodyView(Widget):
         self._content_width: int = 1
         self._strip_cache: dict[tuple[int, int], Strip] = {}
         self._plain_cache: str | None = None
-        self._turn_offsets: list[int] = []
-        self._active_turn_idx: int | None = None
-        self._viewport_h: int = 0
-        self._minimap_active_style = rich_style((215, 135, 255), bold=True)
-        self._minimap_dim_style = rich_style((105, 70, 145))
 
     def set_lines(self, lines: list[Text], *, width: int = 1) -> None:
         old_len = len(self._lines)
@@ -56,47 +51,6 @@ class ChatBodyView(Widget):
         self._plain_cache = None
         need_layout = len(lines) != old_len or self._content_width != old_w
         self.refresh(layout=need_layout)
-
-    def set_minimap(
-        self,
-        turn_offsets: list[int],
-        *,
-        viewport_h: int,
-        active_turn_idx: int | None,
-        theme: Theme,
-    ) -> None:
-        self._turn_offsets = turn_offsets
-        self._viewport_h = max(0, viewport_h)
-        self._active_turn_idx = active_turn_idx
-        self._minimap_active_style = rich_style(theme.accent_bright, bold=True)
-        self._minimap_dim_style = rich_style(theme.accent_dim)
-
-    def minimap_geometry(self) -> tuple[int, int] | None:
-        """Return (start_row, count) when turn ticks fit vertically in viewport, else None."""
-        count = len(self._turn_offsets)
-        if count <= 0 or self._viewport_h <= 2 or count > self._viewport_h - 2:
-            return None
-        start_row = (self._viewport_h - count) // 2
-        return start_row, count
-
-    def update_active_turn_for_scroll(
-        self, scroll_y: float, *, selected_turn_index: int | None
-    ) -> bool:
-        if not self._turn_offsets:
-            new_idx = None
-        elif selected_turn_index is not None and 0 <= selected_turn_index < len(self._turn_offsets):
-            new_idx = selected_turn_index
-        else:
-            y_pos = int(round(scroll_y)) + 2
-            new_idx = 0
-            for idx, off in enumerate(self._turn_offsets):
-                if off <= y_pos:
-                    new_idx = idx
-                else:
-                    break
-        changed = new_idx != self._active_turn_idx
-        self._active_turn_idx = new_idx
-        return changed
 
     def get_content_width(self, container: Size, viewport: Size) -> int:
         del container, viewport
@@ -145,21 +99,6 @@ class ChatBodyView(Widget):
                     if end < width:
                         parts.append(strip.crop(end, width))
                     strip = Strip.join(parts)
-
-        geom = self.minimap_geometry()
-        if geom is not None and width >= 4:
-            start_row, count = geom
-            scroll_y = int(round(getattr(self.parent, "scroll_y", 0.0)))
-            screen_y = y - scroll_y
-            if start_row <= screen_y < start_row + count:
-                turn_i = screen_y - start_row
-                tick_style = (
-                    self._minimap_active_style
-                    if turn_i == self._active_turn_idx
-                    else self._minimap_dim_style
-                )
-                gutter = Strip([Segment(" ", base_style), Segment("▮", tick_style)])
-                strip = Strip.join([gutter, strip.crop(2, width)])
         return strip
 
     def get_selection(self, selection: Selection) -> tuple[str, str] | None:
@@ -171,6 +110,115 @@ class ChatBodyView(Widget):
 
     def render(self) -> Text:
         return Text("\n").join(self._lines)
+
+
+class TurnMinimap(Widget):
+    """Fixed, non-scrolling left gutter displaying one `▮` tick per user turn."""
+
+    DEFAULT_CSS = """
+    TurnMinimap {
+        width: 2;
+        height: 100%;
+    }
+    """
+
+    can_focus = False
+
+    class TurnClicked(Message):
+        """Emitted when user clicks a turn tick in the minimap."""
+
+        def __init__(self, turn_index: int) -> None:
+            Message.__init__(self)
+            self.turn_index = turn_index
+
+    def __init__(self) -> None:
+        Widget.__init__(self)
+        self._turn_offsets: list[int] = []
+        self._active_turn_idx: int | None = None
+        self._viewport_h: int = 0
+        self._active_style = rich_style((215, 135, 255), bold=True)
+        self._dim_style = rich_style((105, 70, 145))
+
+    def configure(
+        self,
+        turn_offsets: list[int],
+        *,
+        viewport_h: int,
+        active_turn_idx: int | None,
+        theme: Theme,
+    ) -> None:
+        self._turn_offsets = turn_offsets
+        self._viewport_h = max(0, viewport_h)
+        self._active_turn_idx = active_turn_idx
+        self._active_style = rich_style(theme.accent_bright, bold=True)
+        self._dim_style = rich_style(theme.accent_dim)
+        self.display = self.minimap_geometry() is not None
+        self.refresh()
+
+    def minimap_geometry(self) -> tuple[int, int] | None:
+        """Return (start_row, count) when ticks fit vertically in viewport, else None."""
+        count = len(self._turn_offsets)
+        h = self.size.height if self.size.height > 0 else self._viewport_h
+        if count <= 0 or h <= 2 or count > h - 2:
+            return None
+        start_row = (h - count) // 2
+        return start_row, count
+
+    def update_active_turn_for_scroll(
+        self, scroll_y: float, *, selected_turn_index: int | None
+    ) -> bool:
+        if not self._turn_offsets:
+            new_idx = None
+        elif selected_turn_index is not None and 0 <= selected_turn_index < len(self._turn_offsets):
+            new_idx = selected_turn_index
+        else:
+            y_pos = int(round(scroll_y)) + 2
+            new_idx = 0
+            for idx, off in enumerate(self._turn_offsets):
+                if off <= y_pos:
+                    new_idx = idx
+                else:
+                    break
+        changed = new_idx != self._active_turn_idx
+        self._active_turn_idx = new_idx
+        if changed:
+            self.refresh()
+        return changed
+
+    def render_line(self, y: int) -> Strip:
+        base_style = self.rich_style
+        geom = self.minimap_geometry()
+        if geom is not None:
+            start_row, count = geom
+            if start_row <= y < start_row + count:
+                turn_i = y - start_row
+                tick_style = (
+                    self._active_style if turn_i == self._active_turn_idx else self._dim_style
+                )
+                return Strip([Segment(" ", base_style), Segment("▮", tick_style)])
+        return Strip.blank(2, base_style)
+
+    async def on_click(self, event: events.Click) -> None:
+        geom = self.minimap_geometry()
+        if geom is None:
+            return
+        start_row, count = geom
+        if start_row <= event.y < start_row + count:
+            event.stop()
+            self.post_message(self.TurnClicked(event.y - start_row))
+
+
+class _PaneScroller(VerticalScroll):
+    """Scrollable chat body container that notifies its parent pane on scroll."""
+
+    can_focus = False
+
+    def watch_scroll_y(self, old_value: float, new_value: float) -> None:
+        del old_value
+        parent = self.parent
+        pane = parent.parent if parent is not None else None
+        if isinstance(pane, ChatPaneView):
+            pane._on_scroller_y_changed(new_value)
 
 
 def build_turn_cache_key(
@@ -263,7 +311,7 @@ def precompute_turns_for_pane(
     return cache
 
 
-class ChatPaneView(VerticalScroll):
+class ChatPaneView(Vertical):
     """Scrollable viewport displaying mascot, turn history, streaming text, or temporary cards."""
 
     can_focus = False
@@ -284,14 +332,16 @@ class ChatPaneView(VerticalScroll):
         mascot: MascotRenderer,
         show_thinking: bool = False,
     ) -> None:
-        VerticalScroll.__init__(self, id=f"pane-{pane_id}")
+        Vertical.__init__(self, id=f"pane-{pane_id}")
         self.pane_id = pane_id
         self._app_theme = theme
         self._lang = lang
         self._mascot = mascot
         self._show_thinking = show_thinking
         self._header = Static("", classes="pane-mini-hdr")
+        self._minimap = TurnMinimap()
         self._body = ChatBodyView(classes="pane-body")
+        self._scroller = _PaneScroller()
         self._turn_cache: dict[tuple[object, ...], list[Text]] = {}
         self._last_state: PaneState | None = None
         self._last_body_sig: tuple[object, ...] | None = None
@@ -301,7 +351,33 @@ class ChatPaneView(VerticalScroll):
 
     def compose(self):
         yield self._header
-        yield self._body
+        with Horizontal(classes="pane-split-row"):
+            yield self._minimap
+            with self._scroller:
+                yield self._body
+
+    def scroll_home(self, *, animate: bool = True) -> None:
+        self._scroller.scroll_home(animate=animate)
+
+    def scroll_end(self, *, animate: bool = True) -> None:
+        self._scroller.scroll_end(animate=animate)
+
+    def scroll_to(
+        self, *, x: float | None = None, y: float | None = None, animate: bool = True
+    ) -> None:
+        self._scroller.scroll_to(x=x, y=y, animate=animate)
+
+    def scroll_up(self, *, animate: bool = True) -> None:
+        self._scroller.scroll_up(animate=animate)
+
+    def scroll_down(self, *, animate: bool = True) -> None:
+        self._scroller.scroll_down(animate=animate)
+
+    def scroll_page_up(self, *, animate: bool = True) -> None:
+        self._scroller.scroll_page_up(animate=animate)
+
+    def scroll_page_down(self, *, animate: bool = True) -> None:
+        self._scroller.scroll_page_down(animate=animate)
 
     def set_theme_and_lang(
         self,
@@ -329,33 +405,24 @@ class ChatPaneView(VerticalScroll):
                 return 0, 0, 20, 0
         pane_w = max(24, pane_w)
         pane_h = max(8, pane_h)
-        col_width = max(18, pane_w - 2) if multi_pane else max(20, pane_w - 6)
-        left_pad = 1 if multi_pane else max(3, (pane_w - col_width) // 2)
+        col_width = max(18, pane_w - 4) if multi_pane else max(20, pane_w - 6)
+        left_pad = 1 if multi_pane else max(1, (pane_w - 2 - col_width) // 2)
         return pane_w, pane_h, col_width, left_pad
 
-    def watch_scroll_y(self, old_value: float, new_value: float) -> None:
-        del old_value
+    def _on_scroller_y_changed(self, new_y: float) -> None:
         sel_idx = self._last_state.selected_turn_index if self._last_state else None
-        changed = self._body.update_active_turn_for_scroll(new_value, selected_turn_index=sel_idx)
-        if self._body.minimap_geometry() is not None and (changed or True):
-            self._body.refresh()
+        self._minimap.update_active_turn_for_scroll(new_y, selected_turn_index=sel_idx)
+
+    async def on_turn_minimap_turn_clicked(self, event: TurnMinimap.TurnClicked) -> None:
+        offsets = self._minimap._turn_offsets
+        if 0 <= event.turn_index < len(offsets):
+            self.scroll_to(y=offsets[event.turn_index], animate=False)
+            self._minimap._active_turn_idx = event.turn_index
+            self._minimap.refresh()
+        self.post_message(self.PaneClicked(self.pane_id))
 
     async def on_click(self, event: events.Click) -> None:
-        geom = self._body.minimap_geometry()
-        if geom is not None and event.x <= 2 and not self.screen.get_selected_text():
-            header_rows = 1 if self._header.display else 0
-            click_y = event.screen_y - self.content_region.y - header_rows
-            start_row, count = geom
-            if start_row <= click_y < start_row + count:
-                turn_idx = click_y - start_row
-                offsets = self._body._turn_offsets
-                if 0 <= turn_idx < len(offsets):
-                    self.scroll_to(y=offsets[turn_idx], animate=False)
-                    self._body._active_turn_idx = turn_idx
-                    self._body.refresh()
-                    event.stop()
-                    self.post_message(self.PaneClicked(self.pane_id))
-                    return
+        del event
         if not self.screen.get_selected_text():
             self.post_message(self.PaneClicked(self.pane_id))
 
@@ -454,6 +521,7 @@ class ChatPaneView(VerticalScroll):
 
         # Loading indicator inside chat viewport when switching to a chat from DB or remote
         if is_loading:
+            self._minimap.display = False
             msg_key = "loading_from_db" if state.loading_source == "db" else "loading_from_remote"
             load_line = Text()
             load_line.append(f"{spinner} ", style=rich_style(theme.accent_bright))
@@ -469,6 +537,7 @@ class ChatPaneView(VerticalScroll):
 
         # Start screen with centered side-by-side mascot when no turns AND no temporary card active
         if is_welcome:
+            self._minimap.display = False
             self._body.set_lines(
                 self._build_welcome_renderable(
                     state,
@@ -551,8 +620,8 @@ class ChatPaneView(VerticalScroll):
             )
             all_lines.extend(indent_lines(card_lines, left_pad))
 
-        prev_max_scroll = self.max_scroll_y
-        old_scroll_y = self.scroll_y
+        prev_max_scroll = self._scroller.max_scroll_y
+        old_scroll_y = self._scroller.scroll_y
         was_at_bottom = prev_max_scroll == 0 or old_scroll_y >= max(0, prev_max_scroll - 3)
         chat_switched = state.chat_id != self._last_chat_id or (
             self._last_msg_count == 0 and len(state.messages) > 0
@@ -561,13 +630,14 @@ class ChatPaneView(VerticalScroll):
         self._last_chat_id = state.chat_id
         self._last_msg_count = len(state.messages)
 
-        self._body.set_lines(all_lines, width=pane_w)
-        self._body.set_minimap(
+        self._minimap.configure(
             turn_offsets,
             viewport_h=pane_h,
             active_turn_idx=state.selected_turn_index,
             theme=theme,
         )
+        body_w = max(1, pane_w - (2 if self._minimap.display else 0))
+        self._body.set_lines(all_lines, width=body_w)
 
         # Scroll to top for cards; preserve user scroll position on resize unless pinned to bottom
         if card is not None and not turns:
@@ -588,11 +658,11 @@ class ChatPaneView(VerticalScroll):
                 target_y = round(ratio * new_max)
                 self.scroll_to(y=target_y, animate=False)
                 self.call_after_refresh(self.scroll_to, y=target_y, animate=False)
-                self._body.update_active_turn_for_scroll(
+                self._minimap.update_active_turn_for_scroll(
                     target_y, selected_turn_index=state.selected_turn_index
                 )
         if chat_switched or was_at_bottom:
-            self._body.update_active_turn_for_scroll(
+            self._minimap.update_active_turn_for_scroll(
                 max(0, len(all_lines) - pane_h), selected_turn_index=state.selected_turn_index
             )
 
