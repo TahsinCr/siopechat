@@ -1,57 +1,79 @@
-"""TUI translation bundles, merged with locale and English fallback."""
+"""Localization bundles and English-command/localized-help catalog for SiopeChat v2."""
 
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
+
+import orjson
+
+_LANG_DIR = Path(__file__).resolve().parent
 
 
-class Catalog:
-    def __init__(self, fallback: str = "en"):
-        self.fallback = fallback
-        self._bundles: dict[tuple[str, str], dict[str, str]] = {}
+@dataclass(frozen=True, slots=True)
+class CommandDoc:
+    """Localized help metadata for an English slash action."""
 
-    def register(self, owner: str, locale: str, messages: dict[str, str]) -> None:
-        if not owner or not locale or (owner, locale) in self._bundles:
-            raise ValueError("duplicate or invalid language bundle")
-        if not all(isinstance(k, str) and isinstance(v, str) for k, v in messages.items()):
-            raise ValueError("language bundles must contain string keys and values")
-        self._bundles[owner, locale] = dict(messages)
-
-    def load(self, owner: str, locale: str, path: Path) -> None:
-        messages = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(messages, dict):
-            raise ValueError("language bundle must be an object")
-        self.register(owner, locale, messages)
-
-    def locales(self) -> tuple[str, ...]:
-        return tuple(sorted({locale for _, locale in self._bundles}))
-
-    def merged(self, locale: str) -> dict[str, str]:
-        result = {}
-        for language in dict.fromkeys((self.fallback, locale.split("-")[0], locale)):
-            for (owner, candidate), messages in self._bundles.items():
-                if candidate == language:
-                    result.update({f"{owner}.{key}": value for key, value in messages.items()})
-        return result
-
-    def translate(self, key: str, locale: str) -> str:
-        return self.merged(locale).get(key, key)
+    desc: str
+    usage: tuple[str, ...] = ()
+    args: str = ""
 
 
-def load_catalog() -> Catalog:
-    """Load bundled TUI translation JSON catalogs from this package directory."""
-    catalog = Catalog()
-    for bundle in sorted(Path(__file__).parent.glob("*.json")):
-        catalog.load("application", bundle.stem, bundle)
-    return catalog
+class LanguageBundle:
+    """Merged UI and command-help bundle with English fallback."""
+
+    def __init__(self, locale: str, data: dict[str, Any], fallback: dict[str, Any]) -> None:
+        self.locale = locale
+        self._ui: dict[str, str] = {
+            **fallback.get("ui", {}),
+            **data.get("ui", {}),
+        }
+        fb_cmds = fallback.get("commands", {})
+        dt_cmds = data.get("commands", {})
+        self._commands: dict[str, CommandDoc] = {}
+        for name in set(fb_cmds) | set(dt_cmds):
+            entry = {**fb_cmds.get(name, {}), **dt_cmds.get(name, {})}
+            raw_usage = entry.get("usage") or ()
+            if isinstance(raw_usage, str):
+                usage_t = (raw_usage,)
+            else:
+                usage_t = tuple(str(u) for u in raw_usage)
+            self._commands[name] = CommandDoc(
+                desc=str(entry.get("desc", "")),
+                usage=usage_t,
+                args=str(entry.get("args", "")),
+            )
+
+    def t(self, key: str, **fmt: Any) -> str:
+        """Translate a UI key cleanly with optional format substitutions."""
+        template = self._ui.get(key, key)
+        if fmt:
+            try:
+                return template.format(**fmt)
+            except Exception:
+                return template
+        return template
+
+    def cmd(self, name: str) -> CommandDoc:
+        """Fetch localized description, usage variants, and argument hint for `name`."""
+        return self._commands.get(name, CommandDoc(desc=name))
 
 
-def literal(messages: dict[str, str], source: str) -> str:
-    """Translate a UI source string while retaining its layout whitespace."""
-    key = source.strip()
-    if not key:
-        return source
-    start = len(source) - len(source.lstrip())
-    end = len(source.rstrip())
-    return source[:start] + messages.get("application.ui." + key, key) + source[end:]
+def available_locales() -> tuple[str, ...]:
+    """List bundled locale codes sorted alphabetically."""
+    return tuple(sorted(p.stem for p in _LANG_DIR.glob("*.json")))
+
+
+def load_language(locale: str) -> LanguageBundle:
+    """Load `locale` merged over `en.json` fallback."""
+    en_path = _LANG_DIR / "en.json"
+    fallback = orjson.loads(en_path.read_bytes()) if en_path.exists() else {}
+    norm = locale.strip().lower().split("-")[0] or "en"
+    target_path = _LANG_DIR / f"{norm}.json"
+    if target_path.exists() and target_path != en_path:
+        data = json.loads(target_path.read_text(encoding="utf-8"))
+    else:
+        data = {}
+    return LanguageBundle(norm, data, fallback)
