@@ -673,10 +673,10 @@ def render_assistant_turn_lines(
 
         # Preserve exact interleaved sequence (e.g. text -> thinking -> thinking -> text)
         segments: list[tuple[str, str]] = []
-        has_text_part = any(p.kind != "thinking" and p.text for p in msg.parts)
+        has_text_part = any(p.kind == "text" and p.text for p in msg.parts)
         if msg.parts and has_text_part:
             for part in msg.parts:
-                if not part.text:
+                if part.kind == "tool" or not part.text:
                     continue
                 kind = "thinking" if part.kind == "thinking" else "text"
                 if segments and segments[-1][0] == kind:
