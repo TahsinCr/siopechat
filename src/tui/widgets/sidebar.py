@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import textwrap
+from collections.abc import Callable
 
 from rich.text import Text
 from textual.containers import VerticalScroll
@@ -25,6 +26,7 @@ class RightSidebar(VerticalScroll):
         self._content = Static("")
         self.is_open = False
         self._current_width = 0
+        self._last_sig: tuple[object, ...] | None = None
 
     def compose(self):
         yield self._content
@@ -32,30 +34,61 @@ class RightSidebar(VerticalScroll):
     def apply_theme_and_lang(self, theme: Theme, lang: LanguageBundle) -> None:
         self._app_theme = theme
         self._lang = lang
+        self._last_sig = None
 
-    def step_animation(self) -> bool:
-        """Advance stepped slide width animation cleanly; returns True if width changed."""
-        target = SIDEBAR_TARGET_WIDTH if self.is_open else 0
-        if self._current_width == target:
+    def animate_open(
+        self,
+        open_state: bool,
+        *,
+        on_complete: Callable[[], None] | None = None,
+    ) -> None:
+        """Smoothly slide the sidebar open or closed using Textual's 60fps animator."""
+        self.is_open = open_state
+        target = SIDEBAR_TARGET_WIDTH if open_state else 0
+        self._current_width = target
+        if open_state and not self.has_class("visible"):
+            self.add_class("visible")
+
+        def _done() -> None:
             if not self.is_open and self.has_class("visible"):
                 self.remove_class("visible")
-            return False
-        if self.is_open and not self.has_class("visible"):
-            self.add_class("visible")
-        step = 24
-        if self._current_width < target:
-            self._current_width = min(target, self._current_width + step)
-        else:
-            self._current_width = max(target, self._current_width - step)
-        self.styles.width = self._current_width
-        if self._current_width == 0 and not self.is_open:
-            self.remove_class("visible")
-        return True
+            if on_complete is not None:
+                on_complete()
+
+        self.styles.animate(
+            "width",
+            value=target,
+            duration=0.14,
+            easing="out_cubic",
+            on_complete=_done,
+        )
 
     def sync_state(self, state: PaneState) -> None:
         """Render selected turn details or general chat info, stats, sources, and artifacts."""
         theme = self._app_theme
         lang = self._lang
+        last_msg = state.messages[-1] if state.messages else None
+        sig: tuple[object, ...] = (
+            state.chat_id,
+            state.chat_title,
+            state.account_key,
+            state.provider,
+            state.project_name,
+            state.model,
+            state.effort,
+            state.temporary,
+            state.streaming,
+            state.selected_turn_index,
+            len(state.messages),
+            last_msg.id if last_msg else None,
+            len(last_msg.text) if last_msg else 0,
+            len(state.pending_attachments),
+            theme.name,
+            id(lang),
+        )
+        if sig == self._last_sig:
+            return
+        self._last_sig = sig
         inner_w = max(20, SIDEBAR_TARGET_WIDTH - 4)
         blocks: list[Text] = []
 

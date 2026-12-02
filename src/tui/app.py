@@ -91,7 +91,7 @@ class SiopeApp(App[None]):
         self._frame_idx = 0
         self._last_esc_t = 0.0
         self._tick_timer: Any = None
-        self._sidebar_was_moving = False
+        self._resize_task: asyncio.Task[None] | None = None
         self._input_seq = 0
         self._dismissed_ac_text: str | None = None
         self._shortcut_capture: dict[str, str | None] | None = None
@@ -537,14 +537,6 @@ class SiopeApp(App[None]):
     def _on_animation_tick(self) -> None:
         if not self.screen_stack:
             return
-        sidebar_moving = self.sidebar.step_animation()
-        if sidebar_moving:
-            self._sidebar_was_moving = True
-            return
-        if self._sidebar_was_moving:
-            self._sidebar_was_moving = False
-            self.sync_ui()
-            return
         pane = self.workspace.focused
         any_streaming = any(p.streaming for p in self.workspace.panes.values())
         any_welcome = any(
@@ -669,20 +661,29 @@ class SiopeApp(App[None]):
         turns = tmp.turns()
         if not turns:
             return
-        cached = await asyncio.to_thread(
-            precompute_turns_for_pane,
-            turns,
-            col_width=col_width,
-            left_pad=left_pad,
-            theme=self.app_theme,
-            provider=pane.provider,
-            collapse_prompts=pane.collapse_prompts,
-            show_thinking=self.show_thinking,
-            thinking_label=self.lang.t("thinking"),
-            expand_hint=self.lang.t("thinking_expand"),
-            collapse_hint=self.lang.t("thinking_collapse"),
-        )
-        view._turn_cache.update(cached)
+        th_label = self.lang.t("thinking")
+        ex_hint = self.lang.t("thinking_expand")
+        co_hint = self.lang.t("thinking_collapse")
+        # Render 1 turn per batch (newest first) so even huge messages never starve the event loop
+        all_indices = list(range(len(turns) - 1, -1, -1))
+        for idx in all_indices:
+            cached = await asyncio.to_thread(
+                precompute_turns_for_pane,
+                turns,
+                col_width=col_width,
+                left_pad=left_pad,
+                theme=self.app_theme,
+                provider=pane.provider,
+                collapse_prompts=pane.collapse_prompts,
+                show_thinking=self.show_thinking,
+                thinking_label=th_label,
+                expand_hint=ex_hint,
+                collapse_hint=co_hint,
+                indices=[idx],
+                selected_turn_index=pane.selected_turn_index,
+            )
+            view._turn_cache.update(cached)
+            await asyncio.sleep(0)
 
     async def _open_chat_pipeline(
         self, pane: PaneState, chat_id: str, old_chat_id: str | None
@@ -814,11 +815,49 @@ class SiopeApp(App[None]):
         await self._rebuild_workspace_grid()
         self.sync_ui()
 
+    async def _resync_panes_offthread(self) -> None:
+        """Wait one layout frame for final widget widths, precompute in batches, then sync."""
+        await asyncio.sleep(0.01)
+        for p in list(self.workspace.panes.values()):
+            if p.messages:
+                await self._precompute_pane_turns_offthread(p, p.messages)
+        self.sync_ui()
+
+    def _sync_chrome_only(self) -> None:
+        """Update rules, picker width, streaming bar, and status bar in <1ms without re-wrapping."""
+        pane = self.workspace.focused
+        spinner = _SPINNER[self._frame_idx % len(_SPINNER)]
+        cols = max(20, self.size.width or 80)
+        if cols != self._last_cols:
+            self._last_cols = cols
+            self.top_rule.update("─" * cols)
+            self.bot_rule.update("─" * cols)
+            self.picker.set_width(cols)
+        self.streaming_bar.sync_stream(
+            pane,
+            frame_idx=self._frame_idx,
+            spinner=spinner,
+            width=cols,
+        )
+        ids = self.workspace.pane_ids()
+        focused_pos = (ids.index(pane.pane_id) + 1) if pane.pane_id in ids else 1
+        self.status_bar.sync_status(pane, pane_count=len(ids), focused_idx=focused_pos, width=cols)
+
     async def on_resize(self, event: events.Resize) -> None:
         del event
-        await self._enforce_workspace_bounds()
-        self.sync_ui()
-        self.call_after_refresh(self.sync_ui)
+        self._sync_chrome_only()
+        if self._resize_task is not None and not self._resize_task.done():
+            self._resize_task.cancel()
+
+        async def _debounced_resize() -> None:
+            try:
+                await asyncio.sleep(0.05)
+                await self._enforce_workspace_bounds()
+                await self._resync_panes_offthread()
+            except asyncio.CancelledError:
+                return
+
+        self._resize_task = self._spawn_bg(_debounced_resize())
 
     async def _enforce_workspace_bounds(self) -> None:
         w, h = self._workspace_dimensions()
@@ -1445,11 +1484,18 @@ class SiopeApp(App[None]):
             self._dispatch_bound_action_sync_or_async(bound)
 
     async def action_toggle_sidebar(self) -> None:
-        self.sidebar.is_open = not self.sidebar.is_open
-        self.sidebar.step_animation()
-        if self.sidebar.is_open:
+        target_open = not self.sidebar.is_open
+        if target_open:
+            self.sidebar.sync_state(self.workspace.focused)
+        self._sync_chrome_only()
+
+        def _after_slide() -> None:
+            self._spawn_bg(self._resync_panes_offthread())
+
+        self.sidebar.animate_open(target_open, on_complete=_after_slide)
+        if target_open:
             await self._enforce_workspace_bounds()
-        self.sync_ui()
+        self._sync_chrome_only()
 
     async def action_toggle_thinking(self) -> None:
         self.show_thinking = not self.show_thinking

@@ -163,10 +163,15 @@ def precompute_turns_for_pane(
     thinking_label: str,
     expand_hint: str,
     collapse_hint: str,
+    indices: list[int] | None = None,
+    selected_turn_index: int | None = None,
 ) -> dict[tuple[object, ...], list[Text]]:
     """Pure-Python turn rendering helper safe to execute inside asyncio.to_thread."""
     cache: dict[tuple[object, ...], list[Text]] = {}
-    for idx, (u_msg, ai_msgs) in enumerate(turns):
+    target_indices = indices if indices is not None else list(range(len(turns)))
+    for idx in target_indices:
+        u_msg, ai_msgs = turns[idx]
+        is_sel = selected_turn_index == idx
         key = build_turn_cache_key(
             idx,
             u_msg,
@@ -175,7 +180,7 @@ def precompute_turns_for_pane(
             left_pad=left_pad,
             theme_name=theme.name,
             provider=provider,
-            selected=False,
+            selected=is_sel,
             collapse_prompts=collapse_prompts,
             show_thinking=show_thinking,
         )
@@ -186,7 +191,7 @@ def precompute_turns_for_pane(
             col_width,
             theme,
             provider=provider,
-            selected=False,
+            selected=is_sel,
             collapse_prompts=collapse_prompts,
             show_thinking=show_thinking,
             thinking_label=thinking_label,
