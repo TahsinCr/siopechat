@@ -642,9 +642,49 @@ class SiopeApp(App[None]):
             pane.model = chosen_model
             pane.effort = chosen_effort
 
-    async def _load_remote_chat_into_pane(self, pane: PaneState, chat_id: str) -> None:
-        """Fetch remote history in background without freezing UI, then render & clear loader."""
+    def _find_cached_chat_summary(self, chat_id: str) -> Any | None:
+        for chats in self.completion_cache._chats.values():
+            for ch in chats:
+                if ch.id == chat_id:
+                    return ch
+        return None
+
+    async def _open_chat_pipeline(
+        self, pane: PaneState, chat_id: str, old_chat_id: str | None
+    ) -> None:
+        """Load SQLite messages first, then fetch remote in background if empty — never freezing UI."""
         try:
+            # Yield once so Textual immediately paints the switched pane + DB loading indicator
+            await asyncio.sleep(0)
+            if pane.chat_id != chat_id:
+                return
+            if (
+                old_chat_id
+                and old_chat_id != chat_id
+                and not self.streams.is_streaming(old_chat_id)
+            ):
+                await self.backend.chats.evict(old_chat_id)
+
+            window = await self.backend.chats.open(chat_id, local_only=True, auto_prepare=True)
+            if pane.chat_id != chat_id:
+                return
+
+            if window.messages or window.chat.temporary or not window.chat.remote_id:
+                pane.messages = list(window.messages)
+                pane.has_older = window.has_older
+                pane.oldest_ordinal = window.oldest_ordinal
+                await self._apply_chat_model_and_effort(
+                    pane, window.chat.account_key, pane.messages
+                )
+                pane.loading_source = None
+                self.sync_ui()
+                if not window.chat.temporary:
+                    self._spawn_bg(self._safe_sync_chat(chat_id))
+                return
+
+            pane.loading_source = "remote"
+            self.sync_ui()
+            await asyncio.sleep(0)
             await self.backend.chats.sync_chat(chat_id)
             window = await self.backend.chats.open(chat_id, local_only=True, auto_prepare=False)
         except asyncio.CancelledError:
@@ -672,7 +712,7 @@ class SiopeApp(App[None]):
         *,
         rebuild_sync: bool = True,
     ) -> None:
-        """Open a chat into `pane_id` immediately from SQLite, loading remote in background."""
+        """Switch pane immediately with loading indicator; load SQLite/remote asynchronously."""
         existing_pane = self.workspace.find_pane_for_chat(chat_id)
         if existing_pane is not None and existing_pane != pane_id:
             self.workspace.focused_id = existing_pane
@@ -685,7 +725,9 @@ class SiopeApp(App[None]):
             pane.loading_task.cancel()
         pane.loading_task = None
 
-        summary = await self.backend.chats.get_summary(chat_id)
+        summary = self._find_cached_chat_summary(chat_id)
+        if summary is None:
+            summary = await self.backend.chats.get_summary(chat_id)
         proj_name: str | None = None
         if summary.project_id:
             cached_projs = self.completion_cache.get_projects_cached(summary.account_key)
@@ -707,29 +749,7 @@ class SiopeApp(App[None]):
         if rebuild_sync:
             self.sync_ui()
 
-        if old_chat_id and old_chat_id != chat_id and not self.streams.is_streaming(old_chat_id):
-            await self.backend.chats.evict(old_chat_id)
-
-        window = await self.backend.chats.open(chat_id, local_only=True, auto_prepare=True)
-        if pane.chat_id != chat_id:
-            return
-
-        if window.messages or window.chat.temporary or not window.chat.remote_id:
-            pane.messages = list(window.messages)
-            pane.has_older = window.has_older
-            pane.oldest_ordinal = window.oldest_ordinal
-            await self._apply_chat_model_and_effort(pane, window.chat.account_key, pane.messages)
-            pane.loading_source = None
-            if not window.chat.temporary:
-                self._spawn_bg(self._safe_sync_chat(chat_id))
-            if rebuild_sync:
-                self.sync_ui()
-            return
-
-        pane.loading_source = "remote"
-        if rebuild_sync:
-            self.sync_ui()
-        pane.loading_task = self._spawn_bg(self._load_remote_chat_into_pane(pane, chat_id))
+        pane.loading_task = self._spawn_bg(self._open_chat_pipeline(pane, chat_id, old_chat_id))
 
     async def split_focused(self, direction: Literal["h", "v"]) -> None:
         w, h = self._workspace_dimensions()

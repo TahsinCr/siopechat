@@ -86,10 +86,16 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(app.workspace.focused.pending_action, "branch")
                     await pilot.press("enter")
                     await asyncio.sleep(0.05)
+                    if app.workspace.focused.loading_task is not None:
+                        await app.workspace.focused.loading_task
                     self.assertEqual(app.workspace.focused.chat_title, "Forked Demo")
 
                     # Switch back to Demo Session via /chat-open, test /artifact-open & /chat-download
                     await execute_command(app, "/chat-open Demo Session")
+                    self.assertEqual(app.workspace.focused.loading_source, "db")
+                    if app.workspace.focused.loading_task is not None:
+                        await app.workspace.focused.loading_task
+                    self.assertIsNone(app.workspace.focused.loading_source)
                     await execute_command(app, "/artifact-open snippet.py")
                     art_card = app.workspace.focused.ephemeral_card
                     self.assertIsNotNone(art_card)
@@ -403,6 +409,8 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
 
                     # /chat-download markdown -> /artifact-download -> /downloads -> /download-remove
                     await app.load_chat_into_pane(app.workspace.focused_id, chat.id)
+                    if app.workspace.focused.loading_task is not None:
+                        await app.workspace.focused.loading_task
                     await execute_command(app, "/chat-download markdown")
                     self.assertTrue((backend.paths.downloads_dir / "Paged Chat.md").exists())
                     await execute_command(app, "/artifact-download snippet.py")

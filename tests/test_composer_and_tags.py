@@ -220,6 +220,8 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
                     # ChatPaneView turn render cache populates for static turns and reuses cached lines
                     pane_view = app.grid.pane_views[app.workspace.focused_id]
                     await app.load_chat_into_pane(app.workspace.focused_id, chat.id)
+                    if app.workspace.focused.loading_task is not None:
+                        await app.workspace.focused.loading_task
                     app.sync_ui()
                     cache_len_before = len(pane_view._turn_cache)
                     self.assertGreater(cache_len_before, 0)
@@ -252,6 +254,8 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
                     # ChatPaneView turn render cache populates for static turns and reuses cached lines
                     pane_view = app.grid.pane_views[app.workspace.focused_id]
                     await app.load_chat_into_pane(app.workspace.focused_id, chat.id)
+                    if app.workspace.focused.loading_task is not None:
+                        await app.workspace.focused.loading_task
                     app.sync_ui()
                     cache_len_before = len(pane_view._turn_cache)
                     self.assertGreater(cache_len_before, 0)

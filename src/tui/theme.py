@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 
 from rich.style import Style
 
@@ -11,6 +12,7 @@ RGB = tuple[int, int, int]
 _SPARK_BLOCKS = "▁▂▃▄▅▆▇█"
 
 
+@lru_cache(maxsize=256)
 def rgb_hex(rgb: RGB | None, fallback: str = "transparent") -> str:
     """Format an RGB tuple as #rrggbb for Textual CSS or Rich."""
     if rgb is None:
@@ -18,6 +20,7 @@ def rgb_hex(rgb: RGB | None, fallback: str = "transparent") -> str:
     return f"#{rgb[0]:02x}{rgb[1]:02x}{rgb[2]:02x}"
 
 
+@lru_cache(maxsize=512)
 def rich_style(
     fg_rgb: RGB | None = None,
     bg_rgb: RGB | None = None,
