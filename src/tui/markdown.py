@@ -5,10 +5,15 @@ from __future__ import annotations
 import re
 import textwrap
 from dataclasses import dataclass
+from typing import ClassVar
 
 from rich.cells import cell_len
+from rich.console import Console, ConsoleOptions, JustifyMethod, RenderResult
+from rich.markdown import CodeBlock, Heading, Markdown
 from rich.style import Style
+from rich.syntax import Syntax
 from rich.text import Text
+from rich.theme import Theme as RichTheme
 from siopechat_backend import FilePreview, MessageRecord
 
 from .theme import PROVIDERS, RGB, Theme, rich_style, sparkline
@@ -552,209 +557,141 @@ def _render_table_rich(
     return out
 
 
+class _SiopeHeading(Heading):
+    """Left-aligned Markdown headings without Rich's centered H1."""
+
+    LEVEL_ALIGN: ClassVar[dict[str, JustifyMethod]] = {f"h{i}": "left" for i in range(1, 7)}
+
+
+class _SiopeCodeBlock(CodeBlock):
+    """Fenced code block rendered with Pygments Syntax using the active theme's code background."""
+
+    def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
+        code = str(self.text).rstrip()
+        bg_color = console.get_style("markdown.code_block").bgcolor
+        bg_arg = bg_color.name if bg_color is not None else None
+        yield Syntax(
+            code,
+            self.lexer_name,
+            theme=self.theme,
+            word_wrap=True,
+            padding=(0, 1),
+            background_color=bg_arg,
+        )
+
+
+class _SiopeMarkdown(Markdown):
+    """CommonMark + GFM Markdown renderer tuned for SiopeChat's virtualized viewport."""
+
+    elements = {
+        **Markdown.elements,
+        "heading_open": _SiopeHeading,
+        "fence": _SiopeCodeBlock,
+        "code_block": _SiopeCodeBlock,
+    }
+
+
+_RICH_MD_THEME_CACHE: dict[tuple[str, RGB, RGB, RGB, RGB, RGB, RGB, RGB], RichTheme] = {}
+
+
+def _rich_markdown_theme(theme: Theme) -> RichTheme:
+    key = (
+        theme.name,
+        theme.text,
+        theme.text_dim,
+        theme.text_muted,
+        theme.accent,
+        theme.accent_bright,
+        theme.accent_dim,
+        theme.bg_code,
+    )
+    cached = _RICH_MD_THEME_CACHE.get(key)
+    if cached is not None:
+        return cached
+    built = RichTheme(
+        {
+            "markdown.paragraph": rich_style(theme.text),
+            "markdown.text": rich_style(theme.text),
+            "markdown.em": rich_style(theme.text, italic=True),
+            "markdown.emph": rich_style(theme.text, italic=True),
+            "markdown.strong": rich_style(theme.text, bold=True),
+            "markdown.code": rich_style(theme.accent_bright, theme.bg_code),
+            "markdown.code_block": rich_style(theme.text, theme.bg_code),
+            "markdown.block_quote": rich_style(theme.text_dim, italic=True),
+            "markdown.list": rich_style(theme.accent_dim),
+            "markdown.item": rich_style(theme.text),
+            "markdown.item.bullet": rich_style(theme.accent, bold=True),
+            "markdown.item.number": rich_style(theme.accent),
+            "markdown.hr": rich_style(theme.border),
+            "markdown.h1": rich_style(theme.accent_bright, bold=True),
+            "markdown.h2": rich_style(theme.accent_bright, bold=True),
+            "markdown.h3": rich_style(theme.accent, bold=True),
+            "markdown.h4": rich_style(theme.text_dim, bold=True),
+            "markdown.h5": rich_style(theme.text_dim, italic=True),
+            "markdown.h6": rich_style(theme.text_muted, italic=True),
+            "markdown.link": rich_style(theme.accent_bright, underline=True),
+            "markdown.link_url": rich_style(theme.text_muted),
+            "markdown.s": rich_style(theme.text_muted, strike=True),
+            "markdown.table.border": rich_style(theme.border),
+            "markdown.table.header": rich_style(theme.accent_bright, bold=True),
+            "markdown.kbd": rich_style(theme.accent_bright, theme.bg_code, bold=True),
+        }
+    )
+    _RICH_MD_THEME_CACHE[key] = built
+    return built
+
+
 def render_markdown_rich(text: str, width: int, theme: Theme) -> list[Text]:
-    """Render clean GFM Markdown lines (tables, nested/task lists, headings, quotes, code)."""
+    """Render full CommonMark + GFM Markdown via rich.markdown.Markdown into Rich Text lines."""
     if width <= 0 or not text:
         return []
 
-    raw_lines = text.splitlines()
+    code_theme = "monokai" if sum(theme.text) >= 384 else "xcode"
+    console = Console(
+        width=width,
+        force_terminal=True,
+        color_system="truecolor",
+        theme=_rich_markdown_theme(theme),
+        legacy_windows=False,
+    )
+    md = _SiopeMarkdown(text, code_theme=code_theme, hyperlinks=False)
+    rendered_lines = console.render_lines(
+        md,
+        console.options.update_width(width),
+        pad=False,
+        new_lines=False,
+    )
+
     out: list[Text] = []
-    in_code = False
-    fence_char = "`"
-    fence_len = 3
-    code_lang = ""
-    code_buf: list[str] = []
-    prev_blank = True
-
-    def emit_blank() -> None:
-        nonlocal prev_blank
-        if out and not prev_blank:
-            out.append(Text(""))
-            prev_blank = True
-
-    i = 0
-    total = len(raw_lines)
-    while i < total:
-        raw = raw_lines[i]
-        fence = _FENCE_RE.match(raw)
-        if fence:
-            marker = fence.group(1)
-            rest = fence.group(2).strip()
-            if not in_code:
-                in_code = True
-                fence_char = marker[0]
-                fence_len = len(marker)
-                code_lang = rest
-                code_buf = []
-                i += 1
+    for line_segs in rendered_lines:
+        parts: list[tuple[str, Style | None]] = []
+        for seg in line_segs:
+            if seg.control or not seg.text:
                 continue
-            if marker[0] == fence_char and len(marker) >= fence_len and not rest:
-                out.extend(_render_code_block_rich(code_buf, code_lang, width, theme))
-                in_code = False
-                code_lang = ""
-                code_buf = []
-                prev_blank = False
-                i += 1
-                continue
-
-        if in_code:
-            code_buf.append(raw)
-            i += 1
-            continue
-
-        if not raw.strip():
-            emit_blank()
-            i += 1
-            continue
-
-        # GFM Table: header row + separator row (`|---|---|`) + consecutive data rows
-        if i + 1 < total and "|" in raw and "|" in raw_lines[i + 1]:
-            hdr_cells = _split_table_row(raw)
-            aligns = _parse_table_alignments(raw_lines[i + 1]) if hdr_cells else None
-            if hdr_cells and aligns and len(aligns) >= 2:
-                body_rows: list[list[str]] = []
-                j = i + 2
-                while j < total and raw_lines[j].strip():
-                    if _FENCE_RE.match(raw_lines[j]):
-                        break
-                    r_cells = _split_table_row(raw_lines[j])
-                    if r_cells is None:
-                        break
-                    body_rows.append(r_cells)
-                    j += 1
-                out.extend(_render_table_rich(hdr_cells, aligns, body_rows, width, theme))
-                prev_blank = False
-                i = j
-                continue
-
-        if _HR_RE.match(raw):
-            out.append(Text("─" * width, style=rich_style(theme.border)))
-            prev_blank = False
-            i += 1
-            continue
-
-        h_match = _HEADING_RE.match(raw)
-        if h_match:
-            level = len(h_match.group(1))
-            content = h_match.group(2).strip()
-            if level == 1:
-                h_color = theme.accent_bright
-            elif level == 2:
-                h_color = theme.accent_bright
-            elif level == 3:
-                h_color = theme.accent
+            if parts and parts[-1][1] == seg.style:
+                parts[-1] = (parts[-1][0] + seg.text, seg.style)
             else:
-                h_color = theme.text_dim
-            runs = _tokenize_inline(content, theme, _SpanStyle(fg_rgb=h_color, bold=True))
-            out.extend(_wrap_styled_runs(runs, width))
-            if level == 1:
-                rule_w = min(width, max(8, cell_len(content)))
-                out.append(Text("─" * rule_w, style=rich_style(theme.accent_dim)))
-            prev_blank = False
-            i += 1
-            continue
+                parts.append((seg.text, seg.style))
 
-        q_match = _QUOTE_RE.match(raw)
-        if q_match:
-            depth = min(len(q_match.group(1)), max(1, (width - 4) // 2))
-            content = q_match.group(2)
-            bar_w = depth * 2
-            inner_w = max(1, width - bar_w)
-            runs = _tokenize_inline(content, theme, _SpanStyle(fg_rgb=theme.text_dim, italic=True))
-            bar_str = "▎ " * depth
-            for wl in _wrap_styled_runs(runs, inner_w):
-                row = Text()
-                if width > bar_w:
-                    row.append(bar_str, style=rich_style(theme.accent_dim))
-                row.append_text(wl)
-                out.append(row)
-            prev_blank = False
-            i += 1
-            continue
+        # Trim trailing padding spaces that have no background color so selection stays clean
+        while parts:
+            txt_p, st_p = parts[-1]
+            if st_p is None or st_p.bgcolor is None:
+                trimmed = txt_p.rstrip(" ")
+                if not trimmed:
+                    parts.pop()
+                    continue
+                if len(trimmed) != len(txt_p):
+                    parts[-1] = (trimmed, st_p)
+            break
 
-        t_match = _TASK_RE.match(raw)
-        if t_match:
-            raw_indent = len(t_match.group(1).expandtabs(4))
-            indent_spaces = min(raw_indent, max(0, width - 6))
-            checked = t_match.group(2).lower() == "x"
-            content = t_match.group(3)
-            avail = max(1, width - (indent_spaces + 2))
-            base_sp = _SpanStyle(
-                fg_rgb=theme.text_dim if checked else theme.text,
-                strike=checked,
-            )
-            runs = _tokenize_inline(content, theme, base_sp)
-            for idx, wl in enumerate(_wrap_styled_runs(runs, avail)):
-                row = Text(" " * indent_spaces)
-                if idx == 0:
-                    row.append(
-                        "☑" if checked else "☐",
-                        style=rich_style(theme.ok if checked else theme.text_muted),
-                    )
-                    row.append(" ")
-                else:
-                    row.append("  ")
-                row.append_text(wl)
-                out.append(row)
-            prev_blank = False
-            i += 1
-            continue
+        line = Text()
+        for txt_p, st_p in parts:
+            line.append(txt_p, style=st_p)
+        out.append(line)
 
-        b_match = _BULLET_RE.match(raw)
-        if b_match:
-            raw_indent = len(b_match.group(1).expandtabs(4))
-            depth = raw_indent // 2
-            indent_spaces = min(raw_indent, max(0, width - 6))
-            glyph = _BULLET_GLYPHS[min(depth, len(_BULLET_GLYPHS) - 1)]
-            content = b_match.group(2)
-            avail = max(1, width - (indent_spaces + 2))
-            runs = _tokenize_inline(content, theme, _SpanStyle(fg_rgb=theme.text))
-            for idx, wl in enumerate(_wrap_styled_runs(runs, avail)):
-                row = Text(" " * indent_spaces)
-                if idx == 0:
-                    row.append(
-                        glyph,
-                        style=rich_style(theme.accent if depth == 0 else theme.accent_dim),
-                    )
-                    row.append(" ")
-                else:
-                    row.append("  ")
-                row.append_text(wl)
-                out.append(row)
-            prev_blank = False
-            i += 1
-            continue
-
-        n_match = _NUMBERED_RE.match(raw)
-        if n_match:
-            raw_indent = len(n_match.group(1).expandtabs(4))
-            indent_spaces = min(raw_indent, max(0, width - 6))
-            num_tok = n_match.group(2)
-            content = n_match.group(3)
-            prefix_w = min(max(0, width - 1), indent_spaces + len(num_tok) + 1)
-            avail = max(1, width - prefix_w)
-            runs = _tokenize_inline(content, theme, _SpanStyle(fg_rgb=theme.text))
-            for idx, wl in enumerate(_wrap_styled_runs(runs, avail)):
-                row = Text(" " * indent_spaces)
-                if idx == 0:
-                    row.append(num_tok, style=rich_style(theme.accent))
-                    row.append(" ")
-                else:
-                    row.append(" " * (len(num_tok) + 1))
-                row.append_text(wl)
-                out.append(row)
-            prev_blank = False
-            i += 1
-            continue
-
-        runs = _tokenize_inline(raw, theme, _SpanStyle(fg_rgb=theme.text))
-        out.extend(_wrap_styled_runs(runs, width))
-        prev_blank = False
-        i += 1
-
-    if in_code:
-        out.extend(_render_code_block_rich(code_buf, code_lang, width, theme))
-
+    while out and not out[-1].plain:
+        out.pop()
     return out
 
 
