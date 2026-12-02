@@ -15,6 +15,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 - **Streaming & Lifecycle**: Early UI completion on `generation_end` paired with background `op.wait()` + `prepare()` synchronization, detached background stream continuation on pane close, and clean cancellation on `Ctrl+Q` / `/quit`.
 - Reuse populated completion catalogs during background sync and refresh only the affected catalog through backend events.
 - Share one chat catalog between short and full pickers so opening the short picker first preserves the full completion list.
+- Reuse mascot color styles across animation frames to reduce per-frame rendering work.
 
 ## [1.6.2-beta] - 2026-11-29
 

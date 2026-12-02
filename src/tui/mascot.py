@@ -34,6 +34,20 @@ _BADGE_FRAMES: tuple[tuple[tuple[str, int], ...], ...] = (
 )
 
 
+@lru_cache(maxsize=16)
+def _role_styles(primary: RGB, dim: RGB, white: RGB, gray: RGB) -> tuple[Style | None, ...]:
+    return (None, *(Style(color=f"rgb({r},{g},{b})") for r, g, b in (primary, dim, white, gray)))
+
+
+def _styles_for_palette(palette: dict[str, RGB]) -> tuple[Style | None, ...]:
+    return _role_styles(
+        palette.get("primary", _DEFAULT_PALETTE["primary"]),
+        palette.get("dim", _DEFAULT_PALETTE["dim"]),
+        palette.get("white", _DEFAULT_PALETTE["white"]),
+        palette.get("gray", _DEFAULT_PALETTE["gray"]),
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class MascotAsset:
     """In-memory decoded mascot frames loaded once at startup from assets/mascot.bin."""
@@ -94,19 +108,6 @@ class MascotRenderer:
         width, height, _, _ = self._asset.sizes[size]
         return (width, height)
 
-    def _role_styles(self, palette: dict[str, RGB]) -> tuple[Style | None, ...]:
-        primary = palette.get("primary", _DEFAULT_PALETTE["primary"])
-        dim = palette.get("dim", _DEFAULT_PALETTE["dim"])
-        white = palette.get("white", _DEFAULT_PALETTE["white"])
-        gray = palette.get("gray", _DEFAULT_PALETTE["gray"])
-        return (
-            None,
-            Style(color=f"rgb({primary[0]},{primary[1]},{primary[2]})"),
-            Style(color=f"rgb({dim[0]},{dim[1]},{dim[2]})"),
-            Style(color=f"rgb({white[0]},{white[1]},{white[2]})"),
-            Style(color=f"rgb({gray[0]},{gray[1]},{gray[2]})"),
-        )
-
     def render_rich(
         self,
         frame_index: int,
@@ -118,7 +119,7 @@ class MascotRenderer:
         width, height, masks, roles = self._asset.sizes[size]
         idx = frame_index % self._asset.frame_count
         frame_offset = idx * width * height
-        styles = self._role_styles(palette)
+        styles = _styles_for_palette(palette)
         lines: list[Text] = []
 
         for y in range(height):
@@ -141,7 +142,7 @@ class MascotRenderer:
 
     def mini_badge(self, frame_index: int, palette: dict[str, RGB]) -> Text:
         """Render a 1-line animated 5-cell Braille badge."""
-        styles = self._role_styles(palette)
+        styles = _styles_for_palette(palette)
         cells = _BADGE_FRAMES[frame_index % len(_BADGE_FRAMES)]
         badge = Text()
         for ch, role in cells:
