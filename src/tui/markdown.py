@@ -170,50 +170,74 @@ def _chunk_by_width(text: str, max_w: int) -> list[str]:
     return chunks
 
 
+_TOKEN_RE = re.compile(r"\s+|\S+")
+
+
 def _wrap_styled_runs(runs: list[tuple[str, _SpanStyle]], width: int) -> list[Text]:
     w = max(1, width)
     tokens: list[tuple[str, _SpanStyle, bool]] = []
     for txt, spec in runs:
-        for part in re.findall(r"\s+|\S+", txt):
+        for part in _TOKEN_RE.findall(txt):
             tokens.append((part, spec, part.isspace()))
     if not tokens:
         return [Text("")]
 
     lines: list[Text] = []
-    cur = Text()
+    cur_parts: list[tuple[str, Style]] = []
+    cur_w = 0
 
     def flush() -> None:
-        nonlocal cur
-        lines.append(cur)
-        cur = Text()
+        nonlocal cur_parts, cur_w
+        if not cur_parts:
+            lines.append(Text(""))
+            cur_w = 0
+            return
+        line = Text()
+        # Coalesce adjacent tokens that share identical Style to cut Rich/Textual span overhead ~10-20x
+        run_style = cur_parts[0][1]
+        run_buf: list[str] = [cur_parts[0][0]]
+        for txt_part, st in cur_parts[1:]:
+            if st == run_style:
+                run_buf.append(txt_part)
+            else:
+                line.append("".join(run_buf), style=run_style)
+                run_style = st
+                run_buf = [txt_part]
+        line.append("".join(run_buf), style=run_style)
+        lines.append(line)
+        cur_parts = []
+        cur_w = 0
 
     for tok, spec, is_space in tokens:
         rich_sp = spec.to_rich()
         if is_space:
-            if not cur.plain:
+            if not cur_parts:
                 continue
             sp_w = cell_len(tok)
-            if cur.cell_len + sp_w <= w:
-                cur.append(tok, style=rich_sp)
+            if cur_w + sp_w <= w:
+                cur_parts.append((tok, rich_sp))
+                cur_w += sp_w
             else:
                 flush()
             continue
 
         tok_w = cell_len(tok)
         if tok_w <= w:
-            if cur.cell_len + tok_w > w and cur.plain:
+            if cur_w + tok_w > w and cur_parts:
                 flush()
-            cur.append(tok, style=rich_sp)
+            cur_parts.append((tok, rich_sp))
+            cur_w += tok_w
         else:
-            if cur.plain:
+            if cur_parts:
                 flush()
             for idx, chunk in enumerate(_chunk_by_width(tok, w)):
                 if idx > 0:
                     flush()
-                cur.append(chunk, style=rich_sp)
+                cur_parts.append((chunk, rich_sp))
+                cur_w += cell_len(chunk)
 
-    if cur.plain or not lines:
-        lines.append(cur)
+    if cur_parts or not lines:
+        flush()
     return lines
 
 

@@ -4,10 +4,15 @@ from __future__ import annotations
 
 import textwrap
 
+from rich.segment import Segment
 from rich.text import Text
 from textual import events
 from textual.containers import VerticalScroll
+from textual.geometry import Size
 from textual.message import Message
+from textual.selection import Selection
+from textual.strip import Strip
+from textual.widget import Widget
 from textual.widgets import Static
 
 from ..lang import LanguageBundle
@@ -15,6 +20,174 @@ from ..markdown import indent_lines, render_ephemeral_card_lines, render_turn_pa
 from ..mascot import MascotRenderer
 from ..state import PaneState
 from ..theme import PROVIDERS, Theme, rich_style
+
+
+class ChatBodyView(Widget):
+    """Virtualized line viewport: O(1) updates and O(visible_rows) rendering instead of Static."""
+
+    can_focus = False
+    allow_select = True
+
+    def __init__(self, *, classes: str = "pane-body") -> None:
+        Widget.__init__(self, classes=classes)
+        self._lines: list[Text] = []
+        self._content_width: int = 1
+        self._strip_cache: dict[tuple[int, int], Strip] = {}
+        self._plain_cache: str | None = None
+
+    def set_lines(self, lines: list[Text], *, width: int = 1) -> None:
+        old_len = len(self._lines)
+        old_w = self._content_width
+        self._lines = lines
+        self._content_width = max(1, width)
+        self._strip_cache.clear()
+        self._plain_cache = None
+        need_layout = len(lines) != old_len or self._content_width != old_w
+        self.refresh(layout=need_layout)
+
+    def get_content_width(self, container: Size, viewport: Size) -> int:
+        del container, viewport
+        return self._content_width
+
+    def get_content_height(self, container: Size, viewport: Size, width: int) -> int:
+        del container, viewport, width
+        return max(1, len(self._lines))
+
+    def render_line(self, y: int) -> Strip:
+        width = max(1, self.size.width or self._content_width)
+        base_style = self.rich_style
+        if y < 0 or y >= len(self._lines):
+            return Strip.blank(width, base_style)
+
+        cache_key = (y, width)
+        strip = self._strip_cache.get(cache_key)
+        if strip is None:
+            if len(self._strip_cache) > 512:
+                self._strip_cache.clear()
+            line = self._lines[y]
+            console = self.app.console
+            options = console.options.update_width(width)
+            rendered = console.render_lines(
+                line, options, style=base_style, pad=False, new_lines=False
+            )
+            segs = rendered[0] if rendered else [Segment(" " * width, base_style)]
+            strip = Strip(segs).adjust_cell_length(width, base_style)
+            self._strip_cache[cache_key] = strip
+
+        selection = self.text_selection
+        if selection is not None:
+            span = selection.get_span(y)
+            if span is not None:
+                start, end = span
+                sel_style = self.screen.get_component_rich_style("screen--selection")
+                if end == -1:
+                    end = width
+                start = max(0, min(start, width))
+                end = max(start, min(end, width))
+                if end > start:
+                    parts: list[Strip] = []
+                    if start > 0:
+                        parts.append(strip.crop(0, start))
+                    parts.append(strip.crop(start, end).apply_style(sel_style))
+                    if end < width:
+                        parts.append(strip.crop(end, width))
+                    strip = Strip.join(parts)
+        return strip
+
+    def get_selection(self, selection: Selection) -> tuple[str, str] | None:
+        if not self._lines:
+            return None
+        if self._plain_cache is None:
+            self._plain_cache = "\n".join(ln.plain for ln in self._lines)
+        return selection.extract(self._plain_cache), "\n"
+
+    def render(self) -> Text:
+        return Text("\n").join(self._lines)
+
+
+def build_turn_cache_key(
+    idx: int,
+    u_msg: object | None,
+    ai_msgs: list[object],
+    *,
+    col_width: int,
+    left_pad: int,
+    theme_name: str,
+    provider: str,
+    selected: bool,
+    collapse_prompts: bool,
+    show_thinking: bool,
+) -> tuple[object, ...]:
+    return (
+        idx,
+        getattr(u_msg, "id", None) if u_msg is not None else None,
+        len(getattr(u_msg, "text", "")) if u_msg is not None else 0,
+        tuple(
+            (
+                a.id,
+                len(a.text),
+                len(a.parts),
+                len(a.sources),
+                len(a.artifacts),
+                a.metrics.tokens_per_second if a.metrics else None,
+                len(a.metrics.spark) if a.metrics else 0,
+            )
+            for a in ai_msgs
+        ),
+        col_width,
+        left_pad,
+        theme_name,
+        provider,
+        selected,
+        collapse_prompts,
+        show_thinking,
+    )
+
+
+def precompute_turns_for_pane(
+    turns: list[tuple[object | None, list[object]]],
+    *,
+    col_width: int,
+    left_pad: int,
+    theme: Theme,
+    provider: str,
+    collapse_prompts: bool,
+    show_thinking: bool,
+    thinking_label: str,
+    expand_hint: str,
+    collapse_hint: str,
+) -> dict[tuple[object, ...], list[Text]]:
+    """Pure-Python turn rendering helper safe to execute inside asyncio.to_thread."""
+    cache: dict[tuple[object, ...], list[Text]] = {}
+    for idx, (u_msg, ai_msgs) in enumerate(turns):
+        key = build_turn_cache_key(
+            idx,
+            u_msg,
+            ai_msgs,
+            col_width=col_width,
+            left_pad=left_pad,
+            theme_name=theme.name,
+            provider=provider,
+            selected=False,
+            collapse_prompts=collapse_prompts,
+            show_thinking=show_thinking,
+        )
+        turn_lines = render_turn_pair_lines(
+            idx,
+            u_msg,
+            ai_msgs,
+            col_width,
+            theme,
+            provider=provider,
+            selected=False,
+            collapse_prompts=collapse_prompts,
+            show_thinking=show_thinking,
+            thinking_label=thinking_label,
+            expand_hint=expand_hint,
+            collapse_hint=collapse_hint,
+        )
+        cache[key] = indent_lines(turn_lines, left_pad)
+    return cache
 
 
 class ChatPaneView(VerticalScroll):
@@ -45,9 +218,10 @@ class ChatPaneView(VerticalScroll):
         self._mascot = mascot
         self._show_thinking = show_thinking
         self._header = Static("", classes="pane-mini-hdr")
-        self._body = Static("", classes="pane-body")
+        self._body = ChatBodyView(classes="pane-body")
         self._turn_cache: dict[tuple[object, ...], list[Text]] = {}
         self._last_state: PaneState | None = None
+        self._last_body_sig: tuple[object, ...] | None = None
         self._frame_idx = 0
 
     def compose(self):
@@ -65,6 +239,24 @@ class ChatPaneView(VerticalScroll):
         self._lang = lang
         self._show_thinking = show_thinking
         self._turn_cache.clear()
+        self._last_body_sig = None
+
+    def layout_metrics(self, *, multi_pane: bool) -> tuple[int, int, int, int]:
+        """Return (pane_w, pane_h, col_width, left_pad) for current viewport dimensions."""
+        pane_w = self.size.width
+        pane_h = self.size.height
+        if pane_w <= 0 or pane_h <= 0:
+            app_size = getattr(self.app, "size", None)
+            if app_size is not None and app_size.width > 0 and app_size.height > 0:
+                pane_w = max(24, app_size.width)
+                pane_h = max(8, app_size.height - 4)
+            else:
+                return 0, 0, 20, 0
+        pane_w = max(24, pane_w)
+        pane_h = max(8, pane_h)
+        col_width = max(18, pane_w - 2) if multi_pane else max(20, min(96, pane_w - 4))
+        left_pad = 1 if multi_pane else max(0, (pane_w - col_width) // 2)
+        return pane_w, pane_h, col_width, left_pad
 
     async def on_click(self, event: events.Click) -> None:
         del event
@@ -120,31 +312,52 @@ class ChatPaneView(VerticalScroll):
             self.remove_class("pane-bordered-focus")
             self._header.display = False
 
-        pane_w = self.size.width
-        pane_h = self.size.height
+        pane_w, pane_h, col_width, left_pad = self.layout_metrics(multi_pane=multi_pane)
         if pane_w <= 0 or pane_h <= 0:
-            app_size = getattr(self.app, "size", None)
-            if app_size is not None and app_size.width > 0 and app_size.height > 0:
-                pane_w = max(24, app_size.width)
-                pane_h = max(8, app_size.height - 4)
-            else:
-                self._body.update("")
-                return
-        pane_w = max(24, pane_w)
-        pane_h = max(8, pane_h)
-        col_width = max(18, pane_w - 2) if multi_pane else max(20, min(96, pane_w - 4))
-        left_pad = 1 if multi_pane else max(0, (pane_w - col_width) // 2)
+            self._body.set_lines([], width=1)
+            self._last_body_sig = None
+            return
 
         turns = state.turns()
-        all_lines: list[Text] = []
+        card = state.ephemeral_card
+        is_loading = (
+            state.loading_source is not None and not turns and not state.streaming and card is None
+        )
+        is_welcome = not turns and not state.streaming and card is None and not is_loading
+        anim_token = (frame_idx, spinner) if (is_loading or is_welcome or state.streaming) else None
+        last_msg = state.messages[-1] if state.messages else None
+        body_sig: tuple[object, ...] = (
+            state.chat_id,
+            state.account_key,
+            state.provider,
+            state.project_name,
+            len(state.messages),
+            last_msg.id if last_msg is not None else None,
+            len(last_msg.text) if last_msg is not None else 0,
+            len(last_msg.parts) if last_msg is not None else 0,
+            state.loading_source,
+            state.streaming,
+            len(state.live_text) if state.streaming else 0,
+            len(state.live_thinking) if state.streaming else 0,
+            id(card) if card is not None else None,
+            state.selected_turn_index,
+            state.collapse_prompts,
+            self._show_thinking,
+            has_accounts,
+            theme.name,
+            id(lang),
+            pane_w,
+            pane_h if (is_loading or is_welcome) else 0,
+            col_width,
+            left_pad,
+            anim_token,
+        )
+        if body_sig == self._last_body_sig:
+            return
+        self._last_body_sig = body_sig
 
         # Loading indicator inside chat viewport when switching to a chat from DB or remote
-        if (
-            state.loading_source is not None
-            and not turns
-            and not state.streaming
-            and state.ephemeral_card is None
-        ):
+        if is_loading:
             msg_key = "loading_from_db" if state.loading_source == "db" else "loading_from_remote"
             load_line = Text()
             load_line.append(f"{spinner} ", style=rich_style(theme.accent_bright))
@@ -155,23 +368,25 @@ class ChatPaneView(VerticalScroll):
             centered = Text(" " * pad_left)
             centered.append_text(load_line)
             rows.append(centered)
-            self._body.update(Text("\n").join(rows))
+            self._body.set_lines(rows, width=pane_w)
             return
 
         # Start screen with centered side-by-side mascot when no turns AND no temporary card active
-        if not turns and not state.streaming and state.ephemeral_card is None:
-            self._body.update(
+        if is_welcome:
+            self._body.set_lines(
                 self._build_welcome_renderable(
                     state,
                     width=pane_w,
                     height=pane_h,
                     has_accounts=has_accounts,
                     frame_idx=frame_idx,
-                )
+                ),
+                width=pane_w,
             )
             return
 
-        if pane_h >= 6 and (turns or state.ephemeral_card is not None):
+        all_lines: list[Text] = []
+        if pane_h >= 6 and (turns or card is not None):
             all_lines.append(Text(""))
 
         if len(self._turn_cache) > max(64, len(turns) * 2):
@@ -184,29 +399,17 @@ class ChatPaneView(VerticalScroll):
             streaming_here = state.streaming and idx == len(turns) - 1
             cache_key: tuple[object, ...] | None = None
             if not streaming_here:
-                cache_key = (
+                cache_key = build_turn_cache_key(
                     idx,
-                    u_msg.id if u_msg is not None else None,
-                    len(u_msg.text) if u_msg is not None else 0,
-                    tuple(
-                        (
-                            a.id,
-                            len(a.text),
-                            len(a.parts),
-                            len(a.sources),
-                            len(a.artifacts),
-                            a.metrics.tokens_per_second if a.metrics else None,
-                            len(a.metrics.spark) if a.metrics else 0,
-                        )
-                        for a in ai_msgs
-                    ),
-                    col_width,
-                    left_pad,
-                    theme.name,
-                    state.provider,
-                    is_sel,
-                    state.collapse_prompts,
-                    self._show_thinking,
+                    u_msg,
+                    ai_msgs,
+                    col_width=col_width,
+                    left_pad=left_pad,
+                    theme_name=theme.name,
+                    provider=state.provider,
+                    selected=is_sel,
+                    collapse_prompts=state.collapse_prompts,
+                    show_thinking=self._show_thinking,
                 )
                 cached_lines = self._turn_cache.get(cache_key)
                 if cached_lines is not None:
@@ -236,10 +439,9 @@ class ChatPaneView(VerticalScroll):
                 self._turn_cache[cache_key] = indented
             all_lines.extend(indented)
 
-        if state.ephemeral_card is not None:
+        if card is not None:
             if turns:
                 all_lines.append(Text(""))
-            card = state.ephemeral_card
             card_lines = render_ephemeral_card_lines(
                 card.title,
                 card.body,
@@ -251,10 +453,10 @@ class ChatPaneView(VerticalScroll):
             )
             all_lines.extend(indent_lines(card_lines, left_pad))
 
-        self._body.update(Text("\n").join(all_lines))
+        self._body.set_lines(all_lines, width=pane_w)
 
         # Scroll to top when viewing an ephemeral card (like /help); anchor selection; else follow bottom
-        if state.ephemeral_card is not None and not turns:
+        if card is not None and not turns:
             self.scroll_home(animate=False)
         elif state.selected_turn_index is None:
             self.scroll_end(animate=False)
@@ -267,7 +469,7 @@ class ChatPaneView(VerticalScroll):
         height: int,
         has_accounts: bool,
         frame_idx: int,
-    ) -> Text:
+    ) -> list[Text]:
         theme = self._app_theme
         lang = self._lang
 
@@ -372,4 +574,4 @@ class ChatPaneView(VerticalScroll):
 
         top_pad = max(0, (height - len(content_lines)) // 2)
         final_lines = [Text("") for _ in range(top_pad)] + content_lines
-        return Text("\n").join(final_lines)
+        return final_lines

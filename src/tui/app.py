@@ -56,7 +56,7 @@ from .state import (
     WorkspaceManager,
 )
 from .theme import DEFAULT_THEME, THEMES, Theme, build_tcss, get_theme
-from .widgets.chat_pane import ChatPaneView
+from .widgets.chat_pane import ChatPaneView, precompute_turns_for_pane
 from .widgets.composer import ComposerWidget
 from .widgets.picker import InlinePicker, PickerModel, PickerOption
 from .widgets.sidebar import RightSidebar
@@ -91,6 +91,7 @@ class SiopeApp(App[None]):
         self._frame_idx = 0
         self._last_esc_t = 0.0
         self._tick_timer: Any = None
+        self._sidebar_was_moving = False
         self._input_seq = 0
         self._dismissed_ac_text: str | None = None
         self._shortcut_capture: dict[str, str | None] | None = None
@@ -384,7 +385,9 @@ class SiopeApp(App[None]):
                     )
                     if should_reload:
                         with contextlib.suppress(Exception):
-                            win = await self.backend.chats.open(cid, auto_prepare=False)
+                            win = await self.backend.chats.open(
+                                cid, local_only=True, auto_prepare=False
+                            )
                             if self._pane_for_chat(cid) is not target:
                                 return
                             proj_name = target.project_name
@@ -539,17 +542,21 @@ class SiopeApp(App[None]):
         if not self.screen_stack:
             return
         sidebar_moving = self.sidebar.step_animation()
+        if sidebar_moving:
+            self._sidebar_was_moving = True
+            return
+        if self._sidebar_was_moving:
+            self._sidebar_was_moving = False
+            self.sync_ui()
+            return
         pane = self.workspace.focused
         any_streaming = any(p.streaming for p in self.workspace.panes.values())
         any_welcome = any(
             not p.messages and p.ephemeral_card is None for p in self.workspace.panes.values()
         )
-        if not sidebar_moving and not any_streaming and not any_welcome:
+        if not any_streaming and not any_welcome:
             return
         self._frame_idx = (self._frame_idx + 1) % self.mascot.frame_count
-        if sidebar_moving:
-            self.sync_ui()
-            return
         spinner = _SPINNER[self._frame_idx % len(_SPINNER)]
         cols = max(20, self.size.width or 80)
         if pane.streaming:
@@ -649,6 +656,38 @@ class SiopeApp(App[None]):
                     return ch
         return None
 
+    async def _precompute_pane_turns_offthread(
+        self, pane: PaneState, messages: list[MessageRecord]
+    ) -> None:
+        """Render markdown turns in a worker thread while loading spinner stays responsive."""
+        if not messages:
+            return
+        view = self.grid.pane_views.get(pane.pane_id)
+        if view is None:
+            return
+        multi = len(self.workspace.panes) > 1
+        pane_w, pane_h, col_width, left_pad = view.layout_metrics(multi_pane=multi)
+        if pane_w <= 0 or pane_h <= 0:
+            return
+        tmp = PaneState(pane_id=pane.pane_id, created_seq=pane.created_seq, messages=list(messages))
+        turns = tmp.turns()
+        if not turns:
+            return
+        cached = await asyncio.to_thread(
+            precompute_turns_for_pane,
+            turns,
+            col_width=col_width,
+            left_pad=left_pad,
+            theme=self.app_theme,
+            provider=pane.provider,
+            collapse_prompts=pane.collapse_prompts,
+            show_thinking=self.show_thinking,
+            thinking_label=self.lang.t("thinking"),
+            expand_hint=self.lang.t("thinking_expand"),
+            collapse_hint=self.lang.t("thinking_collapse"),
+        )
+        view._turn_cache.update(cached)
+
     async def _open_chat_pipeline(
         self, pane: PaneState, chat_id: str, old_chat_id: str | None
     ) -> None:
@@ -670,7 +709,11 @@ class SiopeApp(App[None]):
                 return
 
             if window.messages or window.chat.temporary or not window.chat.remote_id:
-                pane.messages = list(window.messages)
+                msgs = list(window.messages)
+                await self._precompute_pane_turns_offthread(pane, msgs)
+                if pane.chat_id != chat_id:
+                    return
+                pane.messages = msgs
                 pane.has_older = window.has_older
                 pane.oldest_ordinal = window.oldest_ordinal
                 await self._apply_chat_model_and_effort(
@@ -698,7 +741,11 @@ class SiopeApp(App[None]):
 
         if pane.chat_id != chat_id:
             return
-        pane.messages = list(window.messages)
+        msgs = list(window.messages)
+        await self._precompute_pane_turns_offthread(pane, msgs)
+        if pane.chat_id != chat_id:
+            return
+        pane.messages = msgs
         pane.has_older = window.has_older
         pane.oldest_ordinal = window.oldest_ordinal
         await self._apply_chat_model_and_effort(pane, window.chat.account_key, pane.messages)
