@@ -290,10 +290,13 @@ def match_commands(
     prefix: str,
     *,
     capabilities: Sequence[str] | None = None,
+    turn_selection_only: bool = False,
 ) -> list[CommandDef]:
     """Rank slash commands matching `prefix` for live completion."""
     q = prefix.strip().lower()
     pool = available_commands(capabilities)
+    if turn_selection_only:
+        pool = tuple(c for c in pool if c.needs_turn_selection)
     if not q:
         return list(pool)
     starts = [c for c in pool if c.name.startswith(q)]

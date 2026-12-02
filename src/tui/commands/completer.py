@@ -901,8 +901,13 @@ async def build_slash_picker(app: SiopeApp, text: str, cursor: int) -> PickerMod
     before = text[:cursor]
     if not before or " " not in before:
         prefix = before[1:]
-        caps = app.capabilities_for(app.workspace.focused.account_key)
-        matches = match_commands(prefix, capabilities=caps)
+        pane = app.workspace.focused
+        caps = app.capabilities_for(pane.account_key)
+        matches = match_commands(
+            prefix,
+            capabilities=caps,
+            turn_selection_only=(pane.selected_turn_index is not None),
+        )
         if not matches:
             return None
         items = [
