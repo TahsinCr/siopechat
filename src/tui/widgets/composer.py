@@ -79,7 +79,7 @@ class ComposerWidget(TextArea):
         self._last_height = 1
         self._history: list[str] = []
         self._history_idx: int | None = None
-        self._history_draft: str = ""
+        self._history_anchor_idx: int | None = None
         self._suppress_history_reset_text: str | None = None
         self.accepted_tag_raws: set[str] = set()
         self.apply_app_theme(theme)
@@ -459,7 +459,7 @@ class ComposerWidget(TextArea):
         if not self._history or self._history[-1] != stripped:
             self._history.append(stripped)
         self._history_idx = None
-        self._history_draft = ""
+        self._history_anchor_idx = None
 
     def _apply_history_text(self, value: str) -> None:
         self._suppress_history_reset_text = value
@@ -473,32 +473,49 @@ class ComposerWidget(TextArea):
             return False
         row, _col = self.cursor_location
         line_count = max(1, len(self.text.split("\n")))
-        if delta < 0:
-            if row > 0 and self._history_idx is None:
-                return False
-            if self._history_idx is None:
-                self._history_draft = self.text
-                self._history_idx = len(self._history) - 1
-            elif self._history_idx > 0:
-                self._history_idx -= 1
-            else:
+
+        # Active history browsing requires unmodified history text; custom/edited text blocks Up/Down
+        if self._history_idx is not None:
+            if delta < 0:
+                if row > 0:
+                    return False
+                if self._history_idx > 0:
+                    self._history_idx -= 1
+                self._history_anchor_idx = self._history_idx
+                self._apply_history_text(self._history[self._history_idx])
                 return True
-            self._apply_history_text(self._history[self._history_idx])
+            if row < line_count - 1:
+                return False
+            if self._history_idx < len(self._history) - 1:
+                self._history_idx += 1
+                self._history_anchor_idx = self._history_idx
+                self._apply_history_text(self._history[self._history_idx])
+            else:
+                self._history_idx = None
+                self._history_anchor_idx = None
+                self._apply_history_text("")
             return True
 
-        if self._history_idx is None:
+        # Not currently on an unmodified history entry: allow only when input is completely empty
+        if self.text != "":
             return False
-        if row < line_count - 1:
-            return False
-        if self._history_idx < len(self._history) - 1:
-            self._history_idx += 1
-            self._apply_history_text(self._history[self._history_idx])
-        else:
-            self._history_idx = None
-            draft = self._history_draft
-            self._history_draft = ""
-            self._apply_history_text(draft)
-        return True
+
+        anchor = self._history_anchor_idx
+        if delta < 0:
+            target = max(0, anchor - 1) if anchor is not None else len(self._history) - 1
+            self._history_idx = target
+            self._history_anchor_idx = target
+            self._apply_history_text(self._history[target])
+            return True
+
+        if anchor is not None and anchor < len(self._history) - 1:
+            target = anchor + 1
+            self._history_idx = target
+            self._history_anchor_idx = target
+            self._apply_history_text(self._history[target])
+            return True
+        self._history_anchor_idx = None
+        return False
 
     def _visual_line_count(self) -> int:
         avail_w = max(10, self.size.width or 76)
@@ -529,8 +546,9 @@ class ComposerWidget(TextArea):
             self._rebuild_highlights()
             return
         self._suppress_history_reset_text = None
-        self._history_idx = None
-        self._history_draft = ""
+        if self._history_idx is not None:
+            self._history_anchor_idx = self._history_idx
+            self._history_idx = None
         self.sync_height()
         self._rebuild_highlights()
         self.post_message(self.InputChanged(self.text, self.cursor_offset_index()))

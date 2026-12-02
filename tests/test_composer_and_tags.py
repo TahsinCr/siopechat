@@ -356,7 +356,7 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.pause()
                     self.assertTrue(app.composer.text.startswith("/chat-open "))
 
-                    # Up/Down input history cycles previous submitted prompts and /commands
+                    # Up/Down input history cycles only when input is empty or on unmodified history item
                     app.picker.show_model(None)
                     app.composer.load_text("")
                     await pilot.pause()
@@ -364,6 +364,11 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
                     app.composer.record_history("first prompt")
                     app.composer.load_text("unsent draft")
                     app.composer.set_cursor_from_offset(len("unsent draft"))
+                    await pilot.pause()
+                    await pilot.press("up")
+                    await pilot.pause()
+                    self.assertEqual(app.composer.text, "unsent draft")
+                    app.composer.load_text("")
                     await pilot.pause()
                     await pilot.press("up")
                     await pilot.pause()
@@ -377,7 +382,7 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(app.composer.text, "first prompt")
                     await pilot.press("down")
                     await pilot.pause()
-                    self.assertEqual(app.composer.text, "unsent draft")
+                    self.assertEqual(app.composer.text, "")
 
                     # Soft-wrapped long single line grows composer height up to 4 lines, then caps at 4
                     app.composer.load_text("word " * 80)
