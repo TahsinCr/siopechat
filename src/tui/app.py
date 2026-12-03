@@ -7,6 +7,7 @@ import contextlib
 import os
 import shutil
 import subprocess
+import sys
 import time
 from bisect import bisect_right
 from typing import Any, Literal
@@ -1410,20 +1411,46 @@ class SiopeApp(App[None]):
         self.sync_ui()
         return True
 
+    @staticmethod
+    def _clipboard_command() -> tuple[list[str], str] | None:
+        if sys.platform == "darwin":
+            if shutil.which("pbcopy"):
+                return (["pbcopy"], "utf-8")
+            return None
+        if sys.platform == "win32":
+            ps = shutil.which("pwsh") or shutil.which("powershell")
+            if ps:
+                return (
+                    [
+                        ps,
+                        "-NoProfile",
+                        "-NonInteractive",
+                        "-Command",
+                        "[Console]::InputEncoding = [System.Text.Encoding]::UTF8; "
+                        "[Console]::In.ReadToEnd() | Set-Clipboard",
+                    ],
+                    "utf-8",
+                )
+            if shutil.which("clip"):
+                return (["clip"], "utf-16")
+            return None
+        if os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-copy"):
+            return (["wl-copy"], "utf-8")
+        if os.environ.get("DISPLAY"):
+            if shutil.which("xclip"):
+                return (["xclip", "-selection", "clipboard"], "utf-8")
+            if shutil.which("xsel"):
+                return (["xsel", "--clipboard", "--input"], "utf-8")
+        return None
+
     def copy_to_clipboard(self, text: str) -> None:
         super().copy_to_clipboard(text)
         if self.is_headless or not text:
             return
-        cmd: list[str] | None = None
-        if os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-copy"):
-            cmd = ["wl-copy"]
-        elif os.environ.get("DISPLAY"):
-            if shutil.which("xclip"):
-                cmd = ["xclip", "-selection", "clipboard"]
-            elif shutil.which("xsel"):
-                cmd = ["xsel", "--clipboard", "--input"]
-        if cmd is None:
+        resolved = self._clipboard_command()
+        if resolved is None:
             return
+        cmd, encoding = resolved
         with contextlib.suppress(OSError):
             proc = subprocess.Popen(
                 cmd,
@@ -1432,7 +1459,7 @@ class SiopeApp(App[None]):
                 stderr=subprocess.DEVNULL,
             )
             if proc.stdin is not None:
-                proc.stdin.write(text.encode("utf-8"))
+                proc.stdin.write(text.encode(encoding))
                 proc.stdin.close()
 
     def _handle_copy_key(self) -> None:

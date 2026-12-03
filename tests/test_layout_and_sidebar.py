@@ -313,6 +313,31 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(pane.pending_live_text, "")
         self.assertEqual(pane.pending_live_thinking, "")
 
+    async def test_cross_platform_clipboard_command_selection(self) -> None:
+        with patch("tui.app.sys.platform", "darwin"):
+            with patch(
+                "tui.app.shutil.which",
+                side_effect=lambda c: "/usr/bin/pbcopy" if c == "pbcopy" else None,
+            ):
+                self.assertEqual(SiopeApp._clipboard_command(), (["pbcopy"], "utf-8"))
+
+        with patch("tui.app.sys.platform", "win32"):
+            with patch(
+                "tui.app.shutil.which",
+                side_effect=lambda c: "C:\\pwsh.exe" if c == "pwsh" else None,
+            ):
+                resolved = SiopeApp._clipboard_command()
+                self.assertIsNotNone(resolved)
+                assert resolved is not None
+                self.assertEqual(resolved[0][0], "C:\\pwsh.exe")
+                self.assertEqual(resolved[1], "utf-8")
+
+            with patch(
+                "tui.app.shutil.which",
+                side_effect=lambda c: "C:\\clip.exe" if c == "clip" else None,
+            ):
+                self.assertEqual(SiopeApp._clipboard_command(), (["clip"], "utf-16"))
+
 
 if __name__ == "__main__":
     unittest.main()

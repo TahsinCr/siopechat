@@ -45,7 +45,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 - Guard single-chat `sync_chat()` calls during background `/sync`, prevent nested `.split-row` / `.split-col` containers from collapsing sibling panes (`width: 1fr; height: 1fr`), and refresh UI when temporary chat precreation finishes.
 - Prevent scroll-fighting when scrolled up during streaming (`target_y == old_scroll_y`) and avoid re-rendering streaming Markdown on idle animation ticks.
 - Preserve the viewport during terminal resize and thinking toggles, keep the minimap fixed while scrolling, and toggle the sidebar without leaving a blank layout gap.
-- Restore chat text selection and copying from the focused composer on Wayland and X11, and handle terminal Alt shortcuts without inserting stray characters.
+- Restore chat text selection and copying from the focused composer on Wayland and X11, add macOS (`pbcopy`) and Windows (`Set-Clipboard` / `clip`) clipboard fallbacks, and handle terminal Alt shortcuts without inserting stray characters.
 
 ## [1.6.2-beta] - 2026-11-29
 
