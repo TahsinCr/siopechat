@@ -1482,6 +1482,7 @@ class SiopeApp(App[None]):
                 return
             if pane.chat_id is None and pane.account_key == acc_key and pane.temporary == is_temp:
                 pane.apply_summary(summary, project_name=proj_name)
+                self.sync_ui()
 
         pane.pending_create_task = self._spawn_bg(_precreate())
 

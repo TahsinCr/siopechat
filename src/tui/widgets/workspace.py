@@ -80,6 +80,7 @@ class WorkspaceGrid(Container):
             rect = pane_rects.get(pid)
             if rect is not None:
                 view._target_size = (rect[2], rect[3])
+                view._has_top_border = rect[1] > 0
             snap = snapshots.get(pid)
             if snap is not None:
                 view._turn_cache = snap["turn_cache"]  # type: ignore[assignment]

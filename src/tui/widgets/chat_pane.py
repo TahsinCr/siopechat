@@ -376,6 +376,7 @@ class ChatPaneView(Vertical):
         self._last_turn_offsets: list[int] = []
         self._last_selected_turn_index: int | None = None
         self._target_size: tuple[int, int] | None = None
+        self._has_top_border: bool = False
         self._restored_scroll: tuple[bool, float, float] | None = None
         self._frame_idx = 0
 
@@ -506,6 +507,12 @@ class ChatPaneView(Vertical):
         if multi_pane:
             self.add_class("pane-bordered-focus" if is_focused else "pane-bordered")
             self.remove_class("pane-bordered" if is_focused else "pane-bordered-focus")
+            if self._has_top_border:
+                self.add_class("pane-bordered-top-focus" if is_focused else "pane-bordered-top")
+                self.remove_class("pane-bordered-top" if is_focused else "pane-bordered-top-focus")
+            else:
+                self.remove_class("pane-bordered-top")
+                self.remove_class("pane-bordered-top-focus")
             hdr = Text()
             hdr.append(
                 " ● " if is_focused else " ○ ",
@@ -532,6 +539,8 @@ class ChatPaneView(Vertical):
         else:
             self.remove_class("pane-bordered")
             self.remove_class("pane-bordered-focus")
+            self.remove_class("pane-bordered-top")
+            self.remove_class("pane-bordered-top-focus")
             self._header.display = False
 
         pane_w, pane_h, col_width, left_pad = self.layout_metrics(multi_pane=multi_pane)
@@ -553,6 +562,7 @@ class ChatPaneView(Vertical):
             state.account_key,
             state.provider,
             state.project_name,
+            state.temporary,
             len(state.messages),
             last_msg.id if last_msg is not None else None,
             len(last_msg.text) if last_msg is not None else 0,
@@ -832,6 +842,8 @@ class ChatPaneView(Vertical):
                 meta_lines.append(acc_line)
             if state.project_name:
                 meta_lines.append(Text(f"◇ {state.project_name}", style=rich_style(theme.text_dim)))
+            if state.temporary:
+                meta_lines.append(Text("◌ Temp Chat", style=rich_style(theme.warn)))
 
         def _hint_row(cmds: tuple[str, ...]) -> Text:
             row = Text()

@@ -440,6 +440,14 @@ ChatPaneView.pane-bordered-focus {{
     border-left: solid {border_focus};
 }}
 
+ChatPaneView.pane-bordered-top {{
+    border-top: solid {border};
+}}
+
+ChatPaneView.pane-bordered-top-focus {{
+    border-top: solid {border_focus};
+}}
+
 RightSidebar {{
     width: 0;
     height: 100%;
