@@ -1,0 +1,210 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  codeql:
+    uses: ./.github/workflows/codeql.yml
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+      security-events: write
+
+  verify:
+    name: Verify release distributions
+    needs: [ci, codeql]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Build distributions
+        run: |
+          python -m pip install --disable-pip-version-check build packaging twine
+          python -m build --sdist --wheel
+
+      - name: Verify tag, package names, and versions
+        id: meta
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          from packaging.utils import canonicalize_name, parse_sdist_filename, parse_wheel_filename
+          from packaging.version import Version
+
+          tag = os.environ["RELEASE_TAG"]
+          if not re.fullmatch(r"v[0-9][A-Za-z0-9.!+_-]*", tag):
+              raise SystemExit(f"Invalid release tag: {tag}")
+          try:
+              expected = Version(tag[1:])
+          except Exception as exc:
+              raise SystemExit(f"Release tag is not a valid package version: {tag}") from exc
+
+          distributions = sorted(Path("dist").iterdir())
+          if not distributions:
+              raise SystemExit("No release distributions were produced")
+
+          wheels = 0
+          sdists = 0
+          for path in distributions:
+              if path.name.endswith(".whl"):
+                  name, version, _, _ = parse_wheel_filename(path.name)
+                  wheels += 1
+              elif path.name.endswith(".tar.gz"):
+                  name, version = parse_sdist_filename(path.name)
+                  sdists += 1
+              else:
+                  raise SystemExit(f"Unexpected artifact in dist/: {path.name}")
+              if canonicalize_name(name) != canonicalize_name("siopechat"):
+                  raise SystemExit(f"Unexpected distribution name: {path.name}")
+              if version != expected:
+                  raise SystemExit(
+                      f"Distribution version does not match tag {tag}: {path.name}"
+                  )
+
+          if wheels != 1 or sdists != 1:
+              raise SystemExit(
+                  f"Expected exactly 1 wheel and 1 sdist; got {wheels} wheels, {sdists} sdists"
+              )
+
+          gh_out = os.environ.get("GITHUB_OUTPUT")
+          if gh_out:
+              with open(gh_out, "a", encoding="utf-8") as fh:
+                  fh.write(f"version={expected}\n")
+          PY
+
+      - name: Check distribution metadata
+        run: python -m twine check --strict dist/*
+
+      - name: Save verified distributions
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-dist
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 1
+
+  windows-msi:
+    name: Build Windows x64 MSI
+    needs: [verify]
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download verified distributions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-dist
+          path: dist
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      - name: Stage standalone Python runtime + siopechat
+        shell: pwsh
+        run: |
+          $stage = "$PWD\stage"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          uv python install 3.12 --install-dir "$stage\py"
+          $pyExe = Get-ChildItem -Path "$stage\py" -Filter "python.exe" -Recurse | Select-Object -First 1
+          $pyRoot = $pyExe.DirectoryName
+          Copy-Item -Path "$pyRoot\*" -Destination "$stage\runtime" -Recurse -Force
+          Remove-Item -Recurse -Force "$stage\py"
+          $wheel = (Get-ChildItem -Path "dist\*.whl" | Select-Object -First 1).FullName
+          & "$stage\runtime\python.exe" -m pip install --no-cache-dir --disable-pip-version-check $wheel
+          New-Item -ItemType Directory -Force -Path "$stage\bin" | Out-Null
+          $cmd = @"
+          @echo off
+          if not defined SIOPECHAT_INSTALL_METHOD set SIOPECHAT_INSTALL_METHOD=msi
+          "%~dp0..\runtime\python.exe" -m bootstrap %*
+          "@
+          Set-Content -Path "$stage\bin\siopechat.cmd" -Value $cmd -Encoding Ascii
+
+      - name: Install WiX Toolset and build MSI
+        shell: pwsh
+        env:
+          PKG_VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          dotnet tool install --global wix --version 5.*
+          $msiVer = ($env:PKG_VERSION -replace '[^0-9.].*$', '')
+          if ($msiVer -notmatch '^\d+\.\d+\.\d+$') { $msiVer = "2.0.0" }
+          New-Item -ItemType Directory -Force -Path "msi-out" | Out-Null
+          wix build siopechat.wxs `
+            -d Version=$msiVer `
+            -d StageDir="$PWD\stage" `
+            -o "msi-out\siopechat-$($env:PKG_VERSION)-win-x64.msi"
+
+      - name: Upload Windows MSI
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-msi
+          path: msi-out/*.msi
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish to PyPI
+    needs: [verify]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - name: Download verified distributions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-dist
+          path: dist
+
+      - name: Publish distributions to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  github-release:
+    name: Create GitHub Release
+    needs: [verify, windows-msi, publish]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified distributions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-dist
+          path: release-assets
+
+      - name: Download Windows MSI
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-msi
+          path: release-assets
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@a06a81a03ee405af7f2048a818ed3f03bbf83a9b # v2.6.1
+        with:
+          generate_release_notes: true
+          files: release-assets/*

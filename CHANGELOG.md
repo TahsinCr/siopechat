@@ -8,10 +8,12 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-03
+
 ### Added
 
 - Add `/chat-sync` to synchronize only the active chat in the background, and `/branch-split` to branch a turn into a new side-by-side split pane without interrupting an active stream.
-- Add direct and chorded pane focus (`Ctrl+1..9` and `Ctrl+X 1..9`), show the active chord in the status bar, and identify temporary chats on the welcome screen.
+- Add chorded pane focus (`Ctrl+X 1..9`), show the active chord in the status bar, and identify temporary chats on the welcome screen.
 - Allow `ctrl+s` turn selection, `/edit`, `/retry`, and `/branch` while a response is streaming (cancelling the active stream before `/retry` and `/edit`, while keeping it alive for `/branch` and `/branch-split`).
 - Add interactive prompt editing and show only the actions supported by the active provider when a turn is selected.
 - Add a clickable turn minimap, page scrolling, and commands to move between chats, jump to either end of the history, or close the chat while keeping its pane open.
@@ -20,7 +22,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 - Add composer input history, indentation, backtick-delimited command arguments, and automatic height adjustment for multiline prompts.
 
 ### Changed
-- **SiopeChat v2.0.0a0 Textual Split-Pane TUI**: Legacy v1 (`prompt_toolkit`) TUI and monolithic workspace/archive modules were preserved on the `v1` git branch (`ed233b1`), and `main` was rebuilt on **Textual** (`textual>=3,<9`) consuming `siopechat-backend`.
+- **SiopeChat v2.0.0 Textual Split-Pane TUI**: Legacy v1 (`prompt_toolkit`) TUI and monolithic workspace/archive modules were preserved on the `v1` git branch (`ed233b1`), and `main` was rebuilt on **Textual** (`textual>=3,<9`) consuming `siopechat-backend`.
 - **Split workspace**: Use up to nine horizontal or vertical panes, focus adjacent panes with `Alt+Arrow`, and toggle the scrollable right sidebar with `Ctrl+B`. Restore the workspace on restart and close the newest panes first when the terminal becomes too small. Empty panes show the animated mascot.
 - **Commands and appearance**: Browse hierarchical slash commands with `/help`, customize bindings with `/shortcut`, and use highlighted composer tags, links, and arguments. The nine built-in themes include Amber and use the terminal background. The interface is available in English, Turkish, and Russian.
 - **Streaming & Lifecycle**: Early UI completion on `generation_end` paired with background `op.wait()` + `prepare()` synchronization, detached background stream continuation on pane close, and clean cancellation on `Ctrl+Q` / `/quit`.
@@ -36,6 +38,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 - Render Markdown with syntax-highlighted code blocks, tables, nested and task lists, and strikethrough. Preserve the order of interleaved thinking and answer text.
 - Smoothly pace large upstream provider stream bursts over ~45 ms ticks via `PaneState` display buffers while preserving real-time `tok/s` throughput metrics from `siopechat-backend`.
 - Require `siopechat-backend>=1.0.0,<2` directly and remove unused direct `webai-provider` and `exceptiongroup` dependencies from `siopechat`.
+- Add `tui.__version__`, non-blocking startup update notifications, an informative `/update` card with `/update apply` self-upgrade support (`uv_tool`, `pipx`, POSIX `pip`), GitHub Release + Windows x64 MSI workflow (`.github/workflows/release.yml`), and root AUR / Homebrew / Winget / WiX packaging files (`PKGBUILD`, `siopechat.rb`, `siopechat.wxs`, `winget.yaml`).
 
 ### Fixed
 

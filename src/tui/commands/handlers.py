@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
+import sys
 import time
 import webbrowser
 from collections.abc import Awaitable, Callable
@@ -15,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 import orjson
 from siopechat_backend import DuplicateSessionError, MessageRecord, PartRecord
 
+from .. import __version__
 from ..markdown import format_preview_card_body
 from ..shortcuts import (
     EFFORT_NAV_ACTIONS,
@@ -424,14 +426,74 @@ async def _h_chat_sync(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[st
     app.notify_toast("Syncing active chat in background…")
 
 
-async def _h_update(app: SiopeApp, _pane: PaneState, _cmd: str, _args: list[str]) -> None:
-    info = await app.backend.updater.check_update("siopechat", current_version="2.0.0a0")
+async def _h_update(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
+    apply_now = bool(args and args[0].strip().lower() == "apply")
+    info = await app.backend.updater.check_update("siopechat", current_version=__version__)
     if info.error:
         app.notify_toast(f"Update check failed: {info.error}")
-    elif info.update_available:
-        app.notify_toast(f"Update available: {info.latest_version} ({info.upgrade_command})")
+        return
+
+    release_url = info.release_url or "https://github.com/TahsinCr/siopechat/releases/latest"
+    can_auto = app.backend.updater.can_self_upgrade(info.install_method)
+
+    if apply_now:
+        if not info.update_available:
+            app.notify_toast(f"Already up to date (v{info.current_version}).")
+            return
+        if not can_auto:
+            app.notify_toast(
+                f"Auto-upgrade disabled for {info.install_method}: "
+                f"{info.upgrade_command or release_url}"
+            )
+            return
+        argv: list[str]
+        if info.install_method == "uv_tool":
+            argv = ["uv", "tool", "upgrade", "siopechat"]
+        elif info.install_method == "pipx":
+            argv = ["pipx", "upgrade", "siopechat"]
+        else:
+            argv = [sys.executable, "-m", "pip", "install", "-U", "siopechat"]
+        app.notify_toast(f"Upgrading siopechat via {info.install_method}…")
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *argv,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            _stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=120.0)
+            if proc.returncode == 0:
+                app.notify_toast(f"Upgraded to v{info.latest_version}. Restart siopechat to apply.")
+            else:
+                err_msg = stderr.decode("utf-8", errors="replace").strip().splitlines()
+                tail = err_msg[-1] if err_msg else f"exit {proc.returncode}"
+                app.notify_toast(f"Upgrade failed: {tail}")
+        except Exception as exc:
+            app.notify_toast(f"Upgrade failed: {exc}")
+        return
+
+    lines = [
+        f"- **Current version:** `{info.current_version}`",
+        f"- **Latest version:** `{info.latest_version or info.current_version}`",
+        f"- **Install method:** `{info.install_method}`",
+    ]
+    if info.update_available:
+        lines.append("- **Status:** Update available")
+        if info.upgrade_command:
+            lines.append(f"- **Upgrade command:** `{info.upgrade_command}`")
+        else:
+            lines.append(f"- **Download:** {release_url}")
+        if can_auto:
+            lines.append(
+                "\nRun `/update apply` to upgrade automatically, then restart `siopechat`."
+            )
     else:
-        app.notify_toast(f"Up to date ({info.current_version}).")
+        lines.append("- **Status:** Up to date")
+    pane.ephemeral_card = EphemeralCard(
+        title="SiopeChat Update",
+        body="\n".join(lines),
+        kind="help",
+    )
+    app.sync_ui()
 
 
 # ---------------------------------------------------------------------------

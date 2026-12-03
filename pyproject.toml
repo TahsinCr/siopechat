@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siopechat"
-version = "2.0.0a0"
+dynamic = ["version"]
 description = "Textual split-pane terminal workspace for SiopeChat powered by siopechat-backend"
 requires-python = ">=3.10"
 license = "GPL-3.0-only"
@@ -12,7 +12,7 @@ license-files = ["LICENSE", "COPYRIGHT"]
 authors = [{name = "TahsinCr"}]
 readme = "README.md"
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
@@ -25,7 +25,7 @@ classifiers = [
 dependencies = [
     "flowcoord>=1.0.0,<2",
     "orjson>=3.10,<4",
-    "siopechat-backend>=1.0.0,<2",
+    "siopechat-backend>=1.0.1,<2",
     "textual>=3,<9",
 ]
 
@@ -62,3 +62,6 @@ packages = [
 [tool.setuptools.package-data]
 "tui.lang" = ["*.json"]
 "tui.assets" = ["*.bin", "*.json"]
+
+[tool.setuptools.dynamic]
+version = {attr = "tui.__version__"}

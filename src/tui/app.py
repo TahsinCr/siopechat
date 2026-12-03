@@ -25,6 +25,7 @@ from textual.app import App, ComposeResult
 from textual.containers import Horizontal
 from textual.widgets import Static
 
+from . import __version__
 from .commands.completer import (
     CompletionCache,
     build_at_picker,
@@ -262,7 +263,16 @@ class SiopeApp(App[None]):
             *(self._refresh_local_catalog_for(a.key) for a in enabled),
             return_exceptions=True,
         )
+        self._spawn_bg(self._check_update_on_startup())
         await self.run_background_sync(account_key=None, notify=False)
+
+    async def _check_update_on_startup(self) -> None:
+        if self.is_headless or os.environ.get("SIOPECHAT_NO_UPDATE_CHECK") == "1":
+            return
+        with contextlib.suppress(Exception):
+            info = await self.backend.updater.check_update("siopechat", current_version=__version__)
+            if info.update_available and info.latest_version:
+                self.notify_toast(f"Update available: v{info.latest_version} — run /update")
 
     def run_background_sync_now(
         self,

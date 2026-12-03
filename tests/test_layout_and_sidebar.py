@@ -338,6 +338,42 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
             ):
                 self.assertEqual(SiopeApp._clipboard_command(), (["clip"], "utf-16"))
 
+    async def test_update_command_card_and_apply_guards(self) -> None:
+        from siopechat_backend import UpdateInfo
+
+        from tui import __version__
+        from tui.commands.handlers import execute_command
+
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
+                app = SiopeApp(backend=backend)
+                async with app.run_test(size=(100, 30)) as pilot:
+                    info_winget = UpdateInfo(
+                        package_name="siopechat",
+                        current_version=__version__,
+                        latest_version="9.9.9",
+                        update_available=True,
+                        install_method="winget",
+                        upgrade_command="winget upgrade TahsinCr.SiopeChat",
+                        release_url="https://pypi.org/project/siopechat/",
+                    )
+                    with patch.object(
+                        backend.updater, "check_update", AsyncMock(return_value=info_winget)
+                    ):
+                        await execute_command(app, "/update")
+                        await pilot.pause(0.05)
+                        card = app.workspace.focused.ephemeral_card
+                        self.assertIsNotNone(card)
+                        assert card is not None
+                        self.assertEqual(card.title, "SiopeChat Update")
+                        self.assertIn("9.9.9", card.body)
+                        self.assertIn("winget upgrade TahsinCr.SiopeChat", card.body)
+                        self.assertNotIn("/update apply", card.body)
+
+                        await execute_command(app, "/update apply")
+                        await pilot.pause(0.05)
+                        self.assertIn("Auto-upgrade disabled", str(app.status_bar.render()))
+
 
 if __name__ == "__main__":
     unittest.main()
