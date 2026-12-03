@@ -17,6 +17,7 @@ SYSTEM_LOCKED_KEYS: dict[str, str] = {
     "f1": "help",
     "f2": "shortcut",
     **{f"ctrl+{i}": f"pane_index:{i}" for i in range(1, 10)},
+    **{f"ctrl+x {i}": f"pane_index:{i}" for i in range(1, 10)},
     "alt+left": "pane_dir:left",
     "alt+right": "pane_dir:right",
     "alt+up": "pane_dir:up",
@@ -194,8 +195,18 @@ class ShortcutManager:
             return None
         return self._key_to_action.get(nk)
 
+    def conflict_for(self, action: str, key: str) -> str | None:
+        """Return the conflicting action name if `key` is already bound to another action."""
+        nk = normalize_key(key)
+        if not nk:
+            return None
+        prior = self._key_to_action.get(nk)
+        if prior is not None and prior != action:
+            return prior
+        return None
+
     def assign(self, action: str, key: str) -> tuple[bool, str]:
-        """Assign `key` to `action`, rejecting reserved system shortcuts and non-ctrl+x chords."""
+        """Assign `key` to `action`, rejecting reserved system shortcuts, conflicts, and bad chords."""
         raw_tokens = key.strip().split()
         nk = normalize_key(key)
         if not nk:
@@ -208,7 +219,7 @@ class ShortcutManager:
             return False, f"Key '{nk}' is reserved by system shortcuts."
         prior_action = self._key_to_action.get(nk)
         if prior_action is not None and prior_action != action:
-            self.action_to_key.pop(prior_action, None)
+            return False, f"Shortcut '{nk}' is already assigned to '{prior_action}'."
         old_key = self.action_to_key.get(action)
         if old_key:
             self._key_to_action.pop(old_key, None)

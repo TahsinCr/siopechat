@@ -72,6 +72,7 @@
     "shortcut_clear_existing": "Очистить текущую клавишу",
     "shortcut_locked_toast": "Системную клавишу нельзя изменить.",
     "shortcut_reserved_toast": "Клавиша '{key}' зарезервирована системой.",
+    "shortcut_conflict_toast": "Клавиша '{key}' уже назначена для '{existing}'.",
     "shortcut_bound_toast": "Назначено: {action} → {key}",
     "shortcut_cleared_toast": "Клавиша для {action} очищена",
     "shortcut_reset_toast": "Все горячие клавиши сброшены к значениям по умолчанию.",

@@ -72,6 +72,7 @@
     "shortcut_clear_existing": "Clear existing shortcut",
     "shortcut_locked_toast": "Locked system shortcut cannot be modified.",
     "shortcut_reserved_toast": "Key '{key}' is reserved by system shortcuts.",
+    "shortcut_conflict_toast": "Shortcut '{key}' is already assigned to '{existing}'.",
     "shortcut_bound_toast": "Bound {action} → {key}",
     "shortcut_cleared_toast": "Cleared shortcut for {action}",
     "shortcut_reset_toast": "Reset all shortcuts to defaults.",

@@ -16,7 +16,12 @@ from tui.app import SiopeApp
 from tui.commands.handlers import HANDLERS, execute_command
 from tui.commands.registry import COMMANDS
 from tui.lang import load_language
-from tui.shortcuts import DEFAULT_ALL_SHORTCUTS, ShortcutManager, normalize_key
+from tui.shortcuts import (
+    DEFAULT_ALL_SHORTCUTS,
+    ShortcutManager,
+    locked_action_for_key,
+    normalize_key,
+)
 
 
 class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
@@ -303,8 +308,8 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                         )
 
                     # Customizable pane navigation shortcut + persistent clear
-                    await execute_command(app, "/shortcut-edit pane_next ctrl+n")
-                    self.assertEqual(app.shortcuts.key_for("pane_next"), "ctrl+n")
+                    await execute_command(app, "/shortcut-edit pane_next ctrl+j")
+                    self.assertEqual(app.shortcuts.key_for("pane_next"), "ctrl+j")
                     await execute_command(app, "/shortcut-edit pane_next clear")
                     self.assertEqual(app.shortcuts.key_for("pane_next"), "")
                     saved_sc = backend.settings.get().extra.get("shortcuts", {})
@@ -373,6 +378,20 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(mgr.action_for_key("ctrl+x down"), "chat-bottom")
         self.assertEqual(mgr.action_for_key("ctrl+up"), "chat-prev")
         self.assertEqual(mgr.action_for_key("ctrl+down"), "chat-next")
+        # Assigning a key already used by another action must fail with conflict_for
+        self.assertEqual(mgr.conflict_for("sidebar", "ctrl+n"), "model")
+        ok_conflict, msg_conflict = mgr.assign("sidebar", "ctrl+n")
+        self.assertFalse(ok_conflict)
+        self.assertIn("model", msg_conflict)
+        # ctrl+x 1..9 fallback maps to pane_index:1..9
+        self.assertEqual(locked_action_for_key("ctrl+x 1"), "pane_index:1")
+        self.assertEqual(locked_action_for_key("ctrl+x 2"), "pane_index:2")
+        # LanguageBundle.t(msg_key, /, **fmt) must accept key= formatting param
+        tr_bundle = load_language("tr")
+        self.assertIn("ctrl+z", tr_bundle.t("shortcut_bound_toast", action="sidebar", key="ctrl+z"))
+        self.assertIn(
+            "model", tr_bundle.t("shortcut_conflict_toast", key="ctrl+n", existing="model")
+        )
 
     async def test_new_actions_accounts_projects_downloads_tools_and_older(self) -> None:
         registry = FakeProviderRegistry(stream_delay=0.005)

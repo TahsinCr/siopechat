@@ -46,9 +46,9 @@ class LanguageBundle:
                 args=str(entry.get("args", "")),
             )
 
-    def t(self, key: str, **fmt: Any) -> str:
+    def t(self, msg_key: str, /, **fmt: Any) -> str:
         """Translate a UI key cleanly with optional format substitutions."""
-        template = self._ui.get(key, key)
+        template = self._ui.get(msg_key, msg_key)
         if fmt:
             try:
                 return template.format(**fmt)

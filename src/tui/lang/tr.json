@@ -72,6 +72,7 @@
     "shortcut_clear_existing": "Mevcut kısayolu temizle",
     "shortcut_locked_toast": "Sistem kısayolu değiştirilemez.",
     "shortcut_reserved_toast": "'{key}' tuşu sistem kısayolları için ayrılmıştır.",
+    "shortcut_conflict_toast": "'{key}' kısayolu zaten '{existing}' aksiyonuna atanmış.",
     "shortcut_bound_toast": "Atandı: {action} → {key}",
     "shortcut_cleared_toast": "{action} kısayolu temizlendi",
     "shortcut_reset_toast": "Tüm kısayollar varsayılanlara sıfırlandı.",

@@ -18,7 +18,9 @@ from ..shortcuts import (
     EFFORT_NAV_ACTIONS,
     LOCKED_KEY_DESCRIPTIONS,
     PANE_NAV_ACTIONS,
+    SYSTEM_LOCKED_KEYS,
     is_bindable_action,
+    normalize_key,
 )
 from ..state import EphemeralCard, PaneState
 from ..theme import THEMES
@@ -366,6 +368,16 @@ async def _h_shortcut_edit(app: SiopeApp, _pane: PaneState, _cmd: str, args: lis
         app.shortcuts.clear(action)
         await app.persist_shortcuts()
         app.notify_toast(app.lang.t("shortcut_cleared_toast", action=action))
+        return
+    nk = normalize_key(args[1])
+    if nk and nk in SYSTEM_LOCKED_KEYS:
+        app.notify_toast(app.lang.t("shortcut_reserved_toast", key=nk))
+        return
+    conflict = app.shortcuts.conflict_for(action, args[1])
+    if conflict is not None:
+        app.notify_toast(
+            app.lang.t("shortcut_conflict_toast", key=nk or args[1], existing=conflict)
+        )
         return
     ok, msg = app.shortcuts.assign(action, args[1])
     if not ok:

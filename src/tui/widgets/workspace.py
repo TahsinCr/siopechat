@@ -26,8 +26,22 @@ class WorkspaceGrid(Container):
         lang: LanguageBundle,
         mascot: MascotRenderer,
         show_thinking: bool,
+        pane_rects: dict[str, tuple[int, int, int, int]] | None = None,
     ) -> None:
-        """Rebuild widget hierarchy when splits change cleanly without losing PaneState."""
+        """Rebuild widget hierarchy when splits change cleanly without losing view caches or scroll."""
+        snapshots: dict[str, dict[str, object]] = {}
+        for pid, old_view in self.pane_views.items():
+            prev_max = old_view._scroller.max_scroll_y
+            old_y = old_view._scroller.scroll_y
+            was_bot = prev_max == 0 or old_y >= max(0, prev_max - 3)
+            snapshots[pid] = {
+                "turn_cache": old_view._turn_cache,
+                "last_chat_id": old_view._last_chat_id,
+                "last_msg_count": old_view._last_msg_count,
+                "last_turn_offsets": list(old_view._last_turn_offsets),
+                "last_selected_turn_index": old_view._last_selected_turn_index,
+                "restored_scroll": (was_bot, old_y, prev_max),
+            }
         await self.remove_children()
         self.pane_views.clear()
         root_widget = self._build_node(
@@ -36,6 +50,8 @@ class WorkspaceGrid(Container):
             lang=lang,
             mascot=mascot,
             show_thinking=show_thinking,
+            pane_rects=pane_rects or {},
+            snapshots=snapshots,
         )
         await self.mount(root_widget)
 
@@ -47,6 +63,8 @@ class WorkspaceGrid(Container):
         lang: LanguageBundle,
         mascot: MascotRenderer,
         show_thinking: bool,
+        pane_rects: dict[str, tuple[int, int, int, int]],
+        snapshots: dict[str, dict[str, object]],
     ):
         if node.kind == "leaf":
             pid = node.pane_id or "pane_1"
@@ -57,6 +75,17 @@ class WorkspaceGrid(Container):
                 mascot=mascot,
                 show_thinking=show_thinking,
             )
+            rect = pane_rects.get(pid)
+            if rect is not None:
+                view._target_size = (rect[2], rect[3])
+            snap = snapshots.get(pid)
+            if snap is not None:
+                view._turn_cache = snap["turn_cache"]  # type: ignore[assignment]
+                view._last_chat_id = snap["last_chat_id"]  # type: ignore[assignment]
+                view._last_msg_count = snap["last_msg_count"]  # type: ignore[assignment]
+                view._last_turn_offsets = snap["last_turn_offsets"]  # type: ignore[assignment]
+                view._last_selected_turn_index = snap["last_selected_turn_index"]  # type: ignore[assignment]
+                view._restored_scroll = snap["restored_scroll"]  # type: ignore[assignment]
             self.pane_views[pid] = view
             return view
 
@@ -69,6 +98,8 @@ class WorkspaceGrid(Container):
                     lang=lang,
                     mascot=mascot,
                     show_thinking=show_thinking,
+                    pane_rects=pane_rects,
+                    snapshots=snapshots,
                 )
             )
         if node.second is not None:
@@ -79,6 +110,8 @@ class WorkspaceGrid(Container):
                     lang=lang,
                     mascot=mascot,
                     show_thinking=show_thinking,
+                    pane_rects=pane_rects,
+                    snapshots=snapshots,
                 )
             )
         if node.kind == "horizontal":

@@ -373,6 +373,8 @@ class ChatPaneView(Vertical):
         self._last_msg_count: int = 0
         self._last_turn_offsets: list[int] = []
         self._last_selected_turn_index: int | None = None
+        self._target_size: tuple[int, int] | None = None
+        self._restored_scroll: tuple[bool, float, float] | None = None
         self._frame_idx = 0
 
     def compose(self):
@@ -423,12 +425,19 @@ class ChatPaneView(Vertical):
         pane_w = self.size.width
         pane_h = self.size.height
         if pane_w <= 0 or pane_h <= 0:
-            app_size = getattr(self.app, "size", None)
-            if app_size is not None and app_size.width > 0 and app_size.height > 0:
-                pane_w = max(24, app_size.width)
-                pane_h = max(8, app_size.height - 4)
+            if (
+                self._target_size is not None
+                and self._target_size[0] > 0
+                and self._target_size[1] > 0
+            ):
+                pane_w, pane_h = self._target_size
             else:
-                return 0, 0, 20, 0
+                app_size = getattr(self.app, "size", None)
+                if app_size is not None and app_size.width > 0 and app_size.height > 0:
+                    pane_w = max(24, app_size.width)
+                    pane_h = max(8, app_size.height - 4)
+                else:
+                    return 0, 0, 20, 0
         pane_w = max(24, pane_w)
         pane_h = max(8, pane_h)
         col_width = max(18, pane_w - 4) if multi_pane else max(20, pane_w - 6)
@@ -668,9 +677,14 @@ class ChatPaneView(Vertical):
             )
             all_lines.extend(indent_lines(card_lines, left_pad))
 
-        prev_max_scroll = self._scroller.max_scroll_y
-        old_scroll_y = self._scroller.scroll_y
-        was_at_bottom = prev_max_scroll == 0 or old_scroll_y >= max(0, prev_max_scroll - 3)
+        restored = self._restored_scroll
+        self._restored_scroll = None
+        if restored is not None:
+            was_at_bottom, old_scroll_y, prev_max_scroll = restored
+        else:
+            prev_max_scroll = self._scroller.max_scroll_y
+            old_scroll_y = self._scroller.scroll_y
+            was_at_bottom = prev_max_scroll == 0 or old_scroll_y >= max(0, prev_max_scroll - 3)
         chat_switched = state.chat_id != self._last_chat_id or (
             self._last_msg_count == 0 and len(state.messages) > 0
         )

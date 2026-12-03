@@ -527,13 +527,19 @@ class SiopeApp(App[None]):
                     await self.load_chat_into_pane(pid, cid, rebuild_sync=False)
         return True
 
-    async def _rebuild_workspace_grid(self) -> None:
+    async def _rebuild_workspace_grid(
+        self, pane_rects: dict[str, tuple[int, int, int, int]] | None = None
+    ) -> None:
+        if pane_rects is None:
+            w, h = self._workspace_dimensions()
+            pane_rects = self.workspace.root.compute_rects(0, 0, w, h)
         await self.grid.rebuild(
             self.workspace,
             theme=self.app_theme,
             lang=self.lang,
             mascot=self.mascot,
             show_thinking=self.show_thinking,
+            pane_rects=pane_rects,
         )
 
     def _workspace_dimensions(self) -> tuple[int, int]:
@@ -662,7 +668,11 @@ class SiopeApp(App[None]):
         return None
 
     async def _precompute_pane_turns_offthread(
-        self, pane: PaneState, messages: list[MessageRecord]
+        self,
+        pane: PaneState,
+        messages: list[MessageRecord],
+        *,
+        override_size: tuple[int, int] | None = None,
     ) -> None:
         """Render markdown turns in a worker thread while loading spinner stays responsive."""
         if not messages:
@@ -671,7 +681,13 @@ class SiopeApp(App[None]):
         if view is None:
             return
         multi = len(self.workspace.panes) > 1
-        pane_w, pane_h, col_width, left_pad = view.layout_metrics(multi_pane=multi)
+        if override_size is not None:
+            pane_w = max(24, override_size[0])
+            pane_h = max(8, override_size[1])
+            col_width = max(18, pane_w - 4) if multi else max(20, pane_w - 6)
+            left_pad = 1 if multi else max(1, (pane_w - 2 - col_width) // 2)
+        else:
+            pane_w, pane_h, col_width, left_pad = view.layout_metrics(multi_pane=multi)
         if pane_w <= 0 or pane_h <= 0:
             return
         tmp = PaneState(pane_id=pane.pane_id, created_seq=pane.created_seq, messages=list(messages))
@@ -843,8 +859,14 @@ class SiopeApp(App[None]):
         if new_pane is None:
             self.notify_toast(self.lang.t("toast_min_size") if "minimum" in err else err)
             return
-        await self._rebuild_workspace_grid()
-        self.sync_ui()
+        rects = self.workspace.root.compute_rects(0, 0, w, h)
+        for p in list(self.workspace.panes.values()):
+            if p.messages and p.pane_id in rects:
+                _, _, rw, rh = rects[p.pane_id]
+                await self._precompute_pane_turns_offthread(p, p.messages, override_size=(rw, rh))
+        with self.batch_update():
+            await self._rebuild_workspace_grid(pane_rects=rects)
+            self.sync_ui()
 
     async def close_focused_pane(self) -> None:
         cur_id = self.workspace.focused_id
@@ -854,8 +876,15 @@ class SiopeApp(App[None]):
             return
         if removed.chat_id and not self.streams.is_streaming(removed.chat_id):
             await self.backend.chats.evict(removed.chat_id)
-        await self._rebuild_workspace_grid()
-        self.sync_ui()
+        w, h = self._workspace_dimensions()
+        rects = self.workspace.root.compute_rects(0, 0, w, h)
+        for p in list(self.workspace.panes.values()):
+            if p.messages and p.pane_id in rects:
+                _, _, rw, rh = rects[p.pane_id]
+                await self._precompute_pane_turns_offthread(p, p.messages, override_size=(rw, rh))
+        with self.batch_update():
+            await self._rebuild_workspace_grid(pane_rects=rects)
+            self.sync_ui()
 
     async def _resync_panes_offthread(self, *, wait_layout: bool = True) -> None:
         """Optionally wait one layout frame for final widget widths, precompute, then sync."""
@@ -2000,6 +2029,12 @@ class SiopeApp(App[None]):
             if combo in SYSTEM_LOCKED_KEYS:
                 self.notify_toast(self.lang.t("shortcut_reserved_toast", key=combo))
                 return True
+            conflict = self.shortcuts.conflict_for(str(self._shortcut_capture["action"]), combo)
+            if conflict is not None:
+                self.notify_toast(
+                    self.lang.t("shortcut_conflict_toast", key=combo, existing=conflict)
+                )
+                return True
             self._shortcut_capture["candidate"] = combo
             self._refresh_shortcut_capture_picker()
             return True
@@ -2023,6 +2058,10 @@ class SiopeApp(App[None]):
             return True
         if nk in SYSTEM_LOCKED_KEYS:
             self.notify_toast(self.lang.t("shortcut_reserved_toast", key=nk))
+            return True
+        conflict = self.shortcuts.conflict_for(str(self._shortcut_capture["action"]), nk)
+        if conflict is not None:
+            self.notify_toast(self.lang.t("shortcut_conflict_toast", key=nk, existing=conflict))
             return True
         self._shortcut_capture["candidate"] = nk
         self._refresh_shortcut_capture_picker()
