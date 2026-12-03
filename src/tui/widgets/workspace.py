@@ -36,6 +36,8 @@ class WorkspaceGrid(Container):
             was_bot = prev_max == 0 or old_y >= max(0, prev_max - 3)
             snapshots[pid] = {
                 "turn_cache": old_view._turn_cache,
+                "last_turn_lines": old_view._last_turn_lines,
+                "defer_uncached_turns": old_view._defer_uncached_turns,
                 "last_chat_id": old_view._last_chat_id,
                 "last_msg_count": old_view._last_msg_count,
                 "last_turn_offsets": list(old_view._last_turn_offsets),
@@ -81,6 +83,8 @@ class WorkspaceGrid(Container):
             snap = snapshots.get(pid)
             if snap is not None:
                 view._turn_cache = snap["turn_cache"]  # type: ignore[assignment]
+                view._last_turn_lines = snap["last_turn_lines"]  # type: ignore[assignment]
+                view._defer_uncached_turns = bool(snap["defer_uncached_turns"])
                 view._last_chat_id = snap["last_chat_id"]  # type: ignore[assignment]
                 view._last_msg_count = snap["last_msg_count"]  # type: ignore[assignment]
                 view._last_turn_offsets = snap["last_turn_offsets"]  # type: ignore[assignment]

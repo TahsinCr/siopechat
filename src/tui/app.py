@@ -676,13 +676,14 @@ class SiopeApp(App[None]):
         messages: list[MessageRecord],
         *,
         override_size: tuple[int, int] | None = None,
-    ) -> None:
-        """Render markdown turns in a worker thread while loading spinner stays responsive."""
+        max_turns: int | None = None,
+    ) -> bool:
+        """Render markdown turns in a worker thread; returns True if more uncached turns remain."""
         if not messages:
-            return
+            return False
         view = self.grid.pane_views.get(pane.pane_id)
         if view is None:
-            return
+            return False
         multi = len(self.workspace.panes) > 1
         if override_size is not None:
             pane_w = max(24, override_size[0])
@@ -692,18 +693,29 @@ class SiopeApp(App[None]):
         else:
             pane_w, pane_h, col_width, left_pad = view.layout_metrics(multi_pane=multi)
         if pane_w <= 0 or pane_h <= 0:
-            return
+            return False
         tmp = PaneState(pane_id=pane.pane_id, created_seq=pane.created_seq, messages=list(messages))
         turns = tmp.turns()
         if not turns:
-            return
+            return False
         t_key = self.shortcuts.key_for("details") or self.shortcuts.key_for("thinking") or "ctrl+r"
         th_label = self.lang.t("thinking")
         ex_hint = self.lang.t("thinking_expand", shortcut=t_key)
         co_hint = self.lang.t("thinking_collapse", shortcut=t_key)
-        # Render only uncached turns (newest first) in batches so cached toggles are instant
+        # Prioritize visible turns around scroll position (or newest turns when at bottom)
+        ordered_indices = list(range(len(turns) - 1, -1, -1))
+        prev_max = view._scroller.max_scroll_y
+        old_y = view._scroller.scroll_y
+        if prev_max > 0 and old_y < max(0, prev_max - 3) and view._last_turn_offsets:
+            anchor = 0
+            for i, off in enumerate(view._last_turn_offsets):
+                if off <= old_y + 1:
+                    anchor = i
+                else:
+                    break
+            ordered_indices.sort(key=lambda idx: abs(idx - anchor))
         uncached_indices: list[int] = []
-        for idx in range(len(turns) - 1, -1, -1):
+        for idx in ordered_indices:
             u_msg, ai_msgs = turns[idx]
             key = build_turn_cache_key(
                 idx,
@@ -720,7 +732,11 @@ class SiopeApp(App[None]):
             if key not in view._turn_cache:
                 uncached_indices.append(idx)
         if not uncached_indices:
-            return
+            return False
+        has_more = False
+        if max_turns is not None and len(uncached_indices) > max_turns:
+            uncached_indices = uncached_indices[:max_turns]
+            has_more = True
         batch_size = 8
         for start in range(0, len(uncached_indices), batch_size):
             batch = uncached_indices[start : start + batch_size]
@@ -742,6 +758,20 @@ class SiopeApp(App[None]):
             view._turn_cache.update(cached)
             if start + batch_size < len(uncached_indices):
                 await asyncio.sleep(0)
+        return has_more
+
+    async def _finish_deferred_precompute(
+        self, pane_sizes: list[tuple[PaneState, tuple[int, int]]]
+    ) -> None:
+        """Precompute remaining off-screen turns after a fast split/close, then refresh."""
+        for p, size in pane_sizes:
+            if p.pane_id not in self.workspace.panes or not p.messages:
+                continue
+            await self._precompute_pane_turns_offthread(p, p.messages, override_size=size)
+            view = self.grid.pane_views.get(p.pane_id)
+            if view is not None:
+                view._defer_uncached_turns = False
+        self.sync_ui()
 
     async def _open_chat_pipeline(
         self, pane: PaneState, chat_id: str, old_chat_id: str | None
@@ -856,6 +886,26 @@ class SiopeApp(App[None]):
 
         pane.loading_task = self._spawn_bg(self._open_chat_pipeline(pane, chat_id, old_chat_id))
 
+    async def _rebuild_panes_with_rects(self, rects: dict[str, tuple[int, int, int, int]]) -> None:
+        """Precompute visible turns, atomically rebuild grid, and finish older turns in background."""
+        deferred: list[tuple[PaneState, tuple[int, int]]] = []
+        for p in list(self.workspace.panes.values()):
+            if p.messages and p.pane_id in rects:
+                _, _, rw, rh = rects[p.pane_id]
+                has_more = await self._precompute_pane_turns_offthread(
+                    p, p.messages, override_size=(rw, rh), max_turns=3
+                )
+                if has_more:
+                    view = self.grid.pane_views.get(p.pane_id)
+                    if view is not None:
+                        view._defer_uncached_turns = True
+                    deferred.append((p, (rw, rh)))
+        with self.batch_update():
+            await self._rebuild_workspace_grid(pane_rects=rects)
+            self.sync_ui()
+        if deferred:
+            self._spawn_bg(self._finish_deferred_precompute(deferred))
+
     async def split_focused(self, direction: Literal["h", "v"]) -> None:
         w, h = self._workspace_dimensions()
         new_pane, err = self.workspace.split(direction, w, h)
@@ -863,13 +913,7 @@ class SiopeApp(App[None]):
             self.notify_toast(self.lang.t("toast_min_size") if "minimum" in err else err)
             return
         rects = self.workspace.root.compute_rects(0, 0, w, h)
-        for p in list(self.workspace.panes.values()):
-            if p.messages and p.pane_id in rects:
-                _, _, rw, rh = rects[p.pane_id]
-                await self._precompute_pane_turns_offthread(p, p.messages, override_size=(rw, rh))
-        with self.batch_update():
-            await self._rebuild_workspace_grid(pane_rects=rects)
-            self.sync_ui()
+        await self._rebuild_panes_with_rects(rects)
 
     async def close_focused_pane(self) -> None:
         cur_id = self.workspace.focused_id
@@ -881,13 +925,7 @@ class SiopeApp(App[None]):
             await self.backend.chats.evict(removed.chat_id)
         w, h = self._workspace_dimensions()
         rects = self.workspace.root.compute_rects(0, 0, w, h)
-        for p in list(self.workspace.panes.values()):
-            if p.messages and p.pane_id in rects:
-                _, _, rw, rh = rects[p.pane_id]
-                await self._precompute_pane_turns_offthread(p, p.messages, override_size=(rw, rh))
-        with self.batch_update():
-            await self._rebuild_workspace_grid(pane_rects=rects)
-            self.sync_ui()
+        await self._rebuild_panes_with_rects(rects)
 
     async def _resync_panes_offthread(self, *, wait_layout: bool = True) -> None:
         """Optionally wait one layout frame for final widget widths, precompute, then sync."""

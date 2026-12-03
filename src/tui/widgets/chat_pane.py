@@ -367,6 +367,8 @@ class ChatPaneView(Vertical):
         self._body = ChatBodyView(classes="pane-body")
         self._scroller = _PaneScroller()
         self._turn_cache: dict[tuple[object, ...], list[Text]] = {}
+        self._last_turn_lines: dict[int, list[Text]] = {}
+        self._defer_uncached_turns: bool = False
         self._last_state: PaneState | None = None
         self._last_body_sig: tuple[object, ...] | None = None
         self._last_chat_id: str | None = None
@@ -571,6 +573,7 @@ class ChatPaneView(Vertical):
             col_width,
             left_pad,
             anim_token,
+            self._defer_uncached_turns,
         )
         if body_sig == self._last_body_sig:
             return
@@ -614,6 +617,8 @@ class ChatPaneView(Vertical):
 
         if len(self._turn_cache) > max(64, len(turns) * 2):
             self._turn_cache.clear()
+        if state.chat_id != self._last_chat_id:
+            self._last_turn_lines.clear()
 
         for idx, (u_msg, ai_msgs) in enumerate(turns):
             if idx > 0:
@@ -637,7 +642,11 @@ class ChatPaneView(Vertical):
                 )
                 cached_lines = self._turn_cache.get(cache_key)
                 if cached_lines is not None:
+                    self._last_turn_lines[idx] = cached_lines
                     all_lines.extend(cached_lines)
+                    continue
+                if self._defer_uncached_turns and idx in self._last_turn_lines:
+                    all_lines.extend(self._last_turn_lines[idx])
                     continue
 
             turn_lines = render_turn_pair_lines(
@@ -659,6 +668,7 @@ class ChatPaneView(Vertical):
                 collapse_hint=lang.t("thinking_collapse", shortcut=thinking_key),
             )
             indented = indent_lines(turn_lines, left_pad)
+            self._last_turn_lines[idx] = indented
             if cache_key is not None:
                 self._turn_cache[cache_key] = indented
             all_lines.extend(indented)
