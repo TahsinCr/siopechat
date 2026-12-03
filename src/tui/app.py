@@ -105,6 +105,8 @@ class SiopeApp(App[None]):
         self._picker_task: asyncio.Task[None] | None = None
         self._event_sub: Any = None
         self._sync_bg_task: asyncio.Task[None] | None = None
+        self._deferred_precompute_task: asyncio.Task[None] | None = None
+        self._layout_lock = asyncio.Lock()
         self._bg_tasks: set[asyncio.Task[None]] = set()
 
         self.grid = WorkspaceGrid()
@@ -756,8 +758,10 @@ class SiopeApp(App[None]):
         if max_turns is not None and len(uncached_indices) > max_turns:
             uncached_indices = uncached_indices[:max_turns]
             has_more = True
-        batch_size = 8
+        batch_size = 2
         for start in range(0, len(uncached_indices), batch_size):
+            if pane.pane_id not in self.workspace.panes:
+                return False
             batch = uncached_indices[start : start + batch_size]
             cached = await asyncio.to_thread(
                 precompute_turns_for_pane,
@@ -776,21 +780,24 @@ class SiopeApp(App[None]):
             )
             view._turn_cache.update(cached)
             if start + batch_size < len(uncached_indices):
-                await asyncio.sleep(0)
+                await asyncio.sleep(0.01)
         return has_more
 
     async def _finish_deferred_precompute(
         self, pane_sizes: list[tuple[PaneState, tuple[int, int]]]
     ) -> None:
         """Precompute remaining off-screen turns after a fast split/close, then refresh."""
-        for p, size in pane_sizes:
-            if p.pane_id not in self.workspace.panes or not p.messages:
-                continue
-            await self._precompute_pane_turns_offthread(p, p.messages, override_size=size)
-            view = self.grid.pane_views.get(p.pane_id)
-            if view is not None:
-                view._defer_uncached_turns = False
-        self.sync_ui()
+        try:
+            for p, size in pane_sizes:
+                if p.pane_id not in self.workspace.panes or not p.messages:
+                    continue
+                await self._precompute_pane_turns_offthread(p, p.messages, override_size=size)
+                view = self.grid.pane_views.get(p.pane_id)
+                if view is not None:
+                    view._defer_uncached_turns = False
+            self.sync_ui()
+        except asyncio.CancelledError:
+            return
 
     async def _open_chat_pipeline(
         self, pane: PaneState, chat_id: str, old_chat_id: str | None
@@ -906,47 +913,58 @@ class SiopeApp(App[None]):
         pane.loading_task = self._spawn_bg(self._open_chat_pipeline(pane, chat_id, old_chat_id))
 
     async def _rebuild_panes_with_rects(self, rects: dict[str, tuple[int, int, int, int]]) -> None:
-        """Precompute visible turns, atomically rebuild grid, and finish older turns in background."""
+        """Atomically rebuild grid immediately and precompute resized turns in background."""
+        if self._deferred_precompute_task is not None and not self._deferred_precompute_task.done():
+            self._deferred_precompute_task.cancel()
+            self._deferred_precompute_task = None
         deferred: list[tuple[PaneState, tuple[int, int]]] = []
         for p in list(self.workspace.panes.values()):
             if p.messages and p.pane_id in rects:
                 _, _, rw, rh = rects[p.pane_id]
-                has_more = await self._precompute_pane_turns_offthread(
-                    p, p.messages, override_size=(rw, rh), max_turns=1
-                )
-                if has_more:
-                    view = self.grid.pane_views.get(p.pane_id)
-                    if view is not None:
-                        view._defer_uncached_turns = True
+                view = self.grid.pane_views.get(p.pane_id)
+                if view is not None and view._last_turn_lines:
+                    view._defer_uncached_turns = True
                     deferred.append((p, (rw, rh)))
+                else:
+                    has_more = await self._precompute_pane_turns_offthread(
+                        p, p.messages, override_size=(rw, rh), max_turns=1
+                    )
+                    if has_more:
+                        if view is not None:
+                            view._defer_uncached_turns = True
+                        deferred.append((p, (rw, rh)))
         with self.batch_update():
             await self._rebuild_workspace_grid(pane_rects=rects)
             self.sync_ui()
         if deferred:
-            self._spawn_bg(self._finish_deferred_precompute(deferred))
+            self._deferred_precompute_task = self._spawn_bg(
+                self._finish_deferred_precompute(deferred)
+            )
 
     async def split_focused(self, direction: Literal["h", "v"]) -> None:
-        w, h = self._workspace_dimensions()
-        new_pane, err = self.workspace.split(direction, w, h)
-        if new_pane is None:
-            self.notify_toast(self.lang.t("toast_min_size") if "minimum" in err else err)
-            return
-        rects = self.workspace.root.compute_rects(0, 0, w, h)
-        await self._rebuild_panes_with_rects(rects)
+        async with self._layout_lock:
+            w, h = self._workspace_dimensions()
+            new_pane, err = self.workspace.split(direction, w, h)
+            if new_pane is None:
+                self.notify_toast(self.lang.t("toast_min_size") if "minimum" in err else err)
+                return
+            rects = self.workspace.root.compute_rects(0, 0, w, h)
+            await self._rebuild_panes_with_rects(rects)
 
     async def close_focused_pane(self) -> None:
-        cur_id = self.workspace.focused_id
-        removed = self.workspace.close_pane(cur_id)
-        if removed is None:
-            self.notify_toast("Cannot close the last pane.")
-            return
-        if removed.loading_task is not None and not removed.loading_task.done():
-            removed.loading_task.cancel()
-        if removed.chat_id and not self.streams.is_streaming(removed.chat_id):
-            await self.backend.chats.evict(removed.chat_id)
-        w, h = self._workspace_dimensions()
-        rects = self.workspace.root.compute_rects(0, 0, w, h)
-        await self._rebuild_panes_with_rects(rects)
+        async with self._layout_lock:
+            cur_id = self.workspace.focused_id
+            removed = self.workspace.close_pane(cur_id)
+            if removed is None:
+                self.notify_toast("Cannot close the last pane.")
+                return
+            if removed.loading_task is not None and not removed.loading_task.done():
+                removed.loading_task.cancel()
+            if removed.chat_id and not self.streams.is_streaming(removed.chat_id):
+                await self.backend.chats.evict(removed.chat_id)
+            w, h = self._workspace_dimensions()
+            rects = self.workspace.root.compute_rects(0, 0, w, h)
+            await self._rebuild_panes_with_rects(rects)
 
     async def _resync_panes_offthread(self, *, wait_layout: bool = True) -> None:
         """Optionally wait one layout frame for final widget widths, precompute, then sync."""
