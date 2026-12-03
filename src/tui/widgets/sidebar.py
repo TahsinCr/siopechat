@@ -197,7 +197,7 @@ class RightSidebar(VerticalScroll):
                 _section(lang.t("sidebar_stats"))
                 _kv(
                     lang.t("sidebar_field_turns"),
-                    f"{len(turns)} ({len(state.messages)} msg)",
+                    str(len(turns)),
                 )
                 if latest_metrics:
                     sp = (
