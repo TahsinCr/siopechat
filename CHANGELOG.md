@@ -35,6 +35,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 - Show stored messages before resolving the account model catalog, indicate whether the chat is loading from the archive or provider, and render the first visible turns without a fixed delay.
 - Render Markdown with syntax-highlighted code blocks, tables, nested and task lists, and strikethrough. Preserve the order of interleaved thinking and answer text.
 - Smoothly pace large upstream provider stream bursts over ~45 ms ticks via `PaneState` display buffers while preserving real-time `tok/s` throughput metrics from `siopechat-backend`.
+- Require `siopechat-backend>=1.0.0,<2` directly and remove unused direct `webai-provider` and `exceptiongroup` dependencies from `siopechat`.
 
 ### Fixed
 
