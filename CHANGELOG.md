@@ -8,11 +8,20 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+### Added
+
+- Add `/chat-sync` to synchronize only the active chat in the background, and `/branch-split` to branch a turn into a new side-by-side split pane without interrupting an active stream.
+- Add `Ctrl+X 1..9` chord pane focus shortcuts, `Ctrl+X` chord prefix display in the status bar, and a `◌ Temp Chat` indicator on temporary pane welcome screens.
+- Allow `ctrl+s` turn selection, `/edit`, `/retry`, and `/branch` while a response is streaming (cancelling the active stream before `/retry` and `/edit`, while keeping it alive for `/branch` and `/branch-split`).
+
 ### Changed
 - **SiopeChat v2.0.0a0 Textual Split-Pane TUI**: Legacy v1 (`prompt_toolkit`) TUI and monolithic workspace/archive modules were preserved on the `v1` git branch (`ed233b1`), and `main` was rebuilt on **Textual** (`textual>=3,<9`) consuming `siopechat-backend`.
 - **Zero-Popup Split Workspace**: Up to 9 horizontal/vertical split panes (`Alt+1..9`, `Alt+Arrows`, `Ctrl+Tab`/`Ctrl+Shift+Tab`), minimum pane dimensions with newest-first auto-eviction on terminal shrink, one active chat per pane, global animated scrollable right sidebar (`Ctrl+B`), session layout persistence/restore, and animated binary mascot (`src/tui/assets/mascot.bin`) loaded once via `lru_cache`.
 - **Slash Commands, Shortcuts & Localization**: Hierarchical parent/child `/` commands and unified `/help [command]`, interactive inline composer highlighting (`/` command + arguments + atomic `@tag:` / `@project:` / `@attach:` / `@artifact:` + URLs), customizable keyboard shortcuts (`src/tui/shortcuts.py`), 8 built-in themes (`src/tui/theme.py`), and EN/TR/RU localization (`src/tui/lang/`).
 - **Streaming & Lifecycle**: Early UI completion on `generation_end` paired with background `op.wait()` + `prepare()` synchronization, detached background stream continuation on pane close, and clean cancellation on `Ctrl+Q` / `/quit`.
+- Switch `SplitNode` to an N-ary split tree for equal horizontal/vertical divisions and independent orthogonal sub-splits, with continuous T-junction horizontal borders (`border-top` on `.pane-mini-hdr`).
+- Optimize split/close, resize, sidebar toggle, and chat-open latency with `batch_update()`, `_layout_lock` serialization, viewport-windowed lazy turn rendering with scroll-triggered upgrades, GIL-yielding background batches, and ~18 FPS streaming UI throttling.
+- Run `/branch` in a per-pane background task with a `"Setting up new branch…"` loading state and reuse trimmed in-memory turns (`_turn_cache`) instead of reloading from SQLite.
 - Reuse populated completion catalogs during background sync and refresh only the affected catalog through backend events.
 - Share one chat catalog between short and full pickers so opening the short picker first preserves the full completion list.
 - Reuse mascot color styles across animation frames to reduce per-frame rendering work.
@@ -23,6 +32,9 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 ### Fixed
 
 - Redraw same-length message and stream corrections, and keep displayed earlier pages when the current history window is refreshed.
+- Fix `LanguageBundle.t()` keyword-argument collisions, reject conflicting shortcut bindings with the owning action name in EN/TR/RU, and fix `ctrl+<digit>` shortcut parsing.
+- Guard single-chat `sync_chat()` calls during background `/sync`, prevent nested `.split-row` / `.split-col` containers from collapsing sibling panes (`width: 1fr; height: 1fr`), and refresh UI when temporary chat precreation finishes.
+- Prevent scroll-fighting when scrolled up during streaming (`target_y == old_scroll_y`) and avoid re-rendering streaming Markdown on idle animation ticks.
 
 ## [1.6.2-beta] - 2026-11-29
 
