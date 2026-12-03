@@ -39,6 +39,7 @@ class WorkspaceGrid(Container):
                 "last_turn_lines": old_view._last_turn_lines,
                 "defer_uncached_turns": old_view._defer_uncached_turns,
                 "last_chat_id": old_view._last_chat_id,
+                "cache_chat_id": old_view._cache_chat_id,
                 "last_msg_count": old_view._last_msg_count,
                 "last_turn_offsets": list(old_view._last_turn_offsets),
                 "last_selected_turn_index": old_view._last_selected_turn_index,
@@ -87,6 +88,7 @@ class WorkspaceGrid(Container):
                 view._last_turn_lines = snap["last_turn_lines"]  # type: ignore[assignment]
                 view._defer_uncached_turns = bool(snap["defer_uncached_turns"])
                 view._last_chat_id = snap["last_chat_id"]  # type: ignore[assignment]
+                view._cache_chat_id = snap["cache_chat_id"]  # type: ignore[assignment]
                 view._last_msg_count = snap["last_msg_count"]  # type: ignore[assignment]
                 view._last_turn_offsets = snap["last_turn_offsets"]  # type: ignore[assignment]
                 view._last_selected_turn_index = snap["last_selected_turn_index"]  # type: ignore[assignment]

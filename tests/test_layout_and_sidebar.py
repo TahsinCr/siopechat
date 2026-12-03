@@ -245,6 +245,47 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(mascot.dimensions("hero"), (34, 15))
                     self.assertEqual(mascot.dimensions("compact"), (22, 9))
 
+    async def test_chat_switch_and_close_clear_turn_caches(self) -> None:
+        from tui.commands.handlers import execute_command
+
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
+                account = await backend.accounts.add_from_cookies(
+                    WebAIProviderType.CHATGPT, {"session": "fixture"}
+                )
+                chat_a = await backend.chats.create(account.key, title="Chat A")
+                msg_a = MessageRecord("a-u1", chat_a.id, 0, "user", "Alpha question")
+                msg_a_ai = MessageRecord("a-a1", chat_a.id, 1, "assistant", "Alpha answer")
+                await backend.chats.save_messages(chat_a.id, [msg_a, msg_a_ai])
+
+                chat_b = await backend.chats.create(account.key, title="Chat B")
+                msg_b = MessageRecord("b-u1", chat_b.id, 0, "user", "Beta question")
+                msg_b_ai = MessageRecord("b-a1", chat_b.id, 1, "assistant", "Beta answer")
+                await backend.chats.save_messages(chat_b.id, [msg_b, msg_b_ai])
+
+                app = SiopeApp(backend=backend)
+                async with app.run_test(size=(100, 30)) as pilot:
+                    await app.load_chat_into_pane("pane_1", chat_a.id)
+                    await pilot.pause(0.15)
+                    view = app.grid.pane_views["pane_1"]
+                    self.assertTrue(view._turn_cache)
+                    chat_a_keys = set(view._turn_cache.keys())
+
+                    await app.load_chat_into_pane("pane_1", chat_b.id)
+                    await pilot.pause(0.15)
+                    self.assertTrue(view._turn_cache)
+                    self.assertTrue(chat_a_keys.isdisjoint(view._turn_cache.keys()))
+                    for u_rec, ai_recs, _ in view._turn_cache.values():
+                        if u_rec is not None:
+                            self.assertEqual(u_rec.chat_id, chat_b.id)
+                        for rec in ai_recs:
+                            self.assertEqual(rec.chat_id, chat_b.id)
+
+                    await execute_command(app, "/chat-close")
+                    await pilot.pause(0.05)
+                    self.assertEqual(view._turn_cache, {})
+                    self.assertEqual(view._last_turn_lines, {})
+
 
 if __name__ == "__main__":
     unittest.main()

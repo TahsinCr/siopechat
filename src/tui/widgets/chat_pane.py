@@ -392,6 +392,7 @@ class ChatPaneView(Vertical):
         self._message_snapshot: tuple[MessageRecord, ...] = ()
         self._turns: list[tuple[MessageRecord | None, list[MessageRecord]]] = []
         self._last_chat_id: str | None = None
+        self._cache_chat_id: str | None = None
         self._last_msg_count: int = 0
         self._last_turn_offsets: list[int] = []
         self._last_selected_turn_index: int | None = None
@@ -447,6 +448,16 @@ class ChatPaneView(Vertical):
         self._last_body_sig = None
         self._stream_prefix_sig = None
         self._stream_prompt_lines = []
+
+    def clear_chat_caches(self, *, chat_id: str | None = None) -> None:
+        """Drop all cached turn renderables and line buffers for the previous chat."""
+        self._turn_cache.clear()
+        self._last_turn_lines.clear()
+        self._deferred_turn_indices.clear()
+        self._last_turn_offsets.clear()
+        self._stream_prompt_lines = []
+        self._stream_prefix_sig = None
+        self._cache_chat_id = chat_id
 
     def layout_metrics(self, *, multi_pane: bool) -> tuple[int, int, int, int]:
         """Return (pane_w, pane_h, col_width, left_pad) for current viewport dimensions."""
@@ -646,6 +657,8 @@ class ChatPaneView(Vertical):
         )
         if body_sig == self._last_body_sig:
             return
+        if state.chat_id != self._cache_chat_id:
+            self.clear_chat_caches(chat_id=state.chat_id)
         reuse_prefix = (
             state.streaming and card is None and bool(turns) and base_sig == self._stream_prefix_sig
         )
@@ -678,6 +691,7 @@ class ChatPaneView(Vertical):
 
         # Start screen with centered side-by-side mascot when no turns AND no temporary card active
         if is_welcome:
+            self.clear_chat_caches(chat_id=state.chat_id)
             self._minimap.display = False
             self._body.set_lines(
                 self._build_welcome_renderable(

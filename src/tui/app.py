@@ -714,6 +714,8 @@ class SiopeApp(App[None]):
         view = self.grid.pane_views.get(pane.pane_id)
         if view is None:
             return False
+        if pane.chat_id != view._cache_chat_id:
+            view.clear_chat_caches(chat_id=pane.chat_id)
         multi = len(self.workspace.panes) > 1
         if override_size is not None:
             pane_w = max(24, override_size[0])
