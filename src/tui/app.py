@@ -799,7 +799,7 @@ class SiopeApp(App[None]):
         try:
             # Yield once so Textual immediately paints the switched pane + DB loading indicator
             await asyncio.sleep(0)
-            if pane.chat_id != chat_id:
+            if pane.pane_id not in self.workspace.panes or pane.chat_id != chat_id:
                 return
             if (
                 old_chat_id
@@ -940,6 +940,8 @@ class SiopeApp(App[None]):
         if removed is None:
             self.notify_toast("Cannot close the last pane.")
             return
+        if removed.loading_task is not None and not removed.loading_task.done():
+            removed.loading_task.cancel()
         if removed.chat_id and not self.streams.is_streaming(removed.chat_id):
             await self.backend.chats.evict(removed.chat_id)
         w, h = self._workspace_dimensions()

@@ -1223,6 +1223,8 @@ async def apply_turn_action(app: SiopeApp, cmd: str, arg_text: str = "") -> None
         old_selected = pane.selected_turn_index
         trim_pane_messages_for_turn(pane, idx, keep_user_msg=True, keep_ai_msgs=True)
         kept_messages = list(pane.messages)
+        if pane.loading_task is not None and not pane.loading_task.done():
+            pane.loading_task.cancel()
         pane.selected_turn_index = None
         pane.editing_ai_msg_id = None
         pane.editing_turn_index = None
@@ -1230,25 +1232,37 @@ async def apply_turn_action(app: SiopeApp, cmd: str, arg_text: str = "") -> None
         pane.messages = []
         pane.loading_source = "branch"
         app.sync_ui()
-        await asyncio.sleep(0)
-        try:
-            new_summary = await app.backend.chats.branch(
-                old_chat_id, ai_msg.id, title=arg_text or None
-            )
-        except Exception:
-            pane.messages = old_messages
-            pane.selected_turn_index = old_selected
+
+        async def _branch_pipeline() -> None:
+            try:
+                await asyncio.sleep(0)
+                if pane.pane_id not in app.workspace.panes or pane.loading_source != "branch":
+                    return
+                new_summary = await app.backend.chats.branch(
+                    old_chat_id, ai_msg.id, title=arg_text or None
+                )
+            except asyncio.CancelledError:
+                return
+            except Exception as exc:
+                if pane.pane_id in app.workspace.panes and pane.loading_source == "branch":
+                    pane.messages = old_messages
+                    pane.selected_turn_index = old_selected
+                    pane.loading_source = None
+                    app.sync_ui()
+                    app.notify_toast(f"Error: {exc}")
+                return
+            if pane.pane_id not in app.workspace.panes or pane.loading_source != "branch":
+                return
+            pane.apply_summary(new_summary, project_name=pane.project_name)
             pane.loading_source = None
+            pane.messages = [replace(m, chat_id=new_summary.id) for m in kept_messages]
+            if pane.account_key:
+                page = await app.backend.chats.list(pane.account_key, limit=5000, sync=False)
+                app.completion_cache.set_chats(pane.account_key, page.items)
             app.sync_ui()
-            raise
-        pane.apply_summary(new_summary, project_name=pane.project_name)
-        pane.loading_source = None
-        pane.messages = [replace(m, chat_id=new_summary.id) for m in kept_messages]
-        if pane.account_key:
-            page = await app.backend.chats.list(pane.account_key, limit=5000, sync=False)
-            app.completion_cache.set_chats(pane.account_key, page.items)
-        app.sync_ui()
-        app.notify_toast(app.lang.t("toast_branched", title=new_summary.title))
+            app.notify_toast(app.lang.t("toast_branched", title=new_summary.title))
+
+        pane.loading_task = app._spawn_bg(_branch_pipeline())
         return
     if cmd == "retry" and ai_msg:
         pane.selected_turn_index = None
