@@ -1479,6 +1479,8 @@ class SiopeApp(App[None]):
             active_chat_id=pane.chat_id,
         )
         if pane.editing_ai_msg_id is not None:
+            if pane.streaming:
+                await self.cancel_active_stream(pane)
             edit_ai_id = pane.editing_ai_msg_id
             edit_idx = pane.editing_turn_index
             pane.editing_ai_msg_id = None
@@ -1604,11 +1606,14 @@ class SiopeApp(App[None]):
         self.sync_ui()
 
         seen_tool_lines: dict[str, str] = {}
+        last_ui_sync = 0.0
 
         async def _on_update(cid: str, upd: StreamUpdate) -> None:
+            nonlocal last_ui_sync
             target = self._pane_for_chat(cid)
             if target is None:
                 return
+            immediate = False
             if upd.kind == "thinking_delta":
                 target.live_thinking += upd.delta
             elif upd.kind == "thinking_replace" and upd.text is not None:
@@ -1631,12 +1636,16 @@ class SiopeApp(App[None]):
                 target.live_text = upd.text
             elif upd.kind == "thinking_end" and upd.text:
                 target.live_thinking = upd.text
+                immediate = True
             elif upd.kind == "text_end" and upd.text:
                 target.live_text = upd.text
+                immediate = True
             elif upd.kind == "rate_limited":
                 self.notify_toast("Rate limited — waiting before retry…")
+                immediate = True
             elif upd.kind == "account_paused":
                 self.notify_toast("Account paused — verify session via /account-auth.")
+                immediate = True
             if upd.tokens_per_second is not None:
                 target.live_tok_s = upd.tokens_per_second
             if upd.duration_seconds is not None:
@@ -1645,7 +1654,11 @@ class SiopeApp(App[None]):
                 target.live_spark = list(upd.metadata["spark"])
             if upd.kind == "completed" and upd.message is not None:
                 self._merge_completed_message(target, upd.message)
-            self.sync_ui()
+                immediate = True
+            now_t = time.monotonic()
+            if immediate or (now_t - last_ui_sync) >= 0.055:
+                last_ui_sync = now_t
+                self.sync_ui()
 
         async def _on_done(cid: str, upd: StreamUpdate | None, *, provisional: bool) -> None:
             target = self._pane_for_chat(cid)
@@ -1681,6 +1694,18 @@ class SiopeApp(App[None]):
             on_done=_on_done,
             on_error=_on_error,
         )
+
+    async def cancel_active_stream(self, pane: PaneState) -> None:
+        """Cancel and await any active stream on `pane` before edit/retry."""
+        if not pane.streaming or not pane.chat_id:
+            return
+        cid = pane.chat_id
+        pane.streaming = False
+        pane.live_text = ""
+        pane.live_thinking = ""
+        with contextlib.suppress(Exception):
+            await self.backend.messages.cancel(cid)
+        await self.streams.cancel_stream(cid)
 
     def _pane_for_chat(self, chat_id: str) -> PaneState | None:
         if chat_id in self.workspace.panes:

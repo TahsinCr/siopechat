@@ -1217,26 +1217,48 @@ async def apply_turn_action(app: SiopeApp, cmd: str, arg_text: str = "") -> None
         return
     if not pane.chat_id:
         return
-    if cmd == "branch" and ai_msg:
+    if cmd in {"branch", "branch-split"}:
+        if ai_msg is None:
+            app.notify_toast("Selected turn has no completed response yet.")
+            return
         old_chat_id = pane.chat_id
         old_messages = list(pane.messages)
         old_selected = pane.selected_turn_index
         trim_pane_messages_for_turn(pane, idx, keep_user_msg=True, keep_ai_msgs=True)
         kept_messages = list(pane.messages)
-        if pane.loading_task is not None and not pane.loading_task.done():
-            pane.loading_task.cancel()
-        pane.selected_turn_index = None
-        pane.editing_ai_msg_id = None
-        pane.editing_turn_index = None
-        pane.ephemeral_card = None
-        pane.messages = []
-        pane.loading_source = "branch"
+        if cmd == "branch-split":
+            pane.messages = old_messages
+            pane.selected_turn_index = None
+            pane.editing_ai_msg_id = None
+            pane.editing_turn_index = None
+            await app.split_focused("h")
+            target_pane = app.workspace.focused
+            if target_pane is pane:
+                return
+            target_pane.project_id = pane.project_id
+            target_pane.project_name = pane.project_name
+            restore_msgs: list[MessageRecord] = []
+        else:
+            pane.messages = old_messages
+            target_pane = pane
+            restore_msgs = old_messages
+        if target_pane.loading_task is not None and not target_pane.loading_task.done():
+            target_pane.loading_task.cancel()
+        target_pane.selected_turn_index = None
+        target_pane.editing_ai_msg_id = None
+        target_pane.editing_turn_index = None
+        target_pane.ephemeral_card = None
+        target_pane.messages = []
+        target_pane.loading_source = "branch"
         app.sync_ui()
 
         async def _branch_pipeline() -> None:
             try:
                 await asyncio.sleep(0)
-                if pane.pane_id not in app.workspace.panes or pane.loading_source != "branch":
+                if (
+                    target_pane.pane_id not in app.workspace.panes
+                    or target_pane.loading_source != "branch"
+                ):
                     return
                 new_summary = await app.backend.chats.branch(
                     old_chat_id, ai_msg.id, title=arg_text or None
@@ -1244,43 +1266,63 @@ async def apply_turn_action(app: SiopeApp, cmd: str, arg_text: str = "") -> None
             except asyncio.CancelledError:
                 return
             except Exception as exc:
-                if pane.pane_id in app.workspace.panes and pane.loading_source == "branch":
-                    pane.messages = old_messages
-                    pane.selected_turn_index = old_selected
-                    pane.loading_source = None
+                if (
+                    target_pane.pane_id in app.workspace.panes
+                    and target_pane.loading_source == "branch"
+                ):
+                    target_pane.messages = restore_msgs
+                    target_pane.selected_turn_index = old_selected if target_pane is pane else None
+                    target_pane.loading_source = None
                     app.sync_ui()
                     app.notify_toast(f"Error: {exc}")
                 return
-            if pane.pane_id not in app.workspace.panes or pane.loading_source != "branch":
+            if (
+                target_pane.pane_id not in app.workspace.panes
+                or target_pane.loading_source != "branch"
+            ):
                 return
-            pane.apply_summary(new_summary, project_name=pane.project_name)
-            pane.loading_source = None
-            pane.messages = [replace(m, chat_id=new_summary.id) for m in kept_messages]
-            if pane.account_key:
-                page = await app.backend.chats.list(pane.account_key, limit=5000, sync=False)
-                app.completion_cache.set_chats(pane.account_key, page.items)
+            target_pane.apply_summary(new_summary, project_name=target_pane.project_name)
+            target_pane.loading_source = None
+            target_pane.messages = [replace(m, chat_id=new_summary.id) for m in kept_messages]
+            if target_pane.account_key:
+                page = await app.backend.chats.list(target_pane.account_key, limit=5000, sync=False)
+                app.completion_cache.set_chats(target_pane.account_key, page.items)
             app.sync_ui()
             app.notify_toast(app.lang.t("toast_branched", title=new_summary.title))
 
-        pane.loading_task = app._spawn_bg(_branch_pipeline())
+        target_pane.loading_task = app._spawn_bg(_branch_pipeline())
         return
-    if cmd == "retry" and ai_msg:
+    if cmd == "retry" and (ai_msg is not None or user_msg is not None):
         pane.selected_turn_index = None
+        if pane.streaming:
+            await app.cancel_active_stream(pane)
         trim_pane_messages_for_turn(pane, idx, keep_user_msg=True)
-        app.start_turn_stream(
-            pane,
-            lambda: app.backend.messages.retry(
-                pane.chat_id or "",
-                ai_msg.id,
-                model=pane.model,
-                effort=pane.effort,
-            ),
-        )
+        if ai_msg is not None:
+            app.start_turn_stream(
+                pane,
+                lambda: app.backend.messages.retry(
+                    pane.chat_id or "",
+                    ai_msg.id,
+                    model=pane.model,
+                    effort=pane.effort,
+                ),
+            )
+        elif user_msg is not None:
+            app.start_turn_stream(
+                pane,
+                lambda: app.backend.messages.send(
+                    pane.chat_id or "",
+                    user_msg.text,
+                    model=pane.model,
+                    effort=pane.effort,
+                ),
+            )
         return
-    if cmd == "edit" and ai_msg:
+    if cmd == "edit" and (ai_msg is not None or user_msg is not None):
         new_prompt = arg_text.strip()
         if not new_prompt:
-            pane.editing_ai_msg_id = ai_msg.id
+            if ai_msg is not None:
+                pane.editing_ai_msg_id = ai_msg.id
             pane.editing_turn_index = idx
             pane.selected_turn_index = None
             pane.pending_action = None
@@ -1293,6 +1335,8 @@ async def apply_turn_action(app: SiopeApp, cmd: str, arg_text: str = "") -> None
             app.notify_toast(app.lang.t("toast_edit_mode", index=idx))
             return
         pane.selected_turn_index = None
+        if pane.streaming:
+            await app.cancel_active_stream(pane)
         next_ord = trim_pane_messages_for_turn(pane, idx, keep_user_msg=False)
         pane.messages.append(
             MessageRecord(
@@ -1306,16 +1350,27 @@ async def apply_turn_action(app: SiopeApp, cmd: str, arg_text: str = "") -> None
                 effort=pane.effort,
             )
         )
-        app.start_turn_stream(
-            pane,
-            lambda: app.backend.messages.edit(
-                pane.chat_id or "",
-                ai_msg.id,
-                new_prompt,
-                model=pane.model,
-                effort=pane.effort,
-            ),
-        )
+        if ai_msg is not None:
+            app.start_turn_stream(
+                pane,
+                lambda: app.backend.messages.edit(
+                    pane.chat_id or "",
+                    ai_msg.id,
+                    new_prompt,
+                    model=pane.model,
+                    effort=pane.effort,
+                ),
+            )
+        else:
+            app.start_turn_stream(
+                pane,
+                lambda: app.backend.messages.send(
+                    pane.chat_id or "",
+                    new_prompt,
+                    model=pane.model,
+                    effort=pane.effort,
+                ),
+            )
 
 
 # ---------------------------------------------------------------------------
@@ -1668,6 +1723,7 @@ HANDLERS: dict[str, CommandHandler] = {
     "edit": _h_turn_action,
     "retry": _h_turn_action,
     "branch": _h_turn_action,
+    "branch-split": _h_turn_action,
     "project": _h_project_list,
     "project-list": _h_project_list,
     "project-info": _h_project_info,

@@ -164,6 +164,7 @@
     "edit": {"desc": "Edit a user turn (enters selection mode if none selected)", "args": "[new_text]", "usage": ["/edit Explain simpler"]},
     "retry": {"desc": "Regenerate a selected AI response", "usage": ["/retry"]},
     "branch": {"desc": "Branch a conversation from selected turn", "args": "[title]", "usage": ["/branch Side Exploration"]},
+    "branch-split": {"desc": "Branch selected turn and open it in a side-by-side pane", "args": "[title]", "usage": ["/branch-split Side Exploration"]},
     "collapse-prompts": {"desc": "Toggle shortening long user prompts with ...", "usage": ["/collapse-prompts"]},
     "search": {"desc": "Search across chats, messages, artifacts, and sources", "args": "<query> [scope]", "usage": ["/search quantum", "/search report artifacts"]},
     "split": {"desc": "Split focused pane horizontally or vertically (max 9)", "args": "[h|v]", "usage": ["/split", "/split-h", "/split-v"]},

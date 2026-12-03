@@ -440,6 +440,16 @@ class StreamManager:
         handle = self._scope.start(_runner, name=f"stream-{chat_id}")
         self._tasks[chat_id] = handle.task  # type: ignore[attr-defined]
 
+    async def cancel_stream(self, chat_id: str) -> None:
+        """Cancel and await a single active stream task cleanly."""
+        self._active_chat_ids.discard(chat_id)
+        self._active_gen.pop(chat_id, None)
+        task = self._tasks.pop(chat_id, None)
+        if task is not None and not task.done():
+            task.cancel()
+            with contextlib.suppress(BaseException):
+                await task
+
     async def cancel_all(self) -> None:
         """Cancel all active background streams (invoked only on TUI exit)."""
         self._active_chat_ids.clear()

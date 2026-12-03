@@ -164,6 +164,7 @@
     "edit": {"desc": "Редактировать запрос пользователя выбранного хода", "args": "[new_text]", "usage": ["/edit Объясни проще"]},
     "retry": {"desc": "Перегенерировать ответ ИИ выбранного хода", "usage": ["/retry"]},
     "branch": {"desc": "Создать ветку разговора от выбранного хода", "args": "[title]", "usage": ["/branch Side Exploration"]},
+    "branch-split": {"desc": "Создать ветку от выбранного хода и открыть её в соседней панели", "args": "[title]", "usage": ["/branch-split Side Exploration"]},
     "collapse-prompts": {"desc": "Переключить сокращение длинных запросов с ...", "usage": ["/collapse-prompts"]},
     "search": {"desc": "Поиск по чатам, сообщениям, артефактам и источникам", "args": "<query> [scope]", "usage": ["/search quantum", "/search report artifacts"]},
     "split": {"desc": "Разделить текущую панель по горизонтали или вертикали (макс. 9)", "args": "[h|v]", "usage": ["/split", "/split-h", "/split-v"]},

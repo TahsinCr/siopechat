@@ -164,6 +164,7 @@
     "edit": {"desc": "Seçili kullanıcı mesajını düzenleyip yeniden gönderir", "args": "[yeni_metin]", "usage": ["/edit Daha sade anlat"]},
     "retry": {"desc": "Seçili AI cevabını yeniden üretir", "usage": ["/retry"]},
     "branch": {"desc": "Seçili turdan itibaren sohbeti dallandırır", "args": "[başlık]", "usage": ["/branch Alternatif Yol"]},
+    "branch-split": {"desc": "Seçili turdan dallandırıp yan panelde açar", "args": "[başlık]", "usage": ["/branch-split Alternatif Yol"]},
     "collapse-prompts": {"desc": "Uzun kullanıcı mesajlarını ... ile kısaltmayı açar/kapar", "usage": ["/collapse-prompts"]},
     "search": {"desc": "Sohbet, mesaj, artifact ve kaynaklarda arama yapar", "args": "<sorgu> [kapsam]", "usage": ["/search kuantum", "/search rapor artifacts"]},
     "split": {"desc": "Odaktaki paneli böler (en fazla 9 panel)", "args": "[h|v]", "usage": ["/split", "/split-h", "/split-v"]},

@@ -567,7 +567,11 @@ class ChatPaneView(Vertical):
             state.loading_source is not None and not turns and not state.streaming and card is None
         )
         is_welcome = not turns and not state.streaming and card is None and not is_loading
-        anim_token = (frame_idx, spinner) if (is_loading or is_welcome or state.streaming) else None
+        anim_token = (
+            (frame_idx, spinner)
+            if (is_loading or is_welcome or (state.streaming and not state.live_text))
+            else None
+        )
         last_msg = state.messages[-1] if state.messages else None
         body_sig: tuple[object, ...] = (
             state.chat_id,
@@ -776,10 +780,11 @@ class ChatPaneView(Vertical):
                 ratio = old_scroll_y / prev_max_scroll
                 new_max = max(0, len(all_lines) - pane_h)
                 target_y = round(ratio * new_max)
-            self._scroller.scroll_to(y=target_y, animate=False, immediate=True)
-            self.call_after_refresh(
-                self._scroller.scroll_to, y=target_y, animate=False, immediate=True
-            )
+            if target_y != old_scroll_y:
+                self._scroller.scroll_to(y=target_y, animate=False, immediate=True)
+                self.call_after_refresh(
+                    self._scroller.scroll_to, y=target_y, animate=False, immediate=True
+                )
             self._minimap.update_active_turn_for_scroll(
                 target_y, selected_turn_index=state.selected_turn_index
             )

@@ -228,6 +228,7 @@ COMMANDS: tuple[CommandDef, ...] = (
     CommandDef("edit", required_capability="message_edit", needs_turn_selection=True),
     CommandDef("retry", required_capability="message_retry", needs_turn_selection=True),
     CommandDef("branch", required_capability="chat_branch", needs_turn_selection=True),
+    CommandDef("branch-split", required_capability="chat_branch", needs_turn_selection=True),
     CommandDef("collapse-prompts"),
     CommandDef(
         "search",
