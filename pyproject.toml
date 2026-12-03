@@ -35,9 +35,6 @@ siopechat = "bootstrap:main"
 [dependency-groups]
 dev = ["build>=1,<2", "ruff>=0.11,<1", "twine>=6,<8"]
 
-[tool.uv.sources]
-siopechat-backend = { path = "../siopechat-backend", editable = true }
-
 [tool.ruff]
 target-version = "py310"
 line-length = 100

@@ -1217,7 +1217,7 @@ dev = [
 requires-dist = [
     { name = "flowcoord", specifier = ">=1.0.0,<2" },
     { name = "orjson", specifier = ">=3.10,<4" },
-    { name = "siopechat-backend", editable = "../siopechat-backend" },
+    { name = "siopechat-backend", specifier = ">=1.0.1,<2" },
     { name = "textual", specifier = ">=3,<9" },
 ]
 
@@ -1230,7 +1230,8 @@ dev = [
 
 [[package]]
 name = "siopechat-backend"
-source = { editable = "../siopechat-backend" }
+version = "1.0.1"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "exceptiongroup", marker = "python_full_version < '3.11'" },
     { name = "flowcoord" },
@@ -1241,27 +1242,9 @@ dependencies = [
     { name = "platformdirs", version = "4.14.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "webai-provider" },
 ]
-
-[package.metadata]
-requires-dist = [
-    { name = "build", marker = "extra == 'dev'", specifier = ">=1,<2" },
-    { name = "exceptiongroup", marker = "python_full_version < '3.11'", specifier = ">=1.2,<2" },
-    { name = "flowcoord", specifier = ">=1.0.0,<2" },
-    { name = "flowevent", specifier = ">=2.0.0,<3" },
-    { name = "flowpipeline", specifier = ">=1.0.0,<2" },
-    { name = "orjson", specifier = ">=3.10,<4" },
-    { name = "platformdirs", specifier = ">=4,<5" },
-    { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.11,<1" },
-    { name = "twine", marker = "extra == 'dev'", specifier = ">=6,<8" },
-    { name = "webai-provider", specifier = ">=2.1.4,<3" },
-]
-provides-extras = ["dev"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "build", specifier = ">=1,<2" },
-    { name = "ruff", specifier = ">=0.11,<1" },
-    { name = "twine", specifier = ">=6,<8" },
+sdist = { url = "https://files.pythonhosted.org/packages/af/ef/85b6b27e4328376aa4c794615cbda9e6fe0eb948ff023f4d68230010de47/siopechat_backend-1.0.1.tar.gz", hash = "sha256:a6aaf77eb079533bf95cd5a23d2d00d1d2f4eee75e3fbb361c56ba63d49f9564", size = 77474, upload-time = "2026-12-03T17:05:02.035Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b9/1c/85ebcca812a57f49fefc96361000c33c075745b1aed79a071b4d5fedc32b/siopechat_backend-1.0.1-py3-none-any.whl", hash = "sha256:728b8ce536c60cec781c2e4048c29b73fbfef9e8ec2651e78177a1986080f2dc", size = 77278, upload-time = "2026-12-03T17:05:00.841Z" },
 ]
 
 [[package]]
