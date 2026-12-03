@@ -11,13 +11,18 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 ### Added
 
 - Add `/chat-sync` to synchronize only the active chat in the background, and `/branch-split` to branch a turn into a new side-by-side split pane without interrupting an active stream.
-- Add `Ctrl+X 1..9` chord pane focus shortcuts, `Ctrl+X` chord prefix display in the status bar, and a `◌ Temp Chat` indicator on temporary pane welcome screens.
+- Add direct and chorded pane focus (`Ctrl+1..9` and `Ctrl+X 1..9`), show the active chord in the status bar, and identify temporary chats on the welcome screen.
 - Allow `ctrl+s` turn selection, `/edit`, `/retry`, and `/branch` while a response is streaming (cancelling the active stream before `/retry` and `/edit`, while keeping it alive for `/branch` and `/branch-split`).
+- Add interactive prompt editing and show only the actions supported by the active provider when a turn is selected.
+- Add a clickable turn minimap, page scrolling, and commands to move between chats, jump to either end of the history, or close the chat while keeping its pane open.
+- Show chat and turn details, sources, artifacts, token statistics, and activity sparklines in the sidebar. Show compact tool activity in the thinking view and keep it out of the answer text.
+- Add project details and project-scoped chat lists and open commands. Global pickers include all active accounts, and reopening a chat restores its model and effort.
+- Add composer input history, indentation, backtick-delimited command arguments, and automatic height adjustment for multiline prompts.
 
 ### Changed
 - **SiopeChat v2.0.0a0 Textual Split-Pane TUI**: Legacy v1 (`prompt_toolkit`) TUI and monolithic workspace/archive modules were preserved on the `v1` git branch (`ed233b1`), and `main` was rebuilt on **Textual** (`textual>=3,<9`) consuming `siopechat-backend`.
-- **Zero-Popup Split Workspace**: Up to 9 horizontal/vertical split panes (`Alt+1..9`, `Alt+Arrows`, `Ctrl+Tab`/`Ctrl+Shift+Tab`), minimum pane dimensions with newest-first auto-eviction on terminal shrink, one active chat per pane, global animated scrollable right sidebar (`Ctrl+B`), session layout persistence/restore, and animated binary mascot (`src/tui/assets/mascot.bin`) loaded once via `lru_cache`.
-- **Slash Commands, Shortcuts & Localization**: Hierarchical parent/child `/` commands and unified `/help [command]`, interactive inline composer highlighting (`/` command + arguments + atomic `@tag:` / `@project:` / `@attach:` / `@artifact:` + URLs), customizable keyboard shortcuts (`src/tui/shortcuts.py`), 8 built-in themes (`src/tui/theme.py`), and EN/TR/RU localization (`src/tui/lang/`).
+- **Split workspace**: Use up to nine horizontal or vertical panes, focus adjacent panes with `Alt+Arrow`, and toggle the scrollable right sidebar with `Ctrl+B`. Restore the workspace on restart and close the newest panes first when the terminal becomes too small. Empty panes show the animated mascot.
+- **Commands and appearance**: Browse hierarchical slash commands with `/help`, customize bindings with `/shortcut`, and use highlighted composer tags, links, and arguments. The nine built-in themes include Amber and use the terminal background. The interface is available in English, Turkish, and Russian.
 - **Streaming & Lifecycle**: Early UI completion on `generation_end` paired with background `op.wait()` + `prepare()` synchronization, detached background stream continuation on pane close, and clean cancellation on `Ctrl+Q` / `/quit`.
 - Switch `SplitNode` to an N-ary split tree for equal horizontal/vertical divisions and independent orthogonal sub-splits, with continuous T-junction horizontal borders (`border-top` on `.pane-mini-hdr`).
 - Optimize split/close, resize, sidebar toggle, and chat-open latency with `batch_update()`, `_layout_lock` serialization, viewport-windowed lazy turn rendering with scroll-triggered upgrades, GIL-yielding background batches, and ~18 FPS streaming UI throttling.
@@ -27,7 +32,8 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 - Reuse mascot color styles across animation frames to reduce per-frame rendering work.
 - Reuse already drawn conversation rows while a reply is streaming and refresh only its pane.
 - Keep the active prompt's rendered lines during response updates, including multiline Markdown and code blocks.
-- Show stored messages before resolving the account model catalog, and remove the fixed delay between rendering the first visible turns.
+- Show stored messages before resolving the account model catalog, indicate whether the chat is loading from the archive or provider, and render the first visible turns without a fixed delay.
+- Render Markdown with syntax-highlighted code blocks, tables, nested and task lists, and strikethrough. Preserve the order of interleaved thinking and answer text.
 
 ### Fixed
 
@@ -35,6 +41,8 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 - Fix `LanguageBundle.t()` keyword-argument collisions, reject conflicting shortcut bindings with the owning action name in EN/TR/RU, and fix `ctrl+<digit>` shortcut parsing.
 - Guard single-chat `sync_chat()` calls during background `/sync`, prevent nested `.split-row` / `.split-col` containers from collapsing sibling panes (`width: 1fr; height: 1fr`), and refresh UI when temporary chat precreation finishes.
 - Prevent scroll-fighting when scrolled up during streaming (`target_y == old_scroll_y`) and avoid re-rendering streaming Markdown on idle animation ticks.
+- Preserve the viewport during terminal resize and thinking toggles, keep the minimap fixed while scrolling, and toggle the sidebar without leaving a blank layout gap.
+- Restore chat text selection and copying from the focused composer on Wayland and X11, and handle terminal Alt shortcuts without inserting stray characters.
 
 ## [1.6.2-beta] - 2026-11-29
 
