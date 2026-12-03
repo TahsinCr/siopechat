@@ -387,7 +387,7 @@ Screen > .screen--selection {{
 }}
 
 .split-row {{
-    width: 100%;
+    width: 1fr;
     height: 1fr;
     layout: horizontal;
     background: {bg_base};
@@ -395,7 +395,7 @@ Screen > .screen--selection {{
 
 .split-col {{
     width: 1fr;
-    height: 100%;
+    height: 1fr;
     layout: vertical;
     background: {bg_base};
 }}
