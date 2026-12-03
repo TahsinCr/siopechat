@@ -40,7 +40,7 @@ from .commands.handlers import (
 from .commands.registry import COMMAND_BY_NAME
 from .commands.tags import expand_tags_for_send
 from .lang import LanguageBundle, load_language
-from .markdown import format_preview_card_body
+from .markdown import format_preview_card_body, format_tool_trace_line
 from .mascot import MascotRenderer
 from .shortcuts import (
     CHORD_PREFIX,
@@ -1438,6 +1438,8 @@ class SiopeApp(App[None]):
         pane.live_spark = []
         self.sync_ui()
 
+        seen_tool_lines: dict[str, str] = {}
+
         async def _on_update(cid: str, upd: StreamUpdate) -> None:
             target = self._pane_for_chat(cid)
             if target is None:
@@ -1446,6 +1448,18 @@ class SiopeApp(App[None]):
                 target.live_thinking += upd.delta
             elif upd.kind == "thinking_replace" and upd.text is not None:
                 target.live_thinking = upd.text
+            elif upd.kind == "tool":
+                line = format_tool_trace_line(
+                    str(upd.metadata.get("tool") or "tool"),
+                    upd.text or upd.delta,
+                    upd.metadata,
+                )
+                key = upd.part_id or line
+                if line and seen_tool_lines.get(key) != line:
+                    seen_tool_lines[key] = line
+                    if target.live_thinking and not target.live_thinking.endswith("\n"):
+                        target.live_thinking += "\n"
+                    target.live_thinking += line
             elif upd.kind == "text_delta":
                 target.live_text += upd.delta
             elif upd.kind == "text_replace" and upd.text is not None:

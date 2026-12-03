@@ -551,6 +551,61 @@ def render_user_turn_lines(
     return rows
 
 
+_TOOL_URL_RE = re.compile(r"https?://[^\s\"'<>\\]+")
+_TOOL_BOILERPLATE_RE = re.compile(r"^(?:Page:|Citation Marker:|\[L\d+\]\s*\{?\s*$)")
+
+
+def format_tool_trace_line(
+    tool: str, text: str = "", metadata: dict[str, object] | None = None
+) -> str:
+    """Format a concise one-line summary of an MCP/tool invocation for the thinking rail."""
+    meta = metadata or {}
+    name = str(meta.get("tool") or tool or "tool").strip() or "tool"
+    target = ""
+
+    sdk = meta.get("chatgpt_sdk")
+    if isinstance(sdk, dict):
+        args = sdk.get("arguments")
+        if isinstance(args, dict):
+            parts = [
+                f"{k}={args[k]}"
+                for k in ("repo", "owner", "path", "query", "q", "url")
+                if args.get(k)
+            ]
+            if parts:
+                target = " ".join(parts)
+        if not target:
+            for k in ("action", "query", "url", "path", "repo"):
+                if sdk.get(k):
+                    target = str(sdk[k])
+                    break
+
+    if not target:
+        citations = meta.get("citations")
+        if isinstance(citations, list) and citations:
+            first = citations[0]
+            if isinstance(first, dict):
+                target = str(first.get("url") or first.get("title") or "")
+
+    if not target and text:
+        url_match = _TOOL_URL_RE.search(text)
+        if url_match:
+            target = url_match.group(0).rstrip(".,;:\"')")
+        else:
+            for raw in text.splitlines():
+                line = raw.strip()
+                if not line or _TOOL_BOILERPLATE_RE.match(line) or line in {"{", "}", "[", "]"}:
+                    continue
+                target = line
+                break
+
+    if target:
+        if len(target) > 76:
+            target = f"{target[:73]}…"
+        return f"⚙ {name}: {target}"
+    return f"⚙ {name}"
+
+
 def _infer_provider(model: str | None, fallback_provider: str = "") -> str:
     """Resolve provider icon key from model id prefixes when metadata has no prefix."""
     m = (model or "").strip().lower()
@@ -671,12 +726,24 @@ def render_assistant_turn_lines(
         sources = msg.sources
         artifacts = msg.artifacts
 
-        # Preserve exact interleaved sequence (e.g. text -> thinking -> thinking -> text)
+        # Preserve exact interleaved sequence (e.g. text -> thinking -> tool -> text)
         segments: list[tuple[str, str]] = []
         has_text_part = any(p.kind == "text" and p.text for p in msg.parts)
         if msg.parts and has_text_part:
             for part in msg.parts:
-                if part.kind == "tool" or not part.text:
+                if part.kind == "tool":
+                    summary = format_tool_trace_line(
+                        str((part.metadata or {}).get("tool") or "tool"),
+                        part.text,
+                        part.metadata,
+                    )
+                    if summary:
+                        if segments and segments[-1][0] == "thinking":
+                            segments[-1] = ("thinking", f"{segments[-1][1]}\n{summary}")
+                        else:
+                            segments.append(("thinking", summary))
+                    continue
+                if not part.text:
                     continue
                 kind = "thinking" if part.kind == "thinking" else "text"
                 if segments and segments[-1][0] == kind:
@@ -684,7 +751,19 @@ def render_assistant_turn_lines(
                 else:
                     segments.append((kind, part.text))
         else:
-            t_joined = "\n".join(p.text for p in msg.parts if p.kind == "thinking" and p.text)
+            t_parts: list[str] = []
+            for p in msg.parts:
+                if p.kind == "thinking" and p.text:
+                    t_parts.append(p.text)
+                elif p.kind == "tool":
+                    summary = format_tool_trace_line(
+                        str((p.metadata or {}).get("tool") or "tool"),
+                        p.text,
+                        p.metadata,
+                    )
+                    if summary:
+                        t_parts.append(summary)
+            t_joined = "\n".join(t_parts)
             if t_joined:
                 segments.append(("thinking", t_joined))
             if msg.text:
