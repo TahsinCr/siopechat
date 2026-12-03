@@ -286,8 +286,11 @@ class SiopeApp(App[None]):
             if chat_id:
                 pane = self._pane_for_chat(chat_id)
                 if pane is None or not pane.temporary:
-                    chat_changed = await self.backend.chats.sync_chat(chat_id)
-                    any_changed = any_changed or bool(chat_changed)
+                    try:
+                        chat_changed = await self.backend.chats.sync_chat(chat_id)
+                        any_changed = any_changed or bool(chat_changed)
+                    except Exception:
+                        pass
         except Exception as exc:
             if notify:
                 self.notify_toast(f"Sync failed: {exc}")
