@@ -912,7 +912,7 @@ class SiopeApp(App[None]):
             if p.messages and p.pane_id in rects:
                 _, _, rw, rh = rects[p.pane_id]
                 has_more = await self._precompute_pane_turns_offthread(
-                    p, p.messages, override_size=(rw, rh), max_turns=3
+                    p, p.messages, override_size=(rw, rh), max_turns=1
                 )
                 if has_more:
                     view = self.grid.pane_views.get(p.pane_id)

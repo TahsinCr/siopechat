@@ -93,31 +93,18 @@ class WorkspaceGrid(Container):
             self.pane_views[pid] = view
             return view
 
-        children = []
-        if node.first is not None:
-            children.append(
-                self._build_node(
-                    node.first,
-                    theme=theme,
-                    lang=lang,
-                    mascot=mascot,
-                    show_thinking=show_thinking,
-                    pane_rects=pane_rects,
-                    snapshots=snapshots,
-                )
+        children = [
+            self._build_node(
+                child,
+                theme=theme,
+                lang=lang,
+                mascot=mascot,
+                show_thinking=show_thinking,
+                pane_rects=pane_rects,
+                snapshots=snapshots,
             )
-        if node.second is not None:
-            children.append(
-                self._build_node(
-                    node.second,
-                    theme=theme,
-                    lang=lang,
-                    mascot=mascot,
-                    show_thinking=show_thinking,
-                    pane_rects=pane_rects,
-                    snapshots=snapshots,
-                )
-            )
+            for child in node.children
+        ]
         if node.kind == "horizontal":
             return Horizontal(*children, classes="split-row")
         return Vertical(*children, classes="split-col")

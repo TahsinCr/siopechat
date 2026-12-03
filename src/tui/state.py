@@ -95,52 +95,73 @@ class PaneState:
 
 @dataclass(slots=True)
 class SplitNode:
-    """Recursive binary split layout node for arbitrary H/V multi-pane grids."""
+    """Recursive N-ary split layout node for arbitrary H/V multi-pane grids."""
 
     kind: Literal["leaf", "horizontal", "vertical"]
     pane_id: str | None = None
-    first: SplitNode | None = None
-    second: SplitNode | None = None
+    children: list[SplitNode] = field(default_factory=list)
+
+    def clone(self) -> SplitNode:
+        return SplitNode(
+            kind=self.kind,
+            pane_id=self.pane_id,
+            children=[c.clone() for c in self.children],
+        )
 
     def leaves(self) -> list[str]:
         if self.kind == "leaf":
             return [self.pane_id] if self.pane_id else []
         out: list[str] = []
-        if self.first is not None:
-            out.extend(self.first.leaves())
-        if self.second is not None:
-            out.extend(self.second.leaves())
+        for child in self.children:
+            out.extend(child.leaves())
         return out
 
     def split_leaf(
         self, target_pane_id: str, direction: Literal["h", "v"], new_pane_id: str
     ) -> bool:
+        split_kind: Literal["horizontal", "vertical"] = (
+            "horizontal" if direction == "h" else "vertical"
+        )
         if self.kind == "leaf":
             if self.pane_id != target_pane_id:
                 return False
-            self.first = SplitNode(kind="leaf", pane_id=target_pane_id)
-            self.second = SplitNode(kind="leaf", pane_id=new_pane_id)
-            self.kind = "horizontal" if direction == "h" else "vertical"
+            self.children = [
+                SplitNode(kind="leaf", pane_id=target_pane_id),
+                SplitNode(kind="leaf", pane_id=new_pane_id),
+            ]
+            self.kind = split_kind
             self.pane_id = None
             return True
-        return (
-            self.first is not None and self.first.split_leaf(target_pane_id, direction, new_pane_id)
-        ) or (
-            self.second is not None
-            and self.second.split_leaf(target_pane_id, direction, new_pane_id)
+        for idx, child in enumerate(self.children):
+            if child.kind == "leaf" and child.pane_id == target_pane_id:
+                if self.kind == split_kind:
+                    self.children.insert(idx + 1, SplitNode(kind="leaf", pane_id=new_pane_id))
+                else:
+                    self.children[idx] = SplitNode(
+                        kind=split_kind,
+                        children=[child, SplitNode(kind="leaf", pane_id=new_pane_id)],
+                    )
+                return True
+        return any(
+            child.split_leaf(target_pane_id, direction, new_pane_id) for child in self.children
         )
 
     def remove_leaf(self, target_pane_id: str) -> SplitNode | None:
         if self.kind == "leaf":
             return None if self.pane_id == target_pane_id else self
-        new_first = self.first.remove_leaf(target_pane_id) if self.first else None
-        new_second = self.second.remove_leaf(target_pane_id) if self.second else None
-        if new_first is None:
-            return new_second
-        if new_second is None:
-            return new_first
-        self.first = new_first
-        self.second = new_second
+        kept: list[SplitNode] = []
+        for child in self.children:
+            rem = child.remove_leaf(target_pane_id)
+            if rem is not None:
+                if rem.kind == self.kind:
+                    kept.extend(rem.children)
+                else:
+                    kept.append(rem)
+        if not kept:
+            return None
+        if len(kept) == 1:
+            return kept[0]
+        self.children = kept
         return self
 
     def compute_rects(
@@ -153,18 +174,25 @@ class SplitNode:
         """Calculate `(x, y, width, height)` rectangles for all leaves inside `(w, h)`."""
         if self.kind == "leaf" and self.pane_id:
             return {self.pane_id: (x, y, w, h)}
-        if self.first is None or self.second is None:
+        n = len(self.children)
+        if n == 0:
             return {}
+        res: dict[str, tuple[int, int, int, int]] = {}
         if self.kind == "horizontal":
-            left_w = max(0, (w - 1) // 2)
-            right_w = max(0, w - 1 - left_w)
-            res = self.first.compute_rects(x, y, left_w, h)
-            res.update(self.second.compute_rects(x + left_w + 1, y, right_w, h))
+            avail = max(0, w - (n - 1))
+            base_w, rem_w = divmod(avail, n)
+            cur_x = x
+            for idx, child in enumerate(self.children):
+                cw = base_w + (1 if idx < rem_w else 0)
+                res.update(child.compute_rects(cur_x, y, cw, h))
+                cur_x += cw + 1
             return res
-        top_h = max(0, h // 2)
-        bot_h = max(0, h - top_h)
-        res = self.first.compute_rects(x, y, w, top_h)
-        res.update(self.second.compute_rects(x, y + top_h, w, bot_h))
+        base_h, rem_h = divmod(max(0, h), n)
+        cur_y = y
+        for idx, child in enumerate(self.children):
+            ch = base_h + (1 if idx < rem_h else 0)
+            res.update(child.compute_rects(x, cur_y, w, ch))
+            cur_y += ch
         return res
 
     def to_dict(self) -> dict[str, Any]:
@@ -172,8 +200,7 @@ class SplitNode:
             return {"kind": "leaf", "pane_id": self.pane_id}
         return {
             "kind": self.kind,
-            "first": self.first.to_dict() if self.first else None,
-            "second": self.second.to_dict() if self.second else None,
+            "children": [c.to_dict() for c in self.children],
         }
 
     @classmethod
@@ -181,10 +208,16 @@ class SplitNode:
         kind = raw.get("kind", "leaf")
         if kind == "leaf":
             return cls(kind="leaf", pane_id=raw.get("pane_id"))
+        raw_children = raw.get("children")
+        if isinstance(raw_children, list):
+            children = [cls.from_dict(c) for c in raw_children if isinstance(c, dict)]
+        else:
+            children = [
+                cls.from_dict(raw[k]) for k in ("first", "second") if isinstance(raw.get(k), dict)
+            ]
         return cls(
             kind="horizontal" if kind == "horizontal" else "vertical",
-            first=cls.from_dict(raw["first"]) if raw.get("first") else None,
-            second=cls.from_dict(raw["second"]) if raw.get("second") else None,
+            children=children,
         )
 
 
@@ -225,18 +258,14 @@ class WorkspaceManager:
         """Validate MAX_PANES and minimum width/height constraints before splitting."""
         if len(self.panes) >= MAX_PANES:
             return False, f"Maximum pane limit ({MAX_PANES}) reached."
-        rects = self.root.compute_rects(0, 0, workspace_w, workspace_h)
-        rect = rects.get(self.focused_id)
-        if rect is None:
+        trial = self.root.clone()
+        if not trial.split_leaf(self.focused_id, direction, "__trial__"):
             return False, "No focused pane."
-        _, _, cur_w, cur_h = rect
-        if direction == "h":
-            new_w = (cur_w - 1) // 2
-            if new_w < MIN_PANE_WIDTH:
+        rects = trial.compute_rects(0, 0, workspace_w, workspace_h)
+        for _, _, rw, rh in rects.values():
+            if direction == "h" and rw < MIN_PANE_WIDTH:
                 return False, f"Pane width would drop below minimum ({MIN_PANE_WIDTH})."
-        else:
-            new_h = cur_h // 2
-            if new_h < MIN_PANE_HEIGHT:
+            if direction == "v" and rh < MIN_PANE_HEIGHT:
                 return False, f"Pane height would drop below minimum ({MIN_PANE_HEIGHT})."
         return True, ""
 
