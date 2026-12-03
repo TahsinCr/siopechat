@@ -357,8 +357,8 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
         mgr.reset_defaults()
         self.assertEqual(mgr.action_to_key, DEFAULT_ALL_SHORTCUTS)
         self.assertEqual(mgr.action_for_key("ctrl+b"), "sidebar")
-        # Locked system, F1/F2, ctrl+1..9 pane-index, and alt+dir shortcuts cannot be overwritten
-        for locked_key in ("ctrl+1", "f1", "f2", "alt+left"):
+        # Locked system, F1/F2, ctrl+x 1..9 pane-index, and alt+dir shortcuts cannot be overwritten
+        for locked_key in ("ctrl+x 1", "f1", "f2", "alt+left"):
             ok_locked, _ = mgr.assign("sidebar", locked_key)
             self.assertFalse(ok_locked)
         # Only ctrl+x <key> combos are allowed; other chord prefixes are rejected
@@ -477,7 +477,7 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIsNotNone(app.picker.model)
                     assert app.picker.model is not None
                     locked_opts = [o for o in app.picker.model.items if o.disabled]
-                    self.assertTrue(any("ctrl+1..9" in o.label for o in locked_opts))
+                    self.assertTrue(any("ctrl+x 1..9" in o.label for o in locked_opts))
                     self.assertTrue(any("ctrl+x" in o.label for o in locked_opts))
                     self.assertTrue(any(o.id == "model" for o in app.picker.model.items))
                     app.picker.show_model(None)
@@ -489,7 +489,7 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     assert sc_card is not None
                     self.assertEqual(sc_card.kind, "help")
                     self.assertNotIn("[locked]", sc_card.body)
-                    self.assertIn("ctrl+1..9", sc_card.body)
+                    self.assertIn("ctrl+x 1..9", sc_card.body)
                     self.assertIn("/model", sc_card.body)
                     self.assertIn("/sidebar", sc_card.body)
 
@@ -505,7 +505,7 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     tr_card = app.workspace.focused.ephemeral_card
                     assert tr_card is not None
                     self.assertIn("Klavye Kısayolları", tr_card.body)
-                    self.assertIn("ctrl+1..9", tr_card.body)
+                    self.assertIn("ctrl+x 1..9", tr_card.body)
                     self.assertIn("/shortcut-edit", tr_card.body)
                     await execute_command(app, "/lang en")
 
@@ -543,15 +543,15 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertLess(app.composer.cursor_offset_index(), len("hello world"))
                     app.composer.load_text("")
 
-                    # Ctrl+X h splits horizontally, Ctrl+1 / Ctrl+2 switch panes, Ctrl+X w closes
+                    # Ctrl+X h splits horizontally, Ctrl+X 1 / Ctrl+X 2 switch panes, Ctrl+X w closes
                     await pilot.press("ctrl+x", "h")
                     await pilot.pause()
                     pane_ids = app.workspace.pane_ids()
                     self.assertEqual(len(pane_ids), 2)
-                    await pilot.press("ctrl+1")
+                    await pilot.press("ctrl+x", "1")
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused_id, pane_ids[0])
-                    await pilot.press("ctrl+2")
+                    await pilot.press("ctrl+x", "2")
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused_id, pane_ids[1])
                     await pilot.press("ctrl+x", "w")
@@ -565,7 +565,7 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.press("f2")
                     await pilot.pause()
                     assert app.workspace.focused.ephemeral_card is not None
-                    self.assertIn("ctrl+1..9", app.workspace.focused.ephemeral_card.body)
+                    self.assertIn("ctrl+x 1..9", app.workspace.focused.ephemeral_card.body)
                     await pilot.press("f3")
                     await pilot.pause()
                     assert app.workspace.focused.ephemeral_card is not None
@@ -595,10 +595,10 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIn("Proj Chat Item", cl_card.body)
                     self.assertIn("DocsProj", cl_card.body)
 
-                    # Ctrl+1..9, Alt+1..9, and Ctrl+X combos never leak characters into composer
+                    # Ctrl+X combos never leak characters into composer
                     app.composer.load_text("")
                     await pilot.press(
-                        "ctrl+1", "ctrl+2", "ctrl+9", "alt+1", "ctrl+x", "up", "ctrl+x", "down"
+                        "ctrl+x", "1", "ctrl+x", "9", "ctrl+x", "up", "ctrl+x", "down"
                     )
                     await pilot.pause()
                     self.assertEqual(app.composer.text, "")
