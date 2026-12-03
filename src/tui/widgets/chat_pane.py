@@ -661,9 +661,21 @@ class ChatPaneView(Vertical):
                     self._last_turn_lines[idx] = cached_lines
                     all_lines.extend(cached_lines)
                     continue
-                if self._defer_uncached_turns and idx in self._last_turn_lines:
-                    all_lines.extend(self._last_turn_lines[idx])
-                    continue
+                if self._defer_uncached_turns:
+                    if idx in self._last_turn_lines:
+                        all_lines.extend(self._last_turn_lines[idx])
+                        continue
+                    fallback_lines: list[Text] = []
+                    if u_msg is not None and u_msg.text:
+                        for ln in u_msg.text.splitlines()[:4]:
+                            fallback_lines.append(Text(ln))
+                    for a in ai_msgs:
+                        if a.text:
+                            for ln in a.text.splitlines()[:8]:
+                                fallback_lines.append(Text(ln))
+                    if fallback_lines:
+                        all_lines.extend(indent_lines(fallback_lines, left_pad))
+                        continue
 
             turn_lines = render_turn_pair_lines(
                 idx,

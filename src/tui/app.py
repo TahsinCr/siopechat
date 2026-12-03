@@ -758,7 +758,7 @@ class SiopeApp(App[None]):
         if max_turns is not None and len(uncached_indices) > max_turns:
             uncached_indices = uncached_indices[:max_turns]
             has_more = True
-        batch_size = 2
+        batch_size = 1
         for start in range(0, len(uncached_indices), batch_size):
             if pane.pane_id not in self.workspace.panes:
                 return False
@@ -780,7 +780,7 @@ class SiopeApp(App[None]):
             )
             view._turn_cache.update(cached)
             if start + batch_size < len(uncached_indices):
-                await asyncio.sleep(0.01)
+                await asyncio.sleep(0.025)
         return has_more
 
     async def _finish_deferred_precompute(
@@ -799,6 +799,30 @@ class SiopeApp(App[None]):
         except asyncio.CancelledError:
             return
 
+    async def _apply_loaded_window(self, pane: PaneState, chat_id: str, window: Any) -> None:
+        msgs = list(window.messages)
+        has_more = await self._precompute_pane_turns_offthread(pane, msgs, max_turns=2)
+        if pane.pane_id not in self.workspace.panes or pane.chat_id != chat_id:
+            return
+        view = self.grid.pane_views.get(pane.pane_id)
+        if has_more and view is not None:
+            view._defer_uncached_turns = True
+        pane.messages = msgs
+        pane.has_older = window.has_older
+        pane.oldest_ordinal = window.oldest_ordinal
+        await self._apply_chat_model_and_effort(pane, window.chat.account_key, pane.messages)
+        pane.loading_source = None
+        self.sync_ui()
+        if has_more:
+            w, h = self._workspace_dimensions()
+            rects = self.workspace.root.compute_rects(0, 0, w, h)
+            size = (
+                (rects[pane.pane_id][2], rects[pane.pane_id][3])
+                if pane.pane_id in rects
+                else (w, h)
+            )
+            self._spawn_bg(self._finish_deferred_precompute([(pane, size)]))
+
     async def _open_chat_pipeline(
         self, pane: PaneState, chat_id: str, old_chat_id: str | None
     ) -> None:
@@ -816,22 +840,11 @@ class SiopeApp(App[None]):
                 await self.backend.chats.evict(old_chat_id)
 
             window = await self.backend.chats.open(chat_id, local_only=True, auto_prepare=True)
-            if pane.chat_id != chat_id:
+            if pane.pane_id not in self.workspace.panes or pane.chat_id != chat_id:
                 return
 
             if window.messages or window.chat.temporary or not window.chat.remote_id:
-                msgs = list(window.messages)
-                await self._precompute_pane_turns_offthread(pane, msgs)
-                if pane.chat_id != chat_id:
-                    return
-                pane.messages = msgs
-                pane.has_older = window.has_older
-                pane.oldest_ordinal = window.oldest_ordinal
-                await self._apply_chat_model_and_effort(
-                    pane, window.chat.account_key, pane.messages
-                )
-                pane.loading_source = None
-                self.sync_ui()
+                await self._apply_loaded_window(pane, chat_id, window)
                 if not window.chat.temporary:
                     self._spawn_bg(self._safe_sync_chat(chat_id))
                 return
@@ -850,18 +863,9 @@ class SiopeApp(App[None]):
                 self.notify_toast(f"Error: {exc}")
             return
 
-        if pane.chat_id != chat_id:
+        if pane.pane_id not in self.workspace.panes or pane.chat_id != chat_id:
             return
-        msgs = list(window.messages)
-        await self._precompute_pane_turns_offthread(pane, msgs)
-        if pane.chat_id != chat_id:
-            return
-        pane.messages = msgs
-        pane.has_older = window.has_older
-        pane.oldest_ordinal = window.oldest_ordinal
-        await self._apply_chat_model_and_effort(pane, window.chat.account_key, pane.messages)
-        pane.loading_source = None
-        self.sync_ui()
+        await self._apply_loaded_window(pane, chat_id, window)
 
     async def load_chat_into_pane(
         self,
