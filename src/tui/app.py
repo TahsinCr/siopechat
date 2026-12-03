@@ -106,6 +106,7 @@ class SiopeApp(App[None]):
         self._event_sub: Any = None
         self._sync_bg_task: asyncio.Task[None] | None = None
         self._deferred_precompute_task: asyncio.Task[None] | None = None
+        self._scroll_upgrade_tasks: dict[str, asyncio.Task[None]] = {}
         self._layout_lock = asyncio.Lock()
         self._bg_tasks: set[asyncio.Task[None]] = set()
 
@@ -698,6 +699,7 @@ class SiopeApp(App[None]):
         *,
         override_size: tuple[int, int] | None = None,
         max_turns: int | None = None,
+        anchor_override: int | None = None,
     ) -> bool:
         """Render markdown turns in a worker thread; returns True if more uncached turns remain."""
         if not messages:
@@ -725,16 +727,19 @@ class SiopeApp(App[None]):
         co_hint = self.lang.t("thinking_collapse", shortcut=t_key)
         # Prioritize visible turns around scroll position (or newest turns when at bottom)
         ordered_indices = list(range(len(turns) - 1, -1, -1))
-        prev_max = view._scroller.max_scroll_y
-        old_y = view._scroller.scroll_y
-        if prev_max > 0 and old_y < max(0, prev_max - 3) and view._last_turn_offsets:
-            anchor = 0
-            for i, off in enumerate(view._last_turn_offsets):
-                if off <= old_y + 1:
-                    anchor = i
-                else:
-                    break
-            ordered_indices.sort(key=lambda idx: abs(idx - anchor))
+        if anchor_override is not None:
+            ordered_indices.sort(key=lambda idx: abs(idx - anchor_override))
+        else:
+            prev_max = view._scroller.max_scroll_y
+            old_y = view._scroller.scroll_y
+            if prev_max > 0 and old_y < max(0, prev_max - 3) and view._last_turn_offsets:
+                anchor = 0
+                for i, off in enumerate(view._last_turn_offsets):
+                    if off <= old_y + 1:
+                        anchor = i
+                    else:
+                        break
+                ordered_indices.sort(key=lambda idx: abs(idx - anchor))
         uncached_indices: list[int] = []
         for idx in ordered_indices:
             u_msg, ai_msgs = turns[idx]
@@ -784,20 +789,49 @@ class SiopeApp(App[None]):
         return has_more
 
     async def _finish_deferred_precompute(
-        self, pane_sizes: list[tuple[PaneState, tuple[int, int]]]
+        self,
+        pane_sizes: list[tuple[PaneState, tuple[int, int]]],
+        *,
+        max_turns: int | None = 8,
     ) -> None:
-        """Precompute remaining off-screen turns after a fast split/close, then refresh."""
+        """Precompute a small buffer of turns around viewport, leaving distant turns lazy."""
         try:
             for p, size in pane_sizes:
                 if p.pane_id not in self.workspace.panes or not p.messages:
                     continue
-                await self._precompute_pane_turns_offthread(p, p.messages, override_size=size)
+                has_more = await self._precompute_pane_turns_offthread(
+                    p, p.messages, override_size=size, max_turns=max_turns
+                )
                 view = self.grid.pane_views.get(p.pane_id)
                 if view is not None:
-                    view._defer_uncached_turns = False
+                    view._defer_uncached_turns = has_more
             self.sync_ui()
         except asyncio.CancelledError:
             return
+
+    def schedule_visible_turns_upgrade(self, pane_id: str, anchor: int) -> None:
+        """Lazily render a small window of turns around `anchor` when user scrolls there."""
+        prev = self._scroll_upgrade_tasks.get(pane_id)
+        if prev is not None and not prev.done():
+            return
+
+        async def _upgrade() -> None:
+            try:
+                await asyncio.sleep(0.03)
+                pane = self.workspace.panes.get(pane_id)
+                if pane is None or not pane.messages:
+                    return
+                has_more = await self._precompute_pane_turns_offthread(
+                    pane, pane.messages, max_turns=6, anchor_override=anchor
+                )
+                view = self.grid.pane_views.get(pane_id)
+                if view is not None and not has_more:
+                    view._defer_uncached_turns = False
+                self.sync_ui()
+            except asyncio.CancelledError:
+                return
+
+        self._scroll_upgrade_tasks[pane_id] = self._spawn_bg(_upgrade())
 
     async def _apply_loaded_window(self, pane: PaneState, chat_id: str, window: Any) -> None:
         msgs = list(window.messages)
@@ -971,13 +1005,30 @@ class SiopeApp(App[None]):
             await self._rebuild_panes_with_rects(rects)
 
     async def _resync_panes_offthread(self, *, wait_layout: bool = True) -> None:
-        """Optionally wait one layout frame for final widget widths, precompute, then sync."""
+        """Optionally wait one layout frame for final widget widths, precompute visible turns, then sync."""
         if wait_layout:
             await asyncio.sleep(0.01)
+        if self._deferred_precompute_task is not None and not self._deferred_precompute_task.done():
+            self._deferred_precompute_task.cancel()
+            self._deferred_precompute_task = None
+        w, h = self._workspace_dimensions()
+        rects = self.workspace.root.compute_rects(0, 0, w, h)
+        deferred: list[tuple[PaneState, tuple[int, int]]] = []
         for p in list(self.workspace.panes.values()):
-            if p.messages:
-                await self._precompute_pane_turns_offthread(p, p.messages)
+            if not p.messages:
+                continue
+            has_more = await self._precompute_pane_turns_offthread(p, p.messages, max_turns=2)
+            if has_more:
+                view = self.grid.pane_views.get(p.pane_id)
+                if view is not None:
+                    view._defer_uncached_turns = True
+                size = (rects[p.pane_id][2], rects[p.pane_id][3]) if p.pane_id in rects else (w, h)
+                deferred.append((p, size))
         self.sync_ui()
+        if deferred:
+            self._deferred_precompute_task = self._spawn_bg(
+                self._finish_deferred_precompute(deferred)
+            )
 
     def _sync_chrome_only(self) -> None:
         """Update rules, picker width, streaming bar, and status bar in <1ms without re-wrapping."""

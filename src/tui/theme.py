@@ -440,11 +440,11 @@ ChatPaneView.pane-bordered-focus {{
     border-left: solid {border_focus};
 }}
 
-ChatPaneView.pane-bordered-top {{
+ChatPaneView.pane-bordered-top .pane-mini-hdr {{
     border-top: solid {border};
 }}
 
-ChatPaneView.pane-bordered-top-focus {{
+ChatPaneView.pane-bordered-top-focus .pane-mini-hdr {{
     border-top: solid {border_focus};
 }}
 

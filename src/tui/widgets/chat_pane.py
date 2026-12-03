@@ -369,6 +369,7 @@ class ChatPaneView(Vertical):
         self._turn_cache: dict[tuple[object, ...], list[Text]] = {}
         self._last_turn_lines: dict[int, list[Text]] = {}
         self._defer_uncached_turns: bool = False
+        self._deferred_turn_indices: set[int] = set()
         self._last_state: PaneState | None = None
         self._last_body_sig: tuple[object, ...] | None = None
         self._last_chat_id: str | None = None
@@ -450,6 +451,17 @@ class ChatPaneView(Vertical):
     def _on_scroller_y_changed(self, new_y: float) -> None:
         sel_idx = self._last_state.selected_turn_index if self._last_state else None
         self._minimap.update_active_turn_for_scroll(new_y, selected_turn_index=sel_idx)
+        if self._deferred_turn_indices and self._last_turn_offsets:
+            anchor = 0
+            for idx, off in enumerate(self._last_turn_offsets):
+                if off <= new_y + 1:
+                    anchor = idx
+                else:
+                    break
+            if any(i in self._deferred_turn_indices for i in range(max(0, anchor - 2), anchor + 4)):
+                cb = getattr(self.app, "schedule_visible_turns_upgrade", None)
+                if callable(cb):
+                    cb(self.pane_id, anchor)
 
     def scroll_to_adjacent_turn(
         self, delta: int, *, selected_turn_index: int | None = None
@@ -635,6 +647,7 @@ class ChatPaneView(Vertical):
             self._turn_cache.clear()
         if state.chat_id != self._last_chat_id:
             self._last_turn_lines.clear()
+        self._deferred_turn_indices.clear()
 
         for idx, (u_msg, ai_msgs) in enumerate(turns):
             if idx > 0:
@@ -662,6 +675,7 @@ class ChatPaneView(Vertical):
                     all_lines.extend(cached_lines)
                     continue
                 if self._defer_uncached_turns:
+                    self._deferred_turn_indices.add(idx)
                     if idx in self._last_turn_lines:
                         all_lines.extend(self._last_turn_lines[idx])
                         continue
