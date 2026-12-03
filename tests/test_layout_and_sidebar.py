@@ -75,10 +75,13 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
                     app.sync_ui()
                     history_start = view._last_turn_offsets[0]
                     unchanged_line = view._body._lines[history_start]
+                    prompt_start = view._last_turn_offsets[-1]
+                    prompt_line = view._body._lines[prompt_start]
 
                     pane.live_text = "other"
                     app.sync_ui(pane_id=pane.pane_id)
                     self.assertIs(view._body._lines[history_start], unchanged_line)
+                    self.assertIs(view._body._lines[prompt_start], prompt_line)
                     self.assertIn("other", view._body.render().plain)
                     self.assertNotIn("first", view._body.render().plain)
 
@@ -86,6 +89,11 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
                     app.sync_ui()
                     self.assertIn("New answer", view._body.render().plain)
                     self.assertNotIn("Old answer", view._body.render().plain)
+
+                    pane.messages[-1] = replace(pane.messages[-1], text="New wording")
+                    app.sync_ui()
+                    self.assertIn("New wording", view._body.render().plain)
+                    self.assertNotIn("New question", view._body.render().plain)
 
     async def test_workspace_split_limits_and_newest_first_eviction(self) -> None:
         mgr = WorkspaceManager()

@@ -17,6 +17,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 - Share one chat catalog between short and full pickers so opening the short picker first preserves the full completion list.
 - Reuse mascot color styles across animation frames to reduce per-frame rendering work.
 - Reuse already drawn conversation rows while a reply is streaming and refresh only its pane.
+- Keep the active prompt's rendered lines during response updates, including multiline Markdown and code blocks.
 - Show stored messages before resolving the account model catalog, and remove the fixed delay between rendering the first visible turns.
 
 ### Fixed

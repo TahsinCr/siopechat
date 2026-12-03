@@ -852,26 +852,17 @@ def render_assistant_turn_lines(
     return out
 
 
-def render_turn_pair_lines(
+def render_turn_prompt_lines(
     turn_index: int,
     user_msg: MessageRecord | None,
-    assistant_msgs: list[MessageRecord],
     width: int,
     theme: Theme,
     *,
-    provider: str = "",
-    selected: bool = False,
-    collapse_prompts: bool = False,
-    show_thinking: bool = False,
-    is_streaming: bool = False,
-    live_text: str = "",
-    live_thinking: str = "",
-    spinner: str = "⠋",
-    thinking_label: str = "Thinking",
-    expand_hint: str = "ctrl+o to expand",
-    collapse_hint: str = "ctrl+o to collapse",
+    selected: bool,
+    collapse_prompts: bool,
+    followed_by_reply: bool,
 ) -> list[Text]:
-    """Render one selectable `(User, AI...)` turn block as centered-ready Rich Text lines."""
+    """Render the fixed opening of a turn, including the prompt separator."""
     items: list[Text] = []
     if selected:
         items.append(
@@ -887,8 +878,45 @@ def render_turn_pair_lines(
                 selected=selected,
             )
         )
-        if assistant_msgs or is_streaming:
+        if followed_by_reply:
             items.append(Text(""))
+    return items
+
+
+def render_turn_pair_lines(
+    turn_index: int,
+    user_msg: MessageRecord | None,
+    assistant_msgs: list[MessageRecord],
+    width: int,
+    theme: Theme,
+    *,
+    include_prompt: bool = True,
+    provider: str = "",
+    selected: bool = False,
+    collapse_prompts: bool = False,
+    show_thinking: bool = False,
+    is_streaming: bool = False,
+    live_text: str = "",
+    live_thinking: str = "",
+    spinner: str = "⠋",
+    thinking_label: str = "Thinking",
+    expand_hint: str = "ctrl+o to expand",
+    collapse_hint: str = "ctrl+o to collapse",
+) -> list[Text]:
+    """Render one selectable `(User, AI...)` turn block as centered-ready Rich Text lines."""
+    items = (
+        render_turn_prompt_lines(
+            turn_index,
+            user_msg,
+            width,
+            theme,
+            selected=selected,
+            collapse_prompts=collapse_prompts,
+            followed_by_reply=bool(assistant_msgs) or is_streaming,
+        )
+        if include_prompt
+        else []
+    )
     for ai_idx, ai in enumerate(assistant_msgs):
         last_here = is_streaming and ai_idx == len(assistant_msgs) - 1
         items.extend(

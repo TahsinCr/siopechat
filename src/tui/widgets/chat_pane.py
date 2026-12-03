@@ -19,7 +19,12 @@ from textual.widget import Widget
 from textual.widgets import Static
 
 from ..lang import LanguageBundle
-from ..markdown import indent_lines, render_ephemeral_card_lines, render_turn_pair_lines
+from ..markdown import (
+    indent_lines,
+    render_ephemeral_card_lines,
+    render_turn_pair_lines,
+    render_turn_prompt_lines,
+)
 from ..mascot import MascotRenderer
 from ..state import PaneState
 from ..theme import PROVIDERS, Theme, rich_style
@@ -382,6 +387,7 @@ class ChatPaneView(Vertical):
         self._last_state: PaneState | None = None
         self._last_body_sig: tuple[object, ...] | None = None
         self._stream_prefix_sig: tuple[object, ...] | None = None
+        self._stream_prompt_lines: list[Text] = []
         self._header_sig: tuple[object, ...] | None = None
         self._message_snapshot: tuple[MessageRecord, ...] = ()
         self._turns: list[tuple[MessageRecord | None, list[MessageRecord]]] = []
@@ -440,6 +446,7 @@ class ChatPaneView(Vertical):
     def invalidate_body(self) -> None:
         self._last_body_sig = None
         self._stream_prefix_sig = None
+        self._stream_prompt_lines = []
 
     def layout_metrics(self, *, multi_pane: bool) -> tuple[int, int, int, int]:
         """Return (pane_w, pane_h, col_width, left_pad) for current viewport dimensions."""
@@ -644,6 +651,8 @@ class ChatPaneView(Vertical):
         )
         self._last_body_sig = body_sig
         self._stream_prefix_sig = base_sig if state.streaming and card is None and turns else None
+        if self._stream_prefix_sig is None:
+            self._stream_prompt_lines = []
 
         # Loading indicator inside chat viewport when switching to a chat from DB or remote
         if is_loading:
@@ -744,12 +753,30 @@ class ChatPaneView(Vertical):
                         all_lines.extend(indent_lines(fallback_lines, left_pad))
                         continue
 
+            prompt_lines = self._stream_prompt_lines
+            if streaming_here and not reuse_prefix:
+                prompt_lines = indent_lines(
+                    render_turn_prompt_lines(
+                        idx,
+                        u_msg,
+                        col_width,
+                        theme,
+                        selected=is_sel,
+                        collapse_prompts=state.collapse_prompts,
+                        followed_by_reply=True,
+                    ),
+                    left_pad,
+                )
+                if self._stream_prefix_sig is not None:
+                    self._stream_prompt_lines = prompt_lines
+
             turn_lines = render_turn_pair_lines(
                 idx,
                 u_msg,
                 ai_msgs,
                 col_width,
                 theme,
+                include_prompt=not streaming_here,
                 provider=state.provider,
                 selected=is_sel,
                 collapse_prompts=state.collapse_prompts,
@@ -763,6 +790,10 @@ class ChatPaneView(Vertical):
                 collapse_hint=lang.t("thinking_collapse", shortcut=thinking_key),
             )
             indented = indent_lines(turn_lines, left_pad)
+            if streaming_here:
+                indented[:0] = prompt_lines
+                if reuse_prefix:
+                    keep_prefix += int(idx > 0) + len(prompt_lines)
             self._last_turn_lines[idx] = indented
             if cache_key is not None:
                 self._turn_cache[cache_key] = (u_msg, ai_msgs, indented)
