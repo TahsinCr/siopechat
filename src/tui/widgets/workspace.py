@@ -117,53 +117,34 @@ class WorkspaceGrid(Container):
         has_accounts: bool,
         frame_idx: int,
         spinner: str,
-        thinking_key: str = "alt+t",
-    ) -> None:
-        """Refresh all mounted ChatPaneViews from their PaneState."""
-        ids = workspace.pane_ids()
-        multi = len(ids) > 1
-        index_map = {pid: idx + 1 for idx, pid in enumerate(ids)}
-        for pid, view in self.pane_views.items():
-            state = workspace.panes.get(pid)
-            if state is not None:
-                view.sync_view(
-                    state,
-                    is_focused=(pid == workspace.focused_id),
-                    multi_pane=multi,
-                    pane_index=index_map.get(pid, 1),
-                    has_accounts=has_accounts,
-                    frame_idx=frame_idx,
-                    spinner=spinner,
-                    thinking_key=thinking_key,
-                )
-
-    def sync_animated(
-        self,
-        workspace: WorkspaceManager,
-        *,
-        has_accounts: bool,
-        frame_idx: int,
-        spinner: str,
+        thinking_key: str,
+        pane_id: str | None = None,
+        animated_only: bool = False,
         skip_widgets: set[object] | None = None,
     ) -> None:
-        """Refresh only actively streaming or animated-mascot panes during timer ticks."""
+        """Sync all views or restrict a frame to panes that can have changed."""
         ids = workspace.pane_ids()
         multi = len(ids) > 1
-        index_map = {pid: idx + 1 for idx, pid in enumerate(ids)}
-        for pid, view in self.pane_views.items():
+        for index, pid in enumerate(ids, 1):
+            if pane_id is not None and pid != pane_id:
+                continue
+            view = self.pane_views.get(pid)
+            state = workspace.panes.get(pid)
+            if view is None or state is None:
+                continue
             if skip_widgets and (view in skip_widgets or view._body in skip_widgets):
                 continue
-            state = workspace.panes.get(pid)
-            if state is None:
+            if animated_only and not (
+                state.streaming or (not state.messages and state.ephemeral_card is None)
+            ):
                 continue
-            needs_tick = state.streaming or (not state.messages and state.ephemeral_card is None)
-            if needs_tick:
-                view.sync_view(
-                    state,
-                    is_focused=(pid == workspace.focused_id),
-                    multi_pane=multi,
-                    pane_index=index_map.get(pid, 1),
-                    has_accounts=has_accounts,
-                    frame_idx=frame_idx,
-                    spinner=spinner,
-                )
+            view.sync_view(
+                state,
+                is_focused=pid == workspace.focused_id,
+                multi_pane=multi,
+                pane_index=index,
+                has_accounts=has_accounts,
+                frame_idx=frame_idx,
+                spinner=spinner,
+                thinking_key=thinking_key,
+            )

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import textwrap
+from bisect import bisect_right
 
 from rich.segment import Segment
 from rich.style import Style
 from rich.text import Text
+from siopechat_backend import MessageRecord
 from textual import events
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.geometry import Size
@@ -43,12 +45,17 @@ class ChatBodyView(Widget):
         self._strip_cache: dict[tuple[int, int], Strip] = {}
         self._plain_cache: str | None = None
 
-    def set_lines(self, lines: list[Text], *, width: int = 1) -> None:
+    def set_lines(self, lines: list[Text], *, width: int = 1, keep_prefix: int = 0) -> None:
         old_len = len(self._lines)
         old_w = self._content_width
         self._lines = lines
         self._content_width = max(1, width)
-        self._strip_cache.clear()
+        if keep_prefix and self._content_width == old_w:
+            self._strip_cache = {
+                key: strip for key, strip in self._strip_cache.items() if key[0] < keep_prefix
+            }
+        else:
+            self._strip_cache.clear()
         self._plain_cache = None
         need_layout = len(lines) != old_len or self._content_width != old_w
         self.refresh(layout=need_layout)
@@ -147,6 +154,8 @@ class TurnMinimap(Widget):
         Widget.__init__(self)
         self._turn_offsets: list[int] = []
         self._active_turn_idx: int | None = None
+        self._selected_turn_idx: int | None = None
+        self._theme: Theme | None = None
         self._viewport_h: int = 0
         self._active_style = rich_style((215, 135, 255), bold=True)
         self._dim_style = rich_style((105, 70, 145))
@@ -159,8 +168,19 @@ class TurnMinimap(Widget):
         active_turn_idx: int | None,
         theme: Theme,
     ) -> None:
+        viewport_h = max(0, viewport_h)
+        if (
+            turn_offsets == self._turn_offsets
+            and viewport_h == self._viewport_h
+            and active_turn_idx == self._selected_turn_idx
+            and theme is self._theme
+        ):
+            self.display = self.minimap_geometry() is not None
+            return
         self._turn_offsets = turn_offsets
-        self._viewport_h = max(0, viewport_h)
+        self._viewport_h = viewport_h
+        self._selected_turn_idx = active_turn_idx
+        self._theme = theme
         self._active_turn_idx = active_turn_idx
         self._active_style = rich_style(theme.accent_bright, bold=True)
         self._dim_style = rich_style(theme.accent_dim)
@@ -185,12 +205,7 @@ class TurnMinimap(Widget):
             new_idx = selected_turn_index
         else:
             y_pos = int(round(scroll_y)) + 2
-            new_idx = 0
-            for idx, off in enumerate(self._turn_offsets):
-                if off <= y_pos:
-                    new_idx = idx
-                else:
-                    break
+            new_idx = max(0, bisect_right(self._turn_offsets, y_pos) - 1)
         changed = new_idx != self._active_turn_idx
         self._active_turn_idx = new_idx
         if changed:
@@ -245,10 +260,16 @@ class _PaneScroller(VerticalScroll):
             pane._on_scroller_y_changed(new_value)
 
 
+TurnCache = dict[
+    tuple[object, ...],
+    tuple[MessageRecord | None, list[MessageRecord], list[Text]],
+]
+
+
 def build_turn_cache_key(
     idx: int,
-    u_msg: object | None,
-    ai_msgs: list[object],
+    u_msg: MessageRecord | None,
+    ai_msgs: list[MessageRecord],
     *,
     col_width: int,
     left_pad: int,
@@ -260,20 +281,8 @@ def build_turn_cache_key(
 ) -> tuple[object, ...]:
     return (
         idx,
-        getattr(u_msg, "id", None) if u_msg is not None else None,
-        len(getattr(u_msg, "text", "")) if u_msg is not None else 0,
-        tuple(
-            (
-                a.id,
-                len(a.text),
-                len(a.parts),
-                len(a.sources),
-                len(a.artifacts),
-                a.metrics.tokens_per_second if a.metrics else None,
-                len(a.metrics.spark) if a.metrics else 0,
-            )
-            for a in ai_msgs
-        ),
+        id(u_msg),
+        tuple(map(id, ai_msgs)),
         col_width,
         left_pad,
         theme_name,
@@ -285,7 +294,7 @@ def build_turn_cache_key(
 
 
 def precompute_turns_for_pane(
-    turns: list[tuple[object | None, list[object]]],
+    turns: list[tuple[MessageRecord | None, list[MessageRecord]]],
     *,
     col_width: int,
     left_pad: int,
@@ -298,9 +307,9 @@ def precompute_turns_for_pane(
     collapse_hint: str,
     indices: list[int] | None = None,
     selected_turn_index: int | None = None,
-) -> dict[tuple[object, ...], list[Text]]:
+) -> TurnCache:
     """Pure-Python turn rendering helper safe to execute inside asyncio.to_thread."""
-    cache: dict[tuple[object, ...], list[Text]] = {}
+    cache: TurnCache = {}
     target_indices = indices if indices is not None else list(range(len(turns)))
     for idx in target_indices:
         u_msg, ai_msgs = turns[idx]
@@ -331,7 +340,7 @@ def precompute_turns_for_pane(
             expand_hint=expand_hint,
             collapse_hint=collapse_hint,
         )
-        cache[key] = indent_lines(turn_lines, left_pad)
+        cache[key] = (u_msg, ai_msgs, indent_lines(turn_lines, left_pad))
     return cache
 
 
@@ -366,12 +375,16 @@ class ChatPaneView(Vertical):
         self._minimap = TurnMinimap()
         self._body = ChatBodyView(classes="pane-body")
         self._scroller = _PaneScroller()
-        self._turn_cache: dict[tuple[object, ...], list[Text]] = {}
+        self._turn_cache: TurnCache = {}
         self._last_turn_lines: dict[int, list[Text]] = {}
         self._defer_uncached_turns: bool = False
         self._deferred_turn_indices: set[int] = set()
         self._last_state: PaneState | None = None
         self._last_body_sig: tuple[object, ...] | None = None
+        self._stream_prefix_sig: tuple[object, ...] | None = None
+        self._header_sig: tuple[object, ...] | None = None
+        self._message_snapshot: tuple[MessageRecord, ...] = ()
+        self._turns: list[tuple[MessageRecord | None, list[MessageRecord]]] = []
         self._last_chat_id: str | None = None
         self._last_msg_count: int = 0
         self._last_turn_offsets: list[int] = []
@@ -422,7 +435,11 @@ class ChatPaneView(Vertical):
         self._lang = lang
         self._show_thinking = show_thinking
         self._turn_cache.clear()
+        self.invalidate_body()
+
+    def invalidate_body(self) -> None:
         self._last_body_sig = None
+        self._stream_prefix_sig = None
 
     def layout_metrics(self, *, multi_pane: bool) -> tuple[int, int, int, int]:
         """Return (pane_w, pane_h, col_width, left_pad) for current viewport dimensions."""
@@ -452,12 +469,7 @@ class ChatPaneView(Vertical):
         sel_idx = self._last_state.selected_turn_index if self._last_state else None
         self._minimap.update_active_turn_for_scroll(new_y, selected_turn_index=sel_idx)
         if self._deferred_turn_indices and self._last_turn_offsets:
-            anchor = 0
-            for idx, off in enumerate(self._last_turn_offsets):
-                if off <= new_y + 1:
-                    anchor = idx
-                else:
-                    break
+            anchor = max(0, bisect_right(self._last_turn_offsets, new_y + 1) - 1)
             if any(i in self._deferred_turn_indices for i in range(max(0, anchor - 2), anchor + 4)):
                 cb = getattr(self.app, "schedule_visible_turns_upgrade", None)
                 if callable(cb):
@@ -515,53 +527,77 @@ class ChatPaneView(Vertical):
         theme = self._app_theme
         lang = self._lang
 
-        # Light pane header only when split (>1 pane) so single-pane stays zero-chrome & zero-duplication
-        if multi_pane:
-            self.add_class("pane-bordered-focus" if is_focused else "pane-bordered")
-            self.remove_class("pane-bordered" if is_focused else "pane-bordered-focus")
-            if self._has_top_border:
-                self.add_class("pane-bordered-top-focus" if is_focused else "pane-bordered-top")
-                self.remove_class("pane-bordered-top" if is_focused else "pane-bordered-top-focus")
+        header_sig = (
+            multi_pane,
+            is_focused,
+            pane_index,
+            self._has_top_border,
+            theme.name,
+            state.account_key,
+            state.provider,
+            state.chat_title,
+            state.temporary,
+            spinner if state.streaming else None,
+        )
+        if header_sig != self._header_sig:
+            self._header_sig = header_sig
+            if multi_pane:
+                self.add_class("pane-bordered-focus" if is_focused else "pane-bordered")
+                self.remove_class("pane-bordered" if is_focused else "pane-bordered-focus")
+                if self._has_top_border:
+                    self.add_class("pane-bordered-top-focus" if is_focused else "pane-bordered-top")
+                    self.remove_class(
+                        "pane-bordered-top" if is_focused else "pane-bordered-top-focus"
+                    )
+                else:
+                    self.remove_class("pane-bordered-top")
+                    self.remove_class("pane-bordered-top-focus")
+                hdr = Text()
+                hdr.append(
+                    " ● " if is_focused else " ○ ",
+                    style=rich_style(theme.accent if is_focused else theme.text_muted),
+                )
+                hdr.append(
+                    f"#{pane_index} ",
+                    style=rich_style(theme.accent_dim if is_focused else theme.text_muted),
+                )
+                if state.account_key and state.provider:
+                    icon, p_rgb = PROVIDERS.get(state.provider, ("●", theme.accent))
+                    hdr.append(f"{icon} ", style=rich_style(p_rgb))
+                title = state.chat_title or "New Chat"
+                hdr.append(
+                    title,
+                    style=rich_style(theme.text if is_focused else theme.text_dim, bold=is_focused),
+                )
+                if state.temporary:
+                    hdr.append(" ◌", style=rich_style(theme.warn))
+                if state.streaming:
+                    hdr.append(f" {spinner}", style=rich_style(theme.accent_bright))
+                self._header.display = True
+                self._header.update(hdr)
             else:
+                self.remove_class("pane-bordered")
+                self.remove_class("pane-bordered-focus")
                 self.remove_class("pane-bordered-top")
                 self.remove_class("pane-bordered-top-focus")
-            hdr = Text()
-            hdr.append(
-                " ● " if is_focused else " ○ ",
-                style=rich_style(theme.accent if is_focused else theme.text_muted),
-            )
-            hdr.append(
-                f"#{pane_index} ",
-                style=rich_style(theme.accent_dim if is_focused else theme.text_muted),
-            )
-            if state.account_key and state.provider:
-                icon, p_rgb = PROVIDERS.get(state.provider, ("●", theme.accent))
-                hdr.append(f"{icon} ", style=rich_style(p_rgb))
-            title = state.chat_title or "New Chat"
-            hdr.append(
-                title,
-                style=rich_style(theme.text if is_focused else theme.text_dim, bold=is_focused),
-            )
-            if state.temporary:
-                hdr.append(" ◌", style=rich_style(theme.warn))
-            if state.streaming:
-                hdr.append(f" {spinner}", style=rich_style(theme.accent_bright))
-            self._header.display = True
-            self._header.update(hdr)
-        else:
-            self.remove_class("pane-bordered")
-            self.remove_class("pane-bordered-focus")
-            self.remove_class("pane-bordered-top")
-            self.remove_class("pane-bordered-top-focus")
-            self._header.display = False
+                self._header.display = False
 
         pane_w, pane_h, col_width, left_pad = self.layout_metrics(multi_pane=multi_pane)
         if pane_w <= 0 or pane_h <= 0:
             self._body.set_lines([], width=1)
-            self._last_body_sig = None
+            self.invalidate_body()
             return
 
-        turns = state.turns()
+        snapshot = tuple(state.messages)
+        if snapshot != self._message_snapshot:
+            turns = state.turns()
+            for idx in tuple(self._last_turn_lines):
+                if idx >= len(turns) or idx >= len(self._turns) or self._turns[idx] != turns[idx]:
+                    self._last_turn_lines.pop(idx)
+            self._turns = turns
+            self._message_snapshot = snapshot
+
+        turns = self._turns
         card = state.ephemeral_card
         is_loading = (
             state.loading_source is not None and not turns and not state.streaming and card is None
@@ -572,38 +608,42 @@ class ChatPaneView(Vertical):
             if (is_loading or is_welcome or (state.streaming and not state.live_text))
             else None
         )
-        last_msg = state.messages[-1] if state.messages else None
-        body_sig: tuple[object, ...] = (
+        base_sig = (
             state.chat_id,
             state.account_key,
             state.provider,
             state.project_name,
             state.temporary,
-            len(state.messages),
-            last_msg.id if last_msg is not None else None,
-            len(last_msg.text) if last_msg is not None else 0,
-            len(last_msg.parts) if last_msg is not None else 0,
+            self._message_snapshot,
             state.loading_source,
             state.streaming,
-            len(state.live_text) if state.streaming else 0,
-            len(state.live_thinking) if state.streaming else 0,
-            id(card) if card is not None else None,
+            card,
             state.selected_turn_index,
             state.collapse_prompts,
             self._show_thinking,
             has_accounts,
             theme.name,
             id(lang),
+            thinking_key,
             pane_w,
-            pane_h if (is_loading or is_welcome) else 0,
+            pane_h,
             col_width,
             left_pad,
-            anim_token,
             self._defer_uncached_turns,
+        )
+        body_sig = (
+            base_sig,
+            state.live_text if state.streaming else "",
+            state.live_thinking if state.streaming else "",
+            anim_token,
         )
         if body_sig == self._last_body_sig:
             return
+        reuse_prefix = (
+            state.streaming and card is None and bool(turns) and base_sig == self._stream_prefix_sig
+        )
         self._last_body_sig = body_sig
+        self._stream_prefix_sig = base_sig if state.streaming and card is None and turns else None
 
         # Loading indicator inside chat viewport when switching to a chat from DB or remote
         if is_loading:
@@ -642,18 +682,26 @@ class ChatPaneView(Vertical):
             )
             return
 
-        all_lines: list[Text] = []
-        turn_offsets: list[int] = []
-        if pane_h >= 6 and (turns or card is not None):
-            all_lines.append(Text(""))
+        keep_prefix = 0
+        start_turn = 0
+        if reuse_prefix:
+            start_turn = len(turns) - 1
+            keep_prefix = self._last_turn_offsets[-1] - int(start_turn > 0)
+            all_lines = self._body._lines[:keep_prefix]
+            turn_offsets = self._last_turn_offsets[:-1]
+            self._deferred_turn_indices.discard(start_turn)
+        else:
+            all_lines = [Text("")] if pane_h >= 6 and (turns or card is not None) else []
+            turn_offsets = []
+            self._deferred_turn_indices.clear()
 
         if len(self._turn_cache) > max(64, len(turns) * 2):
             self._turn_cache.clear()
         if state.chat_id != self._last_chat_id:
             self._last_turn_lines.clear()
-        self._deferred_turn_indices.clear()
 
-        for idx, (u_msg, ai_msgs) in enumerate(turns):
+        for idx in range(start_turn, len(turns)):
+            u_msg, ai_msgs = turns[idx]
             if idx > 0:
                 all_lines.append(Text(""))
             turn_offsets.append(len(all_lines))
@@ -673,8 +721,9 @@ class ChatPaneView(Vertical):
                     collapse_prompts=state.collapse_prompts,
                     show_thinking=self._show_thinking,
                 )
-                cached_lines = self._turn_cache.get(cache_key)
-                if cached_lines is not None:
+                cached = self._turn_cache.get(cache_key)
+                if cached is not None:
+                    cached_lines = cached[2]
                     self._last_turn_lines[idx] = cached_lines
                     all_lines.extend(cached_lines)
                     continue
@@ -716,7 +765,7 @@ class ChatPaneView(Vertical):
             indented = indent_lines(turn_lines, left_pad)
             self._last_turn_lines[idx] = indented
             if cache_key is not None:
-                self._turn_cache[cache_key] = indented
+                self._turn_cache[cache_key] = (u_msg, ai_msgs, indented)
             all_lines.extend(indented)
 
         if card is not None:
@@ -744,7 +793,6 @@ class ChatPaneView(Vertical):
         chat_switched = state.chat_id != self._last_chat_id or (
             self._last_msg_count == 0 and len(state.messages) > 0
         )
-        new_msg_appended = len(state.messages) > self._last_msg_count
         self._last_chat_id = state.chat_id
         self._last_msg_count = len(state.messages)
 
@@ -767,12 +815,7 @@ class ChatPaneView(Vertical):
                 and len(old_turn_offsets) == len(turn_offsets)
                 and len(turn_offsets) > 0
             ):
-                anchor_idx = 0
-                for idx, off in enumerate(old_turn_offsets):
-                    if off <= old_scroll_y + 1:
-                        anchor_idx = idx
-                    else:
-                        break
+                anchor_idx = max(0, bisect_right(old_turn_offsets, old_scroll_y + 1) - 1)
                 delta_in_turn = old_scroll_y - old_turn_offsets[anchor_idx]
                 new_max = max(0, len(all_lines) - pane_h)
                 target_y = max(0, min(new_max, turn_offsets[anchor_idx] + delta_in_turn))
@@ -790,9 +833,10 @@ class ChatPaneView(Vertical):
             )
 
         def _apply_lines_and_scroll() -> None:
-            self._body.set_lines(all_lines, width=body_w)
+            self._body.set_lines(all_lines, width=body_w, keep_prefix=keep_prefix)
             new_virtual_h = max(1, len(all_lines))
-            if self._scroller.virtual_size.height != new_virtual_h:
+            height_changed = self._scroller.virtual_size.height != new_virtual_h
+            if height_changed:
                 self._scroller.virtual_size = Size(self._scroller.virtual_size.width, new_virtual_h)
 
             # Scroll to top for cards; follow selected turn on selection change; else preserve anchor
@@ -815,17 +859,12 @@ class ChatPaneView(Vertical):
                 elif prev_max_scroll > 0:
                     _scroll_turn_anchored()
             elif state.selected_turn_index is None:
-                if (
-                    chat_switched
-                    or was_at_bottom
-                    or (state.streaming and was_at_bottom)
-                    or (new_msg_appended and was_at_bottom)
-                ):
+                if chat_switched or (was_at_bottom and (height_changed or restored is not None)):
                     self._scroller.scroll_end(animate=False, immediate=True)
                     self.call_after_refresh(
                         self._scroller.scroll_end, animate=False, immediate=True
                     )
-                elif prev_max_scroll > 0:
+                elif not was_at_bottom and prev_max_scroll > 0:
                     _scroll_turn_anchored()
 
         if self.is_attached:

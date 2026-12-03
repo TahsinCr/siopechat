@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import time
+from bisect import bisect_right
 from typing import Any, Literal
 
 from siopechat_backend import (
@@ -194,11 +195,24 @@ class SiopeApp(App[None]):
         self.completion_cache.set_models(account_key, models)
         if not models:
             return False
+        pending = [
+            pane
+            for pane in self.workspace.panes.values()
+            if pane.account_key == account_key and pane.model is None
+        ]
+        if not pending:
+            return False
+        accounts = await self.completion_cache.get_accounts(self.backend)
+        account = next((acc for acc in accounts if acc.key == account_key), None)
+        selection = (
+            (account.default_model, account.default_effort)
+            if account is not None and account.default_model
+            else (models[0].id, models[0].default_effort)
+        )
         updated = False
-        for pane in self.workspace.panes.values():
+        for pane in pending:
             if pane.account_key == account_key and pane.model is None:
-                pane.model = models[0].id
-                pane.effort = models[0].default_effort
+                pane.model, pane.effort = selection
                 updated = True
         return updated
 
@@ -246,9 +260,6 @@ class SiopeApp(App[None]):
             *(self._refresh_local_catalog_for(a.key) for a in enabled),
             return_exceptions=True,
         )
-        for p in self.workspace.panes.values():
-            if p.chat_id and not p.temporary:
-                self._spawn_bg(self._safe_sync_chat(p.chat_id))
         await self.run_background_sync(account_key=None, notify=False)
 
     def run_background_sync_now(
@@ -411,6 +422,8 @@ class SiopeApp(App[None]):
                         self.sync_ui()
                         return
                     data = getattr(ev, "data", {}) or {}
+                    if etype == EventNames.CHAT_SYNCED and target.loading_source is not None:
+                        return  # The active open will read the merged window.
                     should_reload = (
                         etype in {EventNames.CHAT_UPDATED, EventNames.CHAT_CREATED}
                         or bool(data.get("messages_changed"))
@@ -418,22 +431,30 @@ class SiopeApp(App[None]):
                     )
                     if should_reload:
                         with contextlib.suppress(Exception):
-                            win = await self.backend.chats.open(
-                                cid, local_only=True, auto_prepare=False
+                            messages_changed = etype == EventNames.CHAT_SYNCED and data.get(
+                                "messages_changed"
                             )
+                            win = None
+                            if messages_changed:
+                                win = await self.backend.chats.open(
+                                    cid, local_only=True, auto_prepare=False
+                                )
+                                summary = win.chat
+                            else:
+                                summary = await self.backend.chats.get_summary(cid)
                             if self._pane_for_chat(cid) is not target:
                                 return
                             proj_name = target.project_name
-                            if win.chat.project_id and target.account_key:
+                            if summary.project_id and target.account_key:
                                 projs = self.completion_cache.get_projects_cached(
                                     target.account_key
                                 )
                                 proj_name = next(
-                                    (pr.name for pr in projs if pr.id == win.chat.project_id),
+                                    (pr.name for pr in projs if pr.id == summary.project_id),
                                     proj_name,
                                 )
-                            target.apply_summary(win.chat, project_name=proj_name)
-                            if etype == EventNames.CHAT_SYNCED and data.get("messages_changed"):
+                            target.apply_summary(summary, project_name=proj_name)
+                            if win is not None:
                                 pending_tail = []
                                 if target.streaming:
                                     user_ordinals: dict[str, int] = {}
@@ -449,10 +470,17 @@ class SiopeApp(App[None]):
                                         if m.id.startswith("pending_u_")
                                         and user_ordinals.get(m.text, -1) < m.ordinal
                                     ]
-                                target.messages = list(win.messages) + pending_tail
-                                target.has_older = win.has_older
-                                target.oldest_ordinal = win.oldest_ordinal
-                            self.sync_ui()
+                                prefix = [
+                                    msg
+                                    for msg in target.messages
+                                    if win.oldest_ordinal is not None
+                                    and msg.ordinal < win.oldest_ordinal
+                                ]
+                                target.messages = [*prefix, *win.messages, *pending_tail]
+                                if not prefix:
+                                    target.has_older = win.has_older
+                                    target.oldest_ordinal = win.oldest_ordinal
+                            self.sync_ui(pane_id=target.pane_id)
 
     async def _sanitize_restored_panes(self) -> None:
         """Reset any restored pane whose account_key was removed before startup."""
@@ -593,55 +621,33 @@ class SiopeApp(App[None]):
                 spinner=spinner,
                 width=cols,
             )
-        self.grid.sync_animated(
-            self.workspace,
-            has_accounts=bool(self._accounts_cache),
-            frame_idx=self._frame_idx,
-            spinner=spinner,
-            skip_widgets=set(self.screen.selections.keys()) if self.screen.selections else None,
-        )
-
-    def sync_ui(self) -> None:
-        """Re-render all panes, global sidebar, streaming strip, rules, and whisper status bar."""
-        pane = self.workspace.focused
-        spinner = _SPINNER[self._frame_idx % len(_SPINNER)]
-        cols = max(20, self.size.width or 80)
-        if cols != self._last_cols:
-            self._last_cols = cols
-            self.top_rule.update("─" * cols)
-            self.bot_rule.update("─" * cols)
-            self.picker.set_width(cols)
-        if pane.streaming or self.picker.model is not None:
-            self.top_rule.add_class("focused")
-        else:
-            self.top_rule.remove_class("focused")
-
         self.grid.sync_all(
             self.workspace,
             has_accounts=bool(self._accounts_cache),
             frame_idx=self._frame_idx,
             spinner=spinner,
-            thinking_key=self.shortcuts.key_for("details")
-            or self.shortcuts.key_for("thinking")
-            or "ctrl+r",
+            thinking_key=self._thinking_shortcut(),
+            animated_only=True,
+            skip_widgets=set(self.screen.selections) if self.screen.selections else None,
         )
-        if self.sidebar.is_open:
-            self.sidebar.sync_state(pane)
-        self.streaming_bar.sync_stream(
-            pane,
+
+    def _thinking_shortcut(self) -> str:
+        return self.shortcuts.key_for("details") or self.shortcuts.key_for("thinking") or "ctrl+r"
+
+    def sync_ui(self, *, pane_id: str | None = None) -> None:
+        """Update affected chat panes and the focused pane's controls."""
+        self.grid.sync_all(
+            self.workspace,
+            has_accounts=bool(self._accounts_cache),
             frame_idx=self._frame_idx,
-            spinner=spinner,
-            width=cols,
+            spinner=_SPINNER[self._frame_idx % len(_SPINNER)],
+            thinking_key=self._thinking_shortcut(),
+            pane_id=pane_id,
         )
-        ids = self.workspace.pane_ids()
-        focused_pos = (ids.index(pane.pane_id) + 1) if pane.pane_id in ids else 1
-        self.status_bar.sync_status(
-            pane,
-            pane_count=len(ids),
-            focused_idx=focused_pos,
-            width=cols,
-            chord_prefix=self._chord_prefix,
-        )
+        if pane_id is None or pane_id == self.workspace.focused_id:
+            if self.sidebar.is_open:
+                self.sidebar.sync_state(self.workspace.focused)
+            self._sync_chrome_only()
 
     def notify_toast(self, message: str) -> None:
         self.status_bar.set_toast(message)
@@ -651,39 +657,40 @@ class SiopeApp(App[None]):
         self, pane: PaneState, account_key: str, messages: list[MessageRecord]
     ) -> None:
         """Select last response's model/effort, or fall back to account/provider defaults."""
-        chosen_model: str | None = None
-        chosen_effort: str | None = None
-        for msg in reversed(messages):
-            if msg.role != "user" and msg.model:
-                chosen_model = msg.model
-                chosen_effort = msg.effort
-                break
-
-        models = self.completion_cache.get_models_cached(account_key)
-        if not models:
-            with contextlib.suppress(Exception):
-                models = await self.completion_cache.get_models(
-                    self.backend, account_key, prefer_cache=True
-                )
-
+        chat_id = pane.chat_id
+        last = next((msg for msg in reversed(messages) if msg.role != "user" and msg.model), None)
+        chosen_model = last.model if last is not None else None
+        chosen_effort = last.effort if last is not None else None
         if chosen_model is not None:
-            if chosen_effort is None and models:
+            pane.model, pane.effort = chosen_model, chosen_effort
+            if chosen_effort is not None:
+                return
+        original_selection = (pane.model, pane.effort)
+        if last is None:
+            accounts = await self.completion_cache.get_accounts(self.backend)
+            account = next((a for a in accounts if a.key == account_key), None)
+            if account is not None and account.default_model:
+                chosen_model, chosen_effort = account.default_model, account.default_effort
+
+        if chosen_model is None or last is not None:
+            models = self.completion_cache.get_models_cached(account_key)
+            if not models:
+                with contextlib.suppress(Exception):
+                    models = await self.completion_cache.get_models(self.backend, account_key)
+            if models and chosen_model is None:
+                chosen_model, chosen_effort = models[0].id, models[0].default_effort
+            elif models:
                 matched = next((m for m in models if m.id == chosen_model), None)
                 if matched is not None:
                     chosen_effort = matched.default_effort
-        else:
-            accounts = await self.completion_cache.get_accounts(self.backend, prefer_cache=True)
-            acc = next((a for a in accounts if a.key == account_key), None)
-            if acc is not None and acc.default_model:
-                chosen_model = acc.default_model
-                chosen_effort = acc.default_effort
-            elif models:
-                chosen_model = models[0].id
-                chosen_effort = models[0].default_effort
 
-        if chosen_model is not None:
-            pane.model = chosen_model
-            pane.effort = chosen_effort
+        if (
+            chosen_model is not None
+            and (pane.model, pane.effort) == original_selection
+            and pane.chat_id == chat_id
+            and self.workspace.panes.get(pane.pane_id) is pane
+        ):
+            pane.model, pane.effort = chosen_model, chosen_effort
 
     def _find_cached_chat_summary(self, chat_id: str) -> Any | None:
         for chats in self.completion_cache._chats.values():
@@ -721,7 +728,7 @@ class SiopeApp(App[None]):
         turns = tmp.turns()
         if not turns:
             return False
-        t_key = self.shortcuts.key_for("details") or self.shortcuts.key_for("thinking") or "ctrl+r"
+        t_key = self._thinking_shortcut()
         th_label = self.lang.t("thinking")
         ex_hint = self.lang.t("thinking_expand", shortcut=t_key)
         co_hint = self.lang.t("thinking_collapse", shortcut=t_key)
@@ -733,12 +740,7 @@ class SiopeApp(App[None]):
             prev_max = view._scroller.max_scroll_y
             old_y = view._scroller.scroll_y
             if prev_max > 0 and old_y < max(0, prev_max - 3) and view._last_turn_offsets:
-                anchor = 0
-                for i, off in enumerate(view._last_turn_offsets):
-                    if off <= old_y + 1:
-                        anchor = i
-                    else:
-                        break
+                anchor = max(0, bisect_right(view._last_turn_offsets, old_y + 1) - 1)
                 ordered_indices.sort(key=lambda idx: abs(idx - anchor))
         uncached_indices: list[int] = []
         for idx in ordered_indices:
@@ -757,17 +759,18 @@ class SiopeApp(App[None]):
             )
             if key not in view._turn_cache:
                 uncached_indices.append(idx)
+                if max_turns is not None and len(uncached_indices) > max_turns:
+                    break
         if not uncached_indices:
             return False
         has_more = False
         if max_turns is not None and len(uncached_indices) > max_turns:
             uncached_indices = uncached_indices[:max_turns]
             has_more = True
-        batch_size = 1
-        for start in range(0, len(uncached_indices), batch_size):
-            if pane.pane_id not in self.workspace.panes:
+        chat_id = pane.chat_id
+        for idx in uncached_indices:
+            if pane.chat_id != chat_id or self.grid.pane_views.get(pane.pane_id) is not view:
                 return False
-            batch = uncached_indices[start : start + batch_size]
             cached = await asyncio.to_thread(
                 precompute_turns_for_pane,
                 turns,
@@ -780,12 +783,13 @@ class SiopeApp(App[None]):
                 thinking_label=th_label,
                 expand_hint=ex_hint,
                 collapse_hint=co_hint,
-                indices=batch,
+                indices=[idx],
                 selected_turn_index=pane.selected_turn_index,
             )
+            if pane.chat_id != chat_id or self.grid.pane_views.get(pane.pane_id) is not view:
+                return False
             view._turn_cache.update(cached)
-            if start + batch_size < len(uncached_indices):
-                await asyncio.sleep(0.025)
+            view.invalidate_body()
         return has_more
 
     async def _finish_deferred_precompute(
@@ -844,9 +848,10 @@ class SiopeApp(App[None]):
         pane.messages = msgs
         pane.has_older = window.has_older
         pane.oldest_ordinal = window.oldest_ordinal
-        await self._apply_chat_model_and_effort(pane, window.chat.account_key, pane.messages)
+        pane.apply_summary(window.chat, project_name=pane.project_name)
         pane.loading_source = None
-        self.sync_ui()
+        self.sync_ui(pane_id=pane.pane_id)
+        self.backend.chats.schedule_prepare(chat_id)
         if has_more:
             w, h = self._workspace_dimensions()
             rects = self.workspace.root.compute_rects(0, 0, w, h)
@@ -855,7 +860,11 @@ class SiopeApp(App[None]):
                 if pane.pane_id in rects
                 else (w, h)
             )
+
             self._spawn_bg(self._finish_deferred_precompute([(pane, size)]))
+        await self._apply_chat_model_and_effort(pane, window.chat.account_key, msgs)
+        if pane.chat_id == chat_id and self.workspace.focused is pane:
+            self._sync_chrome_only()
 
     async def _open_chat_pipeline(
         self, pane: PaneState, chat_id: str, old_chat_id: str | None
@@ -873,7 +882,7 @@ class SiopeApp(App[None]):
             ):
                 await self.backend.chats.evict(old_chat_id)
 
-            window = await self.backend.chats.open(chat_id, local_only=True, auto_prepare=True)
+            window = await self.backend.chats.open(chat_id, local_only=True, auto_prepare=False)
             if pane.pane_id not in self.workspace.panes or pane.chat_id != chat_id:
                 return
 
@@ -934,6 +943,8 @@ class SiopeApp(App[None]):
                     proj_name = p.name
                     break
 
+        if pane.account_key != summary.account_key:
+            pane.model, pane.effort = None, None
         pane.apply_summary(summary, project_name=proj_name)
         pane.messages = []
         pane.has_older = False
@@ -1040,6 +1051,7 @@ class SiopeApp(App[None]):
             self.top_rule.update("─" * cols)
             self.bot_rule.update("─" * cols)
             self.picker.set_width(cols)
+        self.top_rule.set_class(pane.streaming or self.picker.model is not None, "focused")
         self.streaming_bar.sync_stream(
             pane,
             frame_idx=self._frame_idx,
@@ -1658,7 +1670,7 @@ class SiopeApp(App[None]):
             now_t = time.monotonic()
             if immediate or (now_t - last_ui_sync) >= 0.055:
                 last_ui_sync = now_t
-                self.sync_ui()
+                self.sync_ui(pane_id=target.pane_id)
 
         async def _on_done(cid: str, upd: StreamUpdate | None, *, provisional: bool) -> None:
             target = self._pane_for_chat(cid)
@@ -1666,7 +1678,7 @@ class SiopeApp(App[None]):
                 # Immediately show finished reply on generation_end before verification tail finishes!
                 target.streaming = False
                 self._merge_completed_message(target, upd.message)
-                self.sync_ui()
+                self.sync_ui(pane_id=target.pane_id)
                 return
             if not provisional:
                 if self.streams.is_streaming(cid):
@@ -1675,7 +1687,7 @@ class SiopeApp(App[None]):
                     target.streaming = False
                     target.live_text = ""
                     target.live_thinking = ""
-                    self.sync_ui()
+                    self.sync_ui(pane_id=target.pane_id)
                     if not target.temporary and (target.chat_id or cid):
                         self._spawn_bg(self._safe_sync_chat(target.chat_id or cid))
                 elif cid:

@@ -6,9 +6,11 @@ import asyncio
 import io
 import tempfile
 import unittest
+from dataclasses import replace
+from unittest.mock import AsyncMock, patch
 
 from rich.console import Console
-from siopechat_backend import SiopeBackend, WebAIProviderType
+from siopechat_backend import ChatWindow, MessageRecord, SiopeBackend, WebAIProviderType
 
 from tests.fakes import FakeProviderRegistry
 from tui.app import SiopeApp
@@ -17,6 +19,74 @@ from tui.state import WorkspaceManager
 
 
 class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
+    async def test_local_history_is_rendered_while_model_catalog_is_pending(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
+                account = await backend.accounts.add_from_cookies(
+                    WebAIProviderType.CHATGPT, {"session": "fixture"}
+                )
+                chat = await backend.chats.create(account.key)
+                messages = (MessageRecord("msg", chat.id, 0, "user", "Archived prompt"),)
+                await backend.chats.save_messages(chat.id, list(messages))
+                app = SiopeApp(backend)
+                with patch.object(app, "_startup_catalogs_and_sync", new_callable=AsyncMock):
+                    async with app.run_test(size=(120, 32)):
+                        pane = app.workspace.focused
+                        pane.apply_summary(chat)
+                        pane.loading_source = "db"
+                        started, release = asyncio.Event(), asyncio.Event()
+
+                        async def models(_account_key: str):
+                            started.set()
+                            await release.wait()
+                            return ()
+
+                        window = ChatWindow(chat, messages, False, 0, 0, True)
+                        with patch.object(backend.models, "list", side_effect=models):
+                            opening = asyncio.create_task(
+                                app._apply_loaded_window(pane, chat.id, window)
+                            )
+                            try:
+                                await asyncio.wait_for(started.wait(), timeout=4)
+                                self.assertIsNone(pane.loading_source)
+                                body = app.grid.pane_views[pane.pane_id]._body
+                                self.assertIn("Archived prompt", body.render().plain)
+                            finally:
+                                release.set()
+                                await opening
+
+    async def test_stream_reuses_history_and_renders_same_length_replacements(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp) as backend:
+                app = SiopeApp(backend)
+                async with app.run_test(size=(120, 32)):
+                    if app._tick_timer is not None:
+                        app._tick_timer.pause()
+                    pane = app.workspace.focused
+                    view = app.grid.pane_views[pane.pane_id]
+                    pane.chat_id = "fixture"
+                    pane.messages = [
+                        MessageRecord("p0", "fixture", 0, "user", "Old question"),
+                        MessageRecord("a0", "fixture", 1, "assistant", "Old answer"),
+                        MessageRecord("p1", "fixture", 2, "user", "New question"),
+                    ]
+                    pane.streaming = True
+                    pane.live_text = "first"
+                    app.sync_ui()
+                    history_start = view._last_turn_offsets[0]
+                    unchanged_line = view._body._lines[history_start]
+
+                    pane.live_text = "other"
+                    app.sync_ui(pane_id=pane.pane_id)
+                    self.assertIs(view._body._lines[history_start], unchanged_line)
+                    self.assertIn("other", view._body.render().plain)
+                    self.assertNotIn("first", view._body.render().plain)
+
+                    pane.messages[1] = replace(pane.messages[1], text="New answer")
+                    app.sync_ui()
+                    self.assertIn("New answer", view._body.render().plain)
+                    self.assertNotIn("Old answer", view._body.render().plain)
+
     async def test_workspace_split_limits_and_newest_first_eviction(self) -> None:
         mgr = WorkspaceManager()
         # 9 panes cap enforcement on large screen
