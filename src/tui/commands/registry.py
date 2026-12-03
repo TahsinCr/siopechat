@@ -260,6 +260,7 @@ COMMANDS: tuple[CommandDef, ...] = (
     CommandDef("shortcut-reset", parent="shortcut"),
     CommandDef("lang", parent="settings", fixed_args=("en", "tr", "ru"), is_picker=True),
     CommandDef("sync"),
+    CommandDef("chat-sync"),
     CommandDef("update"),
     CommandDef("tag", children=("tag-add", "tag-list", "tag-remove")),
     CommandDef("tag-add", parent="tag", requires_args=True, min_args=2),

@@ -182,6 +182,7 @@
     "shortcut-reset": {"desc": "Tüm kısayolları varsayılan atamalara sıfırlar", "usage": ["/shortcut-reset"]},
     "lang": {"desc": "Arayüz dilini değiştirir", "args": "[en|tr|ru]", "usage": ["/lang", "/lang tr"]},
     "sync": {"desc": "Uzak sohbet ve modelleri eşitler", "usage": ["/sync"]},
+    "chat-sync": {"desc": "Yalnızca aktif sohbeti eşitler", "usage": ["/chat-sync"]},
     "update": {"desc": "Yeni sürüm kontrolü yapar", "usage": ["/update"]},
     "tag": {"desc": "Kullanıcıya özel yeniden kullanılabilir @etiket makrolarını yönetir", "args": "<alt_aksiyon>", "usage": ["/tag-add ozet Kısa özet geç.", "/tag-list"]},
     "tag-add": {"desc": "Özel bir key: value @etiketi oluşturur", "args": "<ad> <değer>", "usage": ["/tag-add ozet 3 maddede özetle."]},

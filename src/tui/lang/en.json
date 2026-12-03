@@ -182,6 +182,7 @@
     "shortcut-reset": {"desc": "Restore all shortcuts to default bindings", "usage": ["/shortcut-reset"]},
     "lang": {"desc": "Switch UI language", "args": "[en|tr|ru]", "usage": ["/lang", "/lang tr"]},
     "sync": {"desc": "Synchronize remote chats and catalogs", "usage": ["/sync"]},
+    "chat-sync": {"desc": "Synchronize only the active chat", "usage": ["/chat-sync"]},
     "update": {"desc": "Check for upstream siopechat updates", "usage": ["/update"]},
     "tag": {"desc": "Manage custom reusable @tag macros", "args": "<subaction>", "usage": ["/tag-add concise Reply briefly.", "/tag-list"]},
     "tag-add": {"desc": "Create a custom @tag key-value macro", "args": "<name> <value>", "usage": ["/tag-add summary Summarize in 3 bullets."]},

@@ -411,6 +411,17 @@ async def _h_sync(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -
     app.notify_toast("Syncing account in background…")
 
 
+async def _h_chat_sync(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    if not pane.chat_id:
+        app.notify_toast("No active chat to sync.")
+        return
+    if pane.temporary:
+        app.notify_toast("Temporary chats cannot be synced.")
+        return
+    app.run_chat_sync_now(pane.chat_id, notify=True)
+    app.notify_toast("Syncing active chat in background…")
+
+
 async def _h_update(app: SiopeApp, _pane: PaneState, _cmd: str, _args: list[str]) -> None:
     info = await app.backend.updater.check_update("siopechat", current_version="2.0.0a0")
     if info.error:
@@ -1559,6 +1570,7 @@ HANDLERS: dict[str, CommandHandler] = {
     "shortcut-edit": _h_shortcut_edit,
     "shortcut-reset": _h_shortcut_reset,
     "sync": _h_sync,
+    "chat-sync": _h_chat_sync,
     "update": _h_update,
     "account": _h_account,
     "account-list": _h_account_list,

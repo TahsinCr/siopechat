@@ -182,6 +182,7 @@
     "shortcut-reset": {"desc": "Сбросить все горячие клавиши к значениям по умолчанию", "usage": ["/shortcut-reset"]},
     "lang": {"desc": "Переключить язык интерфейса", "args": "[en|tr|ru]", "usage": ["/lang", "/lang ru"]},
     "sync": {"desc": "Синхронизировать чаты и модели с провайдером", "usage": ["/sync"]},
+    "chat-sync": {"desc": "Синхронизировать только активный чат", "usage": ["/chat-sync"]},
     "update": {"desc": "Проверить обновления siopechat", "usage": ["/update"]},
     "tag": {"desc": "Управление пользовательскими макросами @тегов", "args": "<подкоманда>", "usage": ["/tag-add concise Отвечай кратко.", "/tag-list"]},
     "tag-add": {"desc": "Создать пользовательский @тег", "args": "<name> <value>", "usage": ["/tag-add summary Кратко в 3 пунктах."]},
