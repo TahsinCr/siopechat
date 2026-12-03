@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import os
 import time
 import webbrowser
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -1160,8 +1162,14 @@ async def _h_turn_action(app: SiopeApp, pane: PaneState, cmd: str, args: list[st
     await apply_turn_action(app, cmd, arg_text)
 
 
-def trim_pane_messages_for_turn(pane: PaneState, turn_idx: int, *, keep_user_msg: bool) -> int:
-    """Drop turns after `turn_idx` (and optionally its user prompt) before edit/retry."""
+def trim_pane_messages_for_turn(
+    pane: PaneState,
+    turn_idx: int,
+    *,
+    keep_user_msg: bool,
+    keep_ai_msgs: bool = False,
+) -> int:
+    """Drop turns after `turn_idx` (and optionally its user/AI messages) before edit/retry/branch."""
     turns = pane.turns()
     kept: list[MessageRecord] = []
     for t_i, (u_m, a_ms) in enumerate(turns):
@@ -1169,8 +1177,11 @@ def trim_pane_messages_for_turn(pane: PaneState, turn_idx: int, *, keep_user_msg
             if u_m is not None:
                 kept.append(u_m)
             kept.extend(a_ms)
-        elif t_i == turn_idx and keep_user_msg and u_m is not None:
-            kept.append(u_m)
+        elif t_i == turn_idx:
+            if keep_user_msg and u_m is not None:
+                kept.append(u_m)
+            if keep_ai_msgs:
+                kept.extend(a_ms)
     pane.messages = kept
     return (kept[-1].ordinal + 1) if kept else 0
 
@@ -1207,16 +1218,36 @@ async def apply_turn_action(app: SiopeApp, cmd: str, arg_text: str = "") -> None
     if not pane.chat_id:
         return
     if cmd == "branch" and ai_msg:
-        new_summary = await app.backend.chats.branch(
-            pane.chat_id, ai_msg.id, title=arg_text or None
-        )
+        old_chat_id = pane.chat_id
+        old_messages = list(pane.messages)
+        old_selected = pane.selected_turn_index
+        trim_pane_messages_for_turn(pane, idx, keep_user_msg=True, keep_ai_msgs=True)
+        kept_messages = list(pane.messages)
         pane.selected_turn_index = None
         pane.editing_ai_msg_id = None
         pane.editing_turn_index = None
+        pane.ephemeral_card = None
+        pane.messages = []
+        pane.loading_source = "branch"
+        app.sync_ui()
+        await asyncio.sleep(0)
+        try:
+            new_summary = await app.backend.chats.branch(
+                old_chat_id, ai_msg.id, title=arg_text or None
+            )
+        except Exception:
+            pane.messages = old_messages
+            pane.selected_turn_index = old_selected
+            pane.loading_source = None
+            app.sync_ui()
+            raise
+        pane.apply_summary(new_summary, project_name=pane.project_name)
+        pane.loading_source = None
+        pane.messages = [replace(m, chat_id=new_summary.id) for m in kept_messages]
         if pane.account_key:
             page = await app.backend.chats.list(pane.account_key, limit=5000, sync=False)
             app.completion_cache.set_chats(pane.account_key, page.items)
-        await app.load_chat_into_pane(pane.pane_id, new_summary.id)
+        app.sync_ui()
         app.notify_toast(app.lang.t("toast_branched", title=new_summary.title))
         return
     if cmd == "retry" and ai_msg:

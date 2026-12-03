@@ -46,6 +46,7 @@
     "ephemeral_hint": "Временная карточка — нажмите Esc или отправьте сообщение для скрытия.",
     "loading_from_db": "Загрузка чата из базы данных…",
     "loading_from_remote": "Загрузка чата с удалённого сервера…",
+    "loading_branch": "Настройка новой ветки…",
     "settings_title": "Настройки",
     "settings_general_title": "Общие настройки",
     "settings_theme": "Тема",

@@ -46,6 +46,7 @@
     "ephemeral_hint": "Temporary card — press Esc or send a prompt to dismiss.",
     "loading_from_db": "Loading chat from database…",
     "loading_from_remote": "Loading chat from remote server…",
+    "loading_branch": "Setting up new branch…",
     "settings_title": "Settings",
     "settings_general_title": "General Settings",
     "settings_theme": "Theme",

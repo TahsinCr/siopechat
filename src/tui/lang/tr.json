@@ -46,6 +46,7 @@
     "ephemeral_hint": "Geçici kart — kapatmak için Esc'ye basın veya mesaj gönderin.",
     "loading_from_db": "Sohbet veri tabanından yükleniyor…",
     "loading_from_remote": "Sohbet uzak sunucudan yükleniyor…",
+    "loading_branch": "Yeni dal ayarlanıyor…",
     "settings_title": "Ayarlar",
     "settings_general_title": "Genel Ayarlar",
     "settings_theme": "Tema",

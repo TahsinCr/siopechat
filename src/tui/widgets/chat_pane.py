@@ -582,7 +582,13 @@ class ChatPaneView(Vertical):
         # Loading indicator inside chat viewport when switching to a chat from DB or remote
         if is_loading:
             self._minimap.display = False
-            msg_key = "loading_from_db" if state.loading_source == "db" else "loading_from_remote"
+            msg_key = (
+                "loading_from_db"
+                if state.loading_source == "db"
+                else "loading_branch"
+                if state.loading_source == "branch"
+                else "loading_from_remote"
+            )
             load_line = Text()
             load_line.append(f"{spinner} ", style=rich_style(theme.accent_bright))
             load_line.append(lang.t(msg_key), style=rich_style(theme.text_dim, italic=True))

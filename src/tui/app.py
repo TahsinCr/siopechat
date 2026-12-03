@@ -319,23 +319,6 @@ class SiopeApp(App[None]):
 
         return self._spawn_bg(_job())
 
-    def run_chat_sync_now(self, chat_id: str, *, notify: bool = True) -> asyncio.Task[None]:
-        """Synchronize a single active chat in background without blocking UI."""
-
-        async def _job() -> None:
-            try:
-                changed = await self.backend.chats.sync_chat(chat_id)
-            except Exception as exc:
-                if notify:
-                    self.notify_toast(f"Chat sync failed: {exc}")
-                return
-            if notify:
-                self.notify_toast(
-                    "Chat sync complete (updated)." if changed else "Chat sync complete (up to date)."
-                )
-
-        return self._spawn_bg(_job())
-
     async def _refresh_open_ac_picker(self) -> None:
         if self.picker.model is None or self.picker.model.mode != "ac_arg":
             return

@@ -55,7 +55,7 @@ class PaneState:
     editing_turn_index: int | None = None
     collapse_prompts: bool = False
     ephemeral_card: EphemeralCard | None = None
-    loading_source: Literal["db", "remote"] | None = None
+    loading_source: Literal["db", "remote", "branch"] | None = None
     loading_task: asyncio.Task[None] | None = None
     streaming: bool = False
     live_text: str = ""
