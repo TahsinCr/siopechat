@@ -34,6 +34,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 - Keep the active prompt's rendered lines during response updates, including multiline Markdown and code blocks.
 - Show stored messages before resolving the account model catalog, indicate whether the chat is loading from the archive or provider, and render the first visible turns without a fixed delay.
 - Render Markdown with syntax-highlighted code blocks, tables, nested and task lists, and strikethrough. Preserve the order of interleaved thinking and answer text.
+- Smoothly pace large upstream provider stream bursts over ~45 ms ticks via `PaneState` display buffers while preserving real-time `tok/s` throughput metrics from `siopechat-backend`.
 
 ### Fixed
 

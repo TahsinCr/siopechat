@@ -60,10 +60,63 @@ class PaneState:
     streaming: bool = False
     live_text: str = ""
     live_thinking: str = ""
+    pending_live_text: str = ""
+    pending_live_thinking: str = ""
     live_tok_s: float = 0.0
     live_duration: float = 0.0
     live_spark: list[float] = field(default_factory=list)
     pending_create_task: asyncio.Task[Any] | None = field(default=None, repr=False)
+
+    @staticmethod
+    def _take_stream_slice(buf: str) -> tuple[str, str]:
+        """Take an adaptive visual slice from a buffered provider chunk."""
+        if not buf:
+            return "", ""
+        step = max(6, (len(buf) + 4) // 5)
+        if step >= len(buf):
+            return buf, ""
+        # Snap forward slightly to whitespace so words stay intact when streaming prose.
+        limit = min(len(buf), step + 4)
+        for idx in range(step, limit):
+            if buf[idx].isspace():
+                step = idx + 1
+                break
+        return buf[:step], buf[step:]
+
+    def drain_pending_stream(self) -> bool:
+        """Advance buffered thinking/answer chunks by one smooth visual step."""
+        changed = False
+        if self.pending_live_thinking:
+            if self.pending_live_text:
+                self.live_thinking += self.pending_live_thinking
+                self.pending_live_thinking = ""
+            else:
+                chunk, rest = self._take_stream_slice(self.pending_live_thinking)
+                self.live_thinking += chunk
+                self.pending_live_thinking = rest
+            changed = True
+        if self.pending_live_text:
+            chunk, rest = self._take_stream_slice(self.pending_live_text)
+            self.live_text += chunk
+            self.pending_live_text = rest
+            changed = True
+        return changed
+
+    def flush_pending_stream(self) -> None:
+        """Flush all buffered stream chunks into live fields immediately."""
+        if self.pending_live_thinking:
+            self.live_thinking += self.pending_live_thinking
+            self.pending_live_thinking = ""
+        if self.pending_live_text:
+            self.live_text += self.pending_live_text
+            self.pending_live_text = ""
+
+    def clear_live_stream(self) -> None:
+        """Reset all live and buffered stream text for this pane."""
+        self.live_text = ""
+        self.live_thinking = ""
+        self.pending_live_text = ""
+        self.pending_live_thinking = ""
 
     def turns(self) -> list[tuple[MessageRecord | None, list[MessageRecord]]]:
         """Group chronological messages into selectable (User, [Assistant...]) turn pairs."""

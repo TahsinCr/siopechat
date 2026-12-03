@@ -95,6 +95,7 @@ class SiopeApp(App[None]):
         self.completion_cache = CompletionCache()
         self._last_cols = 0
         self._frame_idx = 0
+        self._anim_half_tick = False
         self._last_esc_t = 0.0
         self._tick_timer: Any = None
         self._resize_task: asyncio.Task[None] | None = None
@@ -182,7 +183,7 @@ class SiopeApp(App[None]):
         self.sync_ui()
         self.call_after_refresh(self.sync_ui)
         self.composer.focus()
-        self._tick_timer = self.set_interval(0.08, self._on_animation_tick)
+        self._tick_timer = self.set_interval(0.045, self._on_animation_tick)
         self._event_sub = await self.backend.events.subscribe(self._on_backend_event)
         self._spawn_bg(self._startup_catalogs_and_sync())
 
@@ -611,10 +612,19 @@ class SiopeApp(App[None]):
         )
         if not any_streaming and not any_welcome:
             return
-        self._frame_idx = (self._frame_idx + 1) % self.mascot.frame_count
+        drained = False
+        if any_streaming:
+            for p in self.workspace.panes.values():
+                if p.streaming and p.drain_pending_stream():
+                    drained = True
+        self._anim_half_tick = not self._anim_half_tick
+        if self._anim_half_tick:
+            self._frame_idx = (self._frame_idx + 1) % self.mascot.frame_count
+        elif not drained:
+            return
         spinner = _SPINNER[self._frame_idx % len(_SPINNER)]
         cols = max(20, self.size.width or 80)
-        if pane.streaming:
+        if pane.streaming and self._anim_half_tick:
             self.streaming_bar.sync_stream(
                 pane,
                 frame_idx=self._frame_idx,
@@ -1612,8 +1622,7 @@ class SiopeApp(App[None]):
     def start_turn_stream(self, pane: PaneState, coro_factory: Any) -> None:
         stream_key = pane.chat_id or pane.pane_id
         pane.streaming = True
-        pane.live_text = ""
-        pane.live_thinking = ""
+        pane.clear_live_stream()
         pane.live_tok_s = 0.0
         pane.live_duration = 0.0
         pane.live_spark = []
@@ -1629,8 +1638,13 @@ class SiopeApp(App[None]):
                 return
             immediate = False
             if upd.kind == "thinking_delta":
-                target.live_thinking += upd.delta
+                if len(upd.delta) <= 8 and not target.pending_live_thinking:
+                    target.live_thinking += upd.delta
+                else:
+                    target.pending_live_thinking += upd.delta
+                    target.drain_pending_stream()
             elif upd.kind == "thinking_replace" and upd.text is not None:
+                target.pending_live_thinking = ""
                 target.live_thinking = upd.text
             elif upd.kind == "tool":
                 line = format_tool_trace_line(
@@ -1641,17 +1655,27 @@ class SiopeApp(App[None]):
                 key = upd.part_id or line
                 if line and seen_tool_lines.get(key) != line:
                     seen_tool_lines[key] = line
+                    if target.pending_live_thinking:
+                        target.live_thinking += target.pending_live_thinking
+                        target.pending_live_thinking = ""
                     if target.live_thinking and not target.live_thinking.endswith("\n"):
                         target.live_thinking += "\n"
                     target.live_thinking += line
             elif upd.kind == "text_delta":
-                target.live_text += upd.delta
+                if len(upd.delta) <= 8 and not target.pending_live_text:
+                    target.live_text += upd.delta
+                else:
+                    target.pending_live_text += upd.delta
+                    target.drain_pending_stream()
             elif upd.kind == "text_replace" and upd.text is not None:
+                target.pending_live_text = ""
                 target.live_text = upd.text
             elif upd.kind == "thinking_end" and upd.text:
+                target.pending_live_thinking = ""
                 target.live_thinking = upd.text
                 immediate = True
             elif upd.kind == "text_end" and upd.text:
+                target.pending_live_text = ""
                 target.live_text = upd.text
                 immediate = True
             elif upd.kind == "rate_limited":
@@ -1667,10 +1691,11 @@ class SiopeApp(App[None]):
             if "spark" in upd.metadata and isinstance(upd.metadata["spark"], list):
                 target.live_spark = list(upd.metadata["spark"])
             if upd.kind == "completed" and upd.message is not None:
+                target.flush_pending_stream()
                 self._merge_completed_message(target, upd.message)
                 immediate = True
             now_t = time.monotonic()
-            if immediate or (now_t - last_ui_sync) >= 0.055:
+            if immediate or (now_t - last_ui_sync) >= 0.045:
                 last_ui_sync = now_t
                 self.sync_ui(pane_id=target.pane_id)
 
@@ -1678,6 +1703,7 @@ class SiopeApp(App[None]):
             target = self._pane_for_chat(cid)
             if provisional and upd is not None and upd.message is not None and target is not None:
                 # Immediately show finished reply on generation_end before verification tail finishes!
+                target.flush_pending_stream()
                 target.streaming = False
                 self._merge_completed_message(target, upd.message)
                 self.sync_ui(pane_id=target.pane_id)
@@ -1687,8 +1713,7 @@ class SiopeApp(App[None]):
                     return
                 if target is not None:
                     target.streaming = False
-                    target.live_text = ""
-                    target.live_thinking = ""
+                    target.clear_live_stream()
                     self.sync_ui(pane_id=target.pane_id)
                     if not target.temporary and (target.chat_id or cid):
                         self._spawn_bg(self._safe_sync_chat(target.chat_id or cid))
@@ -1715,8 +1740,7 @@ class SiopeApp(App[None]):
             return
         cid = pane.chat_id
         pane.streaming = False
-        pane.live_text = ""
-        pane.live_thinking = ""
+        pane.clear_live_stream()
         with contextlib.suppress(Exception):
             await self.backend.messages.cancel(cid)
         await self.streams.cancel_stream(cid)

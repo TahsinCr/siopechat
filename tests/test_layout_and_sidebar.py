@@ -286,6 +286,33 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(view._turn_cache, {})
                     self.assertEqual(view._last_turn_lines, {})
 
+    async def test_stream_pacing_buffer_drains_and_flushes_cleanly(self) -> None:
+        from tui.state import PaneState
+
+        pane = PaneState(pane_id="pane_1", created_seq=1)
+        burst = "Merhaba dunya bu uzun bir blok cevaptir ve parcalar halinde akmalidir."
+        pane.pending_live_text = burst
+        steps = 0
+        while pane.drain_pending_stream():
+            steps += 1
+            self.assertLessEqual(len(pane.live_text), len(burst))
+            if steps > 50:
+                self.fail("Stream pacing buffer did not drain")
+        self.assertGreater(steps, 1)
+        self.assertEqual(pane.live_text, burst)
+        self.assertEqual(pane.pending_live_text, "")
+
+        pane.pending_live_thinking = "dusunce adimi"
+        pane.pending_live_text = "yanit"
+        pane.flush_pending_stream()
+        self.assertEqual(pane.live_thinking, "dusunce adimi")
+        self.assertEqual(pane.live_text, burst + "yanit")
+        pane.clear_live_stream()
+        self.assertEqual(pane.live_text, "")
+        self.assertEqual(pane.live_thinking, "")
+        self.assertEqual(pane.pending_live_text, "")
+        self.assertEqual(pane.pending_live_thinking, "")
+
 
 if __name__ == "__main__":
     unittest.main()
