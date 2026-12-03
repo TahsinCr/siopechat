@@ -17,7 +17,16 @@ SYSTEM_LOCKED_KEYS: dict[str, str] = {
     "f1": "help",
     "f2": "shortcut",
     **{f"ctrl+{i}": f"pane_index:{i}" for i in range(1, 10)},
+    **{f"alt+{i}": f"pane_index:{i}" for i in range(1, 10)},
     **{f"ctrl+x {i}": f"pane_index:{i}" for i in range(1, 10)},
+    # Legacy (non-kitty) terminals encode ctrl+2/4/5/6/7 as C0 control codes; map the
+    # distinguishable ones so pane focus still works there. ctrl+1/3/8/9 are indistinguishable
+    # from "1"/ESC/Backspace/"9" in such terminals — use alt+<n> or ctrl+x <n> instead.
+    "ctrl+@": "pane_index:2",
+    "ctrl+backslash": "pane_index:4",
+    "ctrl+right_square_bracket": "pane_index:5",
+    "ctrl+circumflex_accent": "pane_index:6",
+    "ctrl+underscore": "pane_index:7",
     "alt+left": "pane_dir:left",
     "alt+right": "pane_dir:right",
     "alt+up": "pane_dir:up",
@@ -34,7 +43,9 @@ LOCKED_KEY_DESCRIPTIONS: dict[str, str] = {
     "escape": "Dismiss picker / card / selection / stop stream",
     "f1": "Open /help reference card",
     "f2": "Open /shortcut reference card",
-    "ctrl+1..9": "Focus split pane #1..#9",
+    "ctrl+1..9": "Focus split pane #1..#9 (needs a kitty-keyboard terminal)",
+    "alt+1..9": "Focus split pane #1..#9 (works in any terminal)",
+    "ctrl+x 1..9": "Focus split pane #1..#9 via chord (works in any terminal)",
     "ctrl+x": "Combo prefix for secondary shortcuts (ctrl+x <key>)",
     "alt+left/right/up/down": "Focus adjacent split pane",
     "pageup/pagedown": "Scroll focused chat one page up/down",

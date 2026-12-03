@@ -39,6 +39,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 - Redraw same-length message and stream corrections, and keep displayed earlier pages when the current history window is refreshed.
 - Fix `LanguageBundle.t()` keyword-argument collisions, reject conflicting shortcut bindings with the owning action name in EN/TR/RU, and fix `ctrl+<digit>` shortcut parsing.
+- Make pane focus work in terminals without the kitty keyboard protocol: bind `Alt+1..9`, and map the distinguishable legacy control codes (`ctrl+2`, `ctrl+4..7`) to their panes. `ctrl+1/3/8/9` are indistinguishable from `1`, `Esc`, `Backspace` and `9` there; use `Alt+<n>` or `Ctrl+X <n>` instead.
 - Guard single-chat `sync_chat()` calls during background `/sync`, prevent nested `.split-row` / `.split-col` containers from collapsing sibling panes (`width: 1fr; height: 1fr`), and refresh UI when temporary chat precreation finishes.
 - Prevent scroll-fighting when scrolled up during streaming (`target_y == old_scroll_y`) and avoid re-rendering streaming Markdown on idle animation ticks.
 - Preserve the viewport during terminal resize and thinking toggles, keep the minimap fixed while scrolling, and toggle the sidebar without leaving a blank layout gap.
