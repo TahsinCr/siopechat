@@ -18,10 +18,6 @@
 
 [Установка][install] · [Подключение аккаунта][account] · [Сравнение провайдеров][providers] · [Производительность][performance] · [Зависимости][dependencies]
 
-![Интерфейс SiopeChat в терминале][screenshot]
-
-*Интерфейс SiopeChat в терминале с примерами чатов.*
-
 ## Установка
 
 Понадобятся Git, Python 3.10 или новее и терминал с поддержкой Unicode.
@@ -124,7 +120,6 @@ SiopeChat хранит историю и сведения об источник�
 [changelog]: CHANGELOG.md
 [releases]: https://github.com/TahsinCr/siopechat/releases/latest
 [license]: LICENSE
-[screenshot]: assets/siopechat.png
 [webai-provider-pypi]: https://pypi.org/project/webai-provider/2.1.2/
 [webai-provider]: https://github.com/TahsinCr/webai-provider
 [flowevent]: https://github.com/TahsinCr/python-flowevent

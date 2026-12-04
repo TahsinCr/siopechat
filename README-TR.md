@@ -18,10 +18,6 @@ Sohbetlerinizi ve projelerinizi bir arada tutun. Yanıtları karşılaştırmak 
 
 [Kurulum][install] · [Hesap bağlama][account] · [Sağlayıcıları karşılaştır][providers] · [Performans][performance] · [Bağımlılıklar][dependencies]
 
-![SiopeChat terminal arayüzü][screenshot]
-
-*Örnek sohbet verileriyle çalışan SiopeChat terminal arayüzü.*
-
 ## Kurulum
 
 Git, Python 3.10 veya üzeri ve Unicode destekleyen bir terminal gerekir.
@@ -124,7 +120,6 @@ Eski bir sürümden geçiyorsanız arşivdeki `archive.sqlite3` dosyasını ve v
 [changelog]: CHANGELOG.md
 [releases]: https://github.com/TahsinCr/siopechat/releases/latest
 [license]: LICENSE
-[screenshot]: assets/siopechat.png
 [webai-provider-pypi]: https://pypi.org/project/webai-provider/2.1.2/
 [webai-provider]: https://github.com/TahsinCr/webai-provider
 [flowevent]: https://github.com/TahsinCr/python-flowevent

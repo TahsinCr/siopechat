@@ -18,10 +18,6 @@ Keep your chats and projects in one place, or put two replies side by side when 
 
 [Install][install] · [Connect an account][account] · [Compare providers][providers] · [Performance][performance] · [Dependencies][dependencies]
 
-![SiopeChat terminal interface][screenshot]
-
-*SiopeChat’s terminal interface with sample conversations.*
-
 ## Install
 
 You’ll need Git, Python 3.10 or later, and a terminal with Unicode support.
@@ -124,7 +120,6 @@ Before upgrading from an older version, back up `archive.sqlite3` and the `files
 [changelog]: CHANGELOG.md
 [releases]: https://github.com/TahsinCr/siopechat/releases/latest
 [license]: LICENSE
-[screenshot]: assets/siopechat.png
 [webai-provider-pypi]: https://pypi.org/project/webai-provider/2.1.2/
 [webai-provider]: https://github.com/TahsinCr/webai-provider
 [flowevent]: https://github.com/TahsinCr/python-flowevent
