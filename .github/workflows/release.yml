@@ -170,7 +170,7 @@ jobs:
 
   publish:
     name: Publish to PyPI
-    needs: [verify]
+    needs: [verify, windows-msi]
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
