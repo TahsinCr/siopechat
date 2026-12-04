@@ -19,27 +19,38 @@ Sohbetlerinizi ve projelerinizi bir arada tutun. Yanıtları karşılaştırmak 
 
 ## Kurulum
 
-Git, Python 3.10 veya üzeri ve Unicode destekleyen bir terminal gerekir.
+Python 3.10 veya üzeri (gömülü Python içeren Windows `.msi` kurulumu hariç) ve Unicode destekleyen bir terminal gerekir.
 
-**Linux / macOS**
+**Önerilen (Linux / macOS / Windows — PyPI)**
+
+```sh
+uv tool install siopechat
+# veya pipx ile:
+pipx install siopechat
+# veya pip ile:
+python -m pip install -U siopechat
+```
+
+Ardından çalıştırın:
+
+```sh
+siopechat
+```
+
+**Windows Kurulum Paketi (`.msi`, Python gerektirmez)**
+
+[Son sürüm][releases] sayfasından `siopechat-<sürüm>-win-x64.msi` dosyasını indirip kurun ve Windows Terminal üzerinden `siopechat` yazarak çalıştırın.
+
+**Kaynak koddan**
 
 ```sh
 git clone https://github.com/TahsinCr/siopechat.git
 cd siopechat
-./install.sh
-./siopechat.sh
+uv sync
+uv run siopechat
 ```
 
-**Windows (PowerShell)**
-
-```powershell
-git clone https://github.com/TahsinCr/siopechat.git
-cd siopechat
-.\install.ps1
-.\siopechat.ps1
-```
-
-Kurulum betiğini bir kez çalıştırın. Sonraki açılışlarda yalnızca başlatıcıyı kullanın. Git üzerinden güncellemek için `git pull --ff-only` komutunun ardından işletim sisteminize uygun kurulum betiğini yeniden çalıştırın.
+Uygulama içinden güncelleme kontrolü için `/update` (otomatik yükseltme destekleyen `uv tool`, `pipx` ve Linux/macOS `pip` kurulumlarında `/update apply`) komutunu kullanabilirsiniz.
 
 ## Hesap bağlama
 
@@ -98,12 +109,10 @@ Eski bir sürümden geçiyorsanız arşivdeki `archive.sqlite3` dosyasını ve v
 
 ## Bağımlılıklar
 
-- [WebAI Provider][webai-provider] · Web oturumları, sohbet geçmişi, model katalogları ve yanıt akışı
-- [FlowEvent][flowevent] · Uygulama servisleri arasındaki olaylar
-- [prompt_toolkit][prompt-toolkit] · Terminal arayüzü, klavye kısayolları ve fare girdisi
-- [Rich][rich] · Markdown gösterimi ve sözdizimi renklendirme
-- [platformdirs][platformdirs] · İşletim sistemine uygun ayar ve veri dizinleri
-- [exceptiongroup][exceptiongroup] · Python 3.10 için istisna grupları
+- [SiopeChat Backend][siopechat-backend] · Asenkron uygulama servisleri, SQLite WAL arşivi, OS dizinleri ve güncelleme kontrolü ([WebAI Provider][webai-provider] altyapısıyla)
+- [Textual][textual] · Bölünmüş panel terminal arayüzü, klavye kısayolları, fare seçimi ve Markdown gösterimi
+- [FlowCoord][flowcoord] · Arka plan görev kapsamları ve yaşam döngüsü eşgüdümü
+- [orjson][orjson] · Ayarlar, dil dosyaları ve dışa aktarım için hızlı JSON serileştirme
 
 [ci-shield]: https://img.shields.io/github/actions/workflow/status/TahsinCr/siopechat/ci.yml?branch=main&style=for-the-badge&label=CI
 [ci-url]: https://github.com/TahsinCr/siopechat/actions/workflows/ci.yml?query=branch%3Amain
@@ -118,13 +127,12 @@ Eski bir sürümden geçiyorsanız arşivdeki `archive.sqlite3` dosyasını ve v
 [changelog]: CHANGELOG.md
 [releases]: https://github.com/TahsinCr/siopechat/releases/latest
 [license]: LICENSE
-[webai-provider-pypi]: https://pypi.org/project/webai-provider/2.1.2/
+[siopechat-backend]: https://github.com/TahsinCr/siopechat-backend
+[webai-provider-pypi]: https://pypi.org/project/webai-provider/2.1.4/
 [webai-provider]: https://github.com/TahsinCr/webai-provider
-[flowevent]: https://github.com/TahsinCr/python-flowevent
-[prompt-toolkit]: https://github.com/prompt-toolkit/python-prompt-toolkit
-[rich]: https://github.com/Textualize/rich
-[platformdirs]: https://github.com/tox-dev/platformdirs
-[exceptiongroup]: https://github.com/agronholm/exceptiongroup
+[textual]: https://github.com/Textualize/textual
+[flowcoord]: https://github.com/TahsinCr/python-flowcoord
+[orjson]: https://github.com/ijl/orjson
 [install]: #kurulum
 [account]: #hesap-bağlama
 [providers]: #sağlayıcı-özellikleri

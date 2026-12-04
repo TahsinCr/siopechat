@@ -19,27 +19,38 @@ Keep your chats and projects in one place, or put two replies side by side when 
 
 ## Install
 
-You’ll need Git, Python 3.10 or later, and a terminal with Unicode support.
+You’ll need Python 3.10 or later (except for the Windows `.msi` installer, which bundles Python) and a terminal with Unicode support.
 
-**Linux / macOS**
+**Recommended (Linux / macOS / Windows via PyPI)**
+
+```sh
+uv tool install siopechat
+# or with pipx:
+pipx install siopechat
+# or with pip:
+python -m pip install -U siopechat
+```
+
+Then run:
+
+```sh
+siopechat
+```
+
+**Windows Installer (`.msi`, no Python required)**
+
+Download `siopechat-<version>-win-x64.msi` from [Latest release][releases], install it, and run `siopechat` in Windows Terminal.
+
+**From source**
 
 ```sh
 git clone https://github.com/TahsinCr/siopechat.git
 cd siopechat
-./install.sh
-./siopechat.sh
+uv sync
+uv run siopechat
 ```
 
-**Windows (PowerShell)**
-
-```powershell
-git clone https://github.com/TahsinCr/siopechat.git
-cd siopechat
-.\install.ps1
-.\siopechat.ps1
-```
-
-Run the installer once, then use the launcher for everyday starts. To update a Git checkout, run `git pull --ff-only` and rerun the installer for your platform.
+To check for updates inside the app, run `/update` (or `/update apply` for `uv tool`, `pipx`, and Linux/macOS `pip`).
 
 ## Connect an account
 
@@ -98,12 +109,10 @@ Before upgrading from an older version, back up `archive.sqlite3` and the `files
 
 ## Dependencies
 
-- [WebAI Provider][webai-provider] · Web sessions, chat history, model catalogs and reply streaming
-- [FlowEvent][flowevent] · Events for application services
-- [prompt_toolkit][prompt-toolkit] · Terminal interface, keyboard shortcuts and mouse input
-- [Rich][rich] · Markdown rendering and syntax highlighting
-- [platformdirs][platformdirs] · Configuration and data directories for each operating system
-- [exceptiongroup][exceptiongroup] · Exception groups on Python 3.10
+- [SiopeChat Backend][siopechat-backend] · Async application services, SQLite WAL archive, OS paths, and update checks (powered by [WebAI Provider][webai-provider])
+- [Textual][textual] · Split-pane terminal interface, keyboard shortcuts, mouse selection, and Markdown rendering
+- [FlowCoord][flowcoord] · Background task scopes and lifecycle coordination
+- [orjson][orjson] · Fast JSON serialization for configuration, localization, and exports
 
 [ci-shield]: https://img.shields.io/github/actions/workflow/status/TahsinCr/siopechat/ci.yml?branch=main&style=for-the-badge&label=CI
 [ci-url]: https://github.com/TahsinCr/siopechat/actions/workflows/ci.yml?query=branch%3Amain
@@ -118,13 +127,12 @@ Before upgrading from an older version, back up `archive.sqlite3` and the `files
 [changelog]: CHANGELOG.md
 [releases]: https://github.com/TahsinCr/siopechat/releases/latest
 [license]: LICENSE
-[webai-provider-pypi]: https://pypi.org/project/webai-provider/2.1.2/
+[siopechat-backend]: https://github.com/TahsinCr/siopechat-backend
+[webai-provider-pypi]: https://pypi.org/project/webai-provider/2.1.4/
 [webai-provider]: https://github.com/TahsinCr/webai-provider
-[flowevent]: https://github.com/TahsinCr/python-flowevent
-[prompt-toolkit]: https://github.com/prompt-toolkit/python-prompt-toolkit
-[rich]: https://github.com/Textualize/rich
-[platformdirs]: https://github.com/tox-dev/platformdirs
-[exceptiongroup]: https://github.com/agronholm/exceptiongroup
+[textual]: https://github.com/Textualize/textual
+[flowcoord]: https://github.com/TahsinCr/python-flowcoord
+[orjson]: https://github.com/ijl/orjson
 [install]: #install
 [account]: #connect-an-account
 [providers]: #provider-capabilities

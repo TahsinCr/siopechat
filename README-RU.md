@@ -19,27 +19,38 @@
 
 ## Установка
 
-Понадобятся Git, Python 3.10 или новее и терминал с поддержкой Unicode.
+Понадобится Python 3.10 или новее (кроме установщика Windows `.msi`, который уже включает Python) и терминал с поддержкой Unicode.
 
-**Linux / macOS**
+**Рекомендуемый способ (Linux / macOS / Windows — PyPI)**
+
+```sh
+uv tool install siopechat
+# или через pipx:
+pipx install siopechat
+# или через pip:
+python -m pip install -U siopechat
+```
+
+Запуск:
+
+```sh
+siopechat
+```
+
+**Установщик Windows (`.msi`, Python не требуется)**
+
+Скачайте `siopechat-<версия>-win-x64.msi` со страницы [Последний выпуск][releases], установите и запустите `siopechat` в Windows Terminal.
+
+**Из исходного кода**
 
 ```sh
 git clone https://github.com/TahsinCr/siopechat.git
 cd siopechat
-./install.sh
-./siopechat.sh
+uv sync
+uv run siopechat
 ```
 
-**Windows (PowerShell)**
-
-```powershell
-git clone https://github.com/TahsinCr/siopechat.git
-cd siopechat
-.\install.ps1
-.\siopechat.ps1
-```
-
-Достаточно запустить установщик один раз. Для обычного запуска используйте второй скрипт. Чтобы обновить рабочую копию, выполните `git pull --ff-only` и повторно запустите установщик для своей системы.
+Для проверки обновлений используйте `/update` (для `uv tool`, `pipx` и `pip` в Linux/macOS доступно автообновление через `/update apply`).
 
 ## Подключение аккаунта
 
@@ -98,12 +109,10 @@ SiopeChat хранит историю и сведения об источник�
 
 ## Зависимости
 
-- [WebAI Provider][webai-provider] · Веб-сеансы, история чатов, каталоги моделей и потоковая передача ответов
-- [FlowEvent][flowevent] · События для служб приложения
-- [prompt_toolkit][prompt-toolkit] · Интерфейс терминала, сочетания клавиш и поддержка мыши
-- [Rich][rich] · Отображение Markdown и подсветка синтаксиса
-- [platformdirs][platformdirs] · Каталоги настроек и данных для каждой операционной системы
-- [exceptiongroup][exceptiongroup] · Группы исключений в Python 3.10
+- [SiopeChat Backend][siopechat-backend] · Асинхронные сервисы приложения, архив SQLite WAL, системные каталоги и проверка обновлений (на базе [WebAI Provider][webai-provider])
+- [Textual][textual] · Многопанельный интерфейс терминала, сочетания клавиш, выделение мышью и отображение Markdown
+- [FlowCoord][flowcoord] · Области фоновых задач и координация жизненного цикла
+- [orjson][orjson] · Быстрая сериализация JSON для настроек, локализации и экспорта
 
 [ci-shield]: https://img.shields.io/github/actions/workflow/status/TahsinCr/siopechat/ci.yml?branch=main&style=for-the-badge&label=CI
 [ci-url]: https://github.com/TahsinCr/siopechat/actions/workflows/ci.yml?query=branch%3Amain
@@ -118,13 +127,12 @@ SiopeChat хранит историю и сведения об источник�
 [changelog]: CHANGELOG.md
 [releases]: https://github.com/TahsinCr/siopechat/releases/latest
 [license]: LICENSE
-[webai-provider-pypi]: https://pypi.org/project/webai-provider/2.1.2/
+[siopechat-backend]: https://github.com/TahsinCr/siopechat-backend
+[webai-provider-pypi]: https://pypi.org/project/webai-provider/2.1.4/
 [webai-provider]: https://github.com/TahsinCr/webai-provider
-[flowevent]: https://github.com/TahsinCr/python-flowevent
-[prompt-toolkit]: https://github.com/prompt-toolkit/python-prompt-toolkit
-[rich]: https://github.com/Textualize/rich
-[platformdirs]: https://github.com/tox-dev/platformdirs
-[exceptiongroup]: https://github.com/agronholm/exceptiongroup
+[textual]: https://github.com/Textualize/textual
+[flowcoord]: https://github.com/TahsinCr/python-flowcoord
+[orjson]: https://github.com/ijl/orjson
 [install]: #установка
 [account]: #подключение-аккаунта
 [providers]: #возможности-провайдеров
