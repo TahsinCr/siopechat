@@ -15,7 +15,7 @@ Keep your chats and projects in one place, or put two replies side by side when 
 
 > SiopeChat is an independent client for web chats. It uses your existing browser session and requires no API key. It doesn’t connect to official developer APIs or run coding agents such as Codex, Claude Code or Google Antigravity CLI. Your account’s model access and usage limits still apply.
 
-[Install][install] · [Connect an account][account] · [Compare providers][providers] · [Performance][performance] · [Dependencies][dependencies]
+[Install][install] · [Updates][updates] · [Connect an account][account] · [Compare providers][providers] · [Performance][performance] · [Dependencies][dependencies]
 
 ## Install
 
@@ -94,9 +94,17 @@ The table describes SiopeChat’s integration. Model access, editable messages a
 
 ## Performance
 
-When you open a saved chat, SiopeChat shows the local copy while it checks for newer messages in the background. As a reply arrives, the terminal draws the first visible text right away and batches later updates to keep the interface responsive.
+When you open a saved chat, [SiopeChat Backend][siopechat-backend] loads the local SQLite WAL history (`siopechat.sqlite3`) immediately while running background diff-sync only for changed chats and catalogs. It keeps in-memory chat state bounded with an LRU cache and evicts inactive chats as soon as you switch or close a pane.
 
-Under the hood, [WebAI Provider 2.0][webai-provider-pypi] manages web sessions and streams replies. It reuses connections, valid model catalogs and conversation context where available. SiopeChat can warm up the next send while you’re writing. This saves work in the client. The time a model takes to start replying still depends on the provider and the network.
+In the Textual interface, only the visible viewport turns are rendered eagerly while off-screen turns precompute in background batches, turn caches are cleared immediately on chat switch or `/chat-close`, and bursty provider responses are smoothly paced over ~45 ms ticks while preserving real-time `tok/s` metrics.
+
+## Updates
+
+SiopeChat checks for new PyPI releases in the background on startup and notifies you when a newer version is available. Run `/update` inside the app to view your current version, latest release, detected install method (`SIOPECHAT_INSTALL_METHOD` or automatic detection), and exact upgrade instructions:
+
+- **`uv tool` / `pipx` / `pip` (Linux & macOS):** Run `/update apply` inside SiopeChat (or `uv tool upgrade siopechat` / `pipx upgrade siopechat` / `python -m pip install -U siopechat`).
+- **macOS (Homebrew):** `brew upgrade siopechat`
+- **Windows (`winget` / `.msi`):** `winget upgrade TahsinCr.SiopeChat`, or download the latest `.msi` from [Latest release][releases].
 
 ## Everyday controls
 
@@ -146,4 +154,5 @@ SiopeChat stores history and metadata in `siopechat.sqlite3` under your operatin
 [account]: #connect-an-account
 [providers]: #provider-capabilities
 [performance]: #performance
+[updates]: #updates
 [dependencies]: #dependencies

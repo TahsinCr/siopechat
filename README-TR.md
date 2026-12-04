@@ -15,7 +15,7 @@ Sohbetlerinizi ve projelerinizi bir arada tutun. Yanıtları karşılaştırmak 
 
 > SiopeChat, web sohbetleri için bağımsız bir istemcidir. Tarayıcıdaki oturumunuzu kullanır, API anahtarı gerektirmez. Resmî geliştirici API’lerine bağlanmaz ve Codex, Claude Code ya da Google Antigravity CLI gibi kodlama ajanlarını çalıştırmaz. Hesabınızın model erişimi ve kullanım sınırları geçerlidir.
 
-[Kurulum][install] · [Hesap bağlama][account] · [Sağlayıcıları karşılaştır][providers] · [Performans][performance] · [Bağımlılıklar][dependencies]
+[Kurulum][install] · [Güncelleme][updates] · [Hesap bağlama][account] · [Sağlayıcıları karşılaştır][providers] · [Performans][performance] · [Bağımlılıklar][dependencies]
 
 ## Kurulum
 
@@ -94,9 +94,17 @@ Tablo, sağlayıcıların SiopeChat üzerinden sunduğu işlevleri gösterir. Mo
 
 ## Performans
 
-Kayıtlı bir sohbeti açtığınızda önce arşivdeki geçmiş görünür. Yeni mesajlar varsa arka planda alınır. Yanıt akmaya başladığında terminal ilk metni hemen çizer. Sonraki parçaları gruplar hâlinde işleyerek arayüzün akıcı kalmasını sağlar.
+Kayıtlı bir sohbeti açtığınızda [SiopeChat Backend][siopechat-backend] yerel SQLite WAL arşivindeki (`siopechat.sqlite3`) geçmişi anında yükler; arka planda yalnızca değişen sohbet ve kataloglar için artımlı eşitleme (diff-sync) çalıştırır. Bellek kullanımını sınırlı bir LRU önbelleğiyle kontrol altında tutar ve panel değiştirildiğinde veya kapatıldığında eski sohbeti bellekten düşürür.
 
-Bu akışın temelinde [WebAI Provider 2.0][webai-provider-pypi] var. Motor, web oturumlarını yönetir. Kullanılabilir bağlantıları, güncel model listelerini ve sohbeti sürdürmek için gereken bilgileri yeniden kullanır. Siz mesajı yazarken SiopeChat, uygun sohbetlerde bir sonraki gönderimin hazırlığına başlayabilir. Böylece gönder tuşuna bastığınızda daha az hazırlık işi kalır. Modelin yanıt vermeye ne zaman başlayacağı sağlayıcıya ve ağ koşullarına bağlıdır.
+Textual arayüzünde yalnızca ekranda görünen turlar anında çizilir, diğer turlar arka planda hazırlanır; sohbet değişiminde veya `/chat-close` sonrasında render önbellekleri hemen temizlenir. Sağlayıcıdan büyük bloklar halinde gelen yanıtlar ise gerçek `tok/s` hız ölçümünü bozmadan ~45 ms adımlarla akıcı şekilde ekrana verilir.
+
+## Güncelleme
+
+SiopeChat açılışta arka planda PyPI üzerinden yeni sürüm kontrolü yapar ve güncelleme varsa sizi bilgilendirir. Uygulama içinde `/update` çalıştırarak mevcut sürümünüzü, son sürümü, algılanan kurulum yöntemini (`SIOPECHAT_INSTALL_METHOD` veya otomatik tespit) ve yükseltme komutunu görebilirsiniz:
+
+- **`uv tool` / `pipx` / `pip` (Linux ve macOS):** Uygulama içinden `/update apply` çalıştırın (veya `uv tool upgrade siopechat` / `pipx upgrade siopechat` / `python -m pip install -U siopechat`).
+- **macOS (Homebrew):** `brew upgrade siopechat`
+- **Windows (`winget` / `.msi`):** `winget upgrade TahsinCr.SiopeChat` ya da [Son sürüm][releases] sayfasından yeni `.msi` dosyasını kurun.
 
 ## Sık kullanılan kısayollar
 
@@ -146,4 +154,5 @@ SiopeChat geçmişi ve meta verileri işletim sisteminizin standart config/data/
 [account]: #hesap-bağlama
 [providers]: #sağlayıcı-özellikleri
 [performance]: #performans
+[updates]: #güncelleme
 [dependencies]: #bağımlılıklar
