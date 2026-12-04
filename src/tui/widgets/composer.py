@@ -368,7 +368,11 @@ class ComposerWidget(TextArea):
                 "left",
                 "right",
                 "backspace",
+                "ctrl+backspace",
+                "alt+backspace",
                 "delete",
+                "ctrl+delete",
+                "alt+delete",
                 "ctrl+a",
                 "ctrl+c",
                 "ctrl+v",
@@ -381,7 +385,26 @@ class ComposerWidget(TextArea):
             return
 
         # Never leak normal Alt/Meta keystrokes into text input (AltGr sends direct chars without alt+/meta+)
-        if key.startswith(("alt+", "meta+")) and key not in {"alt+enter", "meta+enter"}:
+        if key.startswith(("alt+", "meta+")) and key not in {
+            "alt+enter",
+            "meta+enter",
+            "alt+backspace",
+            "alt+delete",
+        }:
+            event.prevent_default()
+            event.stop()
+            return
+
+        # Word deletion in composer (including ctrl+h sent by legacy terminals for Ctrl+Backspace)
+        if key in {"ctrl+backspace", "ctrl+h", "alt+backspace"}:
+            self.action_delete_word_left()
+            self._rebuild_highlights()
+            event.prevent_default()
+            event.stop()
+            return
+        if key in {"ctrl+delete", "alt+delete"}:
+            self.action_delete_word_right()
+            self._rebuild_highlights()
             event.prevent_default()
             event.stop()
             return

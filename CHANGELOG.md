@@ -14,6 +14,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Fixed
 
+- Support `Ctrl+Backspace`, `Ctrl+H` (legacy terminal `Ctrl+Backspace`), `Alt+Backspace`, `Ctrl+Delete`, and `Alt+Delete` word deletion in the composer.
 - Keep auto-scrolling to the bottom during streaming (including the first prompt in a new chat and large multi-line chunks) whenever the user has not manually scrolled up (`_follow_bottom` tracking in `ChatPaneView`).
 - Rewrite `README.md`, `README-TR.md`, and `README-RU.md` for v2 split-pane features, shortcuts, `siopechat.sqlite3` paths, Homebrew/Winget/MSI/PyPI install instructions, dynamic PyPI badge, and v2 dependencies, removing the outdated v1 screenshot asset (`assets/siopechat.png`).
 - Populate `v2.0.0` SHA-256 checksums in `winget.yaml`, `siopechat.rb`, and `PKGBUILD`.

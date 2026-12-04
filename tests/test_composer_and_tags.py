@@ -400,6 +400,28 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.pause()
                     self.assertEqual(app.composer._last_height, 1)
 
+                    # Word deletion: ctrl+backspace, ctrl+h (legacy Ctrl+Backspace), alt+backspace, ctrl+delete, alt+delete
+                    app.composer.load_text("one two three four")
+                    app.composer.set_cursor_from_offset(len(app.composer.text))
+                    await pilot.press("ctrl+backspace")
+                    await pilot.pause()
+                    self.assertEqual(app.composer.text, "one two three ")
+                    await pilot.press("ctrl+h")
+                    await pilot.pause()
+                    self.assertEqual(app.composer.text, "one two ")
+                    await pilot.press("alt+backspace")
+                    await pilot.pause()
+                    self.assertEqual(app.composer.text, "one ")
+
+                    app.composer.load_text("alpha beta gamma")
+                    app.composer.set_cursor_from_offset(0)
+                    await pilot.press("ctrl+delete")
+                    await pilot.pause()
+                    self.assertEqual(app.composer.text, " beta gamma")
+                    await pilot.press("alt+delete")
+                    await pilot.pause()
+                    self.assertEqual(app.composer.text, " gamma")
+
 
 if __name__ == "__main__":
     unittest.main()
