@@ -460,6 +460,11 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(_has_incomplete_escape(["\x1b", "[", "2", "7", ";", "1", "2", "9"]))
         self.assertFalse(_has_incomplete_escape(["\x1b", "[", "2", "7", ";", "1", "2", "9", "u"]))
 
+        from textual._xterm_parser import XTermParser
+
+        parsed = list(XTermParser().feed("\x1b[27;2;13~"))
+        self.assertEqual(parsed[0].key, "shift+\r")
+
 
 if __name__ == "__main__":
     unittest.main()

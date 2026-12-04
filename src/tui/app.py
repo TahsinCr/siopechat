@@ -147,6 +147,14 @@ class SiopeApp(App[None]):
         return self._accounts_cache.get(account_key)
 
     async def on_mount(self) -> None:
+        if (
+            not getattr(self, "is_headless", False)
+            and sys.platform != "win32"
+            and getattr(self, "_driver", None) is not None
+        ):
+            with contextlib.suppress(Exception):
+                self._driver.write("\x1b[>4;2m")
+                self._driver.flush()
         self._apply_stylesheet()
         await self.session.refresh_accounts_cache()
         restored = await self.session.restore_session_layout()

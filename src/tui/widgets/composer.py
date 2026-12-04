@@ -387,7 +387,12 @@ class ComposerWidget(TextArea):
             not in {
                 "enter",
                 "shift+enter",
+                "shift+\r",
+                "shift+\n",
                 "alt+enter",
+                "alt+\r",
+                "meta+enter",
+                "ctrl+j",
                 "tab",
                 "shift+tab",
                 "up",
@@ -478,8 +483,17 @@ class ComposerWidget(TextArea):
             event.stop()
             return
 
-        # Newline via Shift+Enter, Alt+Enter, or Command+Enter; plain Enter submits
-        if key in {"shift+enter", "alt+enter", "super+enter"}:
+        # Newline via Shift+Enter, Alt+Enter, Command+Enter, Ctrl+J, or modifyOtherKeys (\r); plain Enter submits
+        if key in {
+            "shift+enter",
+            "shift+\r",
+            "shift+\n",
+            "alt+enter",
+            "alt+\r",
+            "meta+enter",
+            "super+enter",
+            "ctrl+j",
+        }:
             self.insert("\n")
             self._rebuild_highlights()
             event.prevent_default()
