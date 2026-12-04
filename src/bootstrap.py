@@ -5,12 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import os
-import sys
 from collections.abc import Sequence
-
-# On Linux, keep standard ESC+<key> Alt sequences; on macOS keep Kitty protocol for Shift+Enter & Cmd+<key>
-if sys.platform.startswith("linux"):
-    os.environ.setdefault("TEXTUAL_DISABLE_KITTY_KEY", "1")
 
 from siopechat_backend import SiopeBackend
 

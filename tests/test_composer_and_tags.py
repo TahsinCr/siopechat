@@ -449,8 +449,14 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
             wVirtualKeyCode=0x58,
             dwControlKeyState=0x0008,
         )
+        shift_enter_rec = SimpleNamespace(
+            uChar=SimpleNamespace(UnicodeChar="\r"),
+            wVirtualKeyCode=0x0D,
+            dwControlKeyState=0x0010,
+        )
         self.assertEqual(_extract_win32_char(esc_rec), "\x1b")
         self.assertEqual(_extract_win32_char(ctrl_x_rec), "\x18")
+        self.assertEqual(_extract_win32_char(shift_enter_rec), "\x1b[13;2u")
         self.assertTrue(_has_incomplete_escape(["\x1b", "[", "2", "7", ";", "1", "2", "9"]))
         self.assertFalse(_has_incomplete_escape(["\x1b", "[", "2", "7", ";", "1", "2", "9", "u"]))
 

@@ -25,10 +25,13 @@ def _has_incomplete_escape(buf: list[str]) -> bool:
 
 def _extract_win32_char(ke: object) -> str:
     ch = getattr(getattr(ke, "uChar", None), "UnicodeChar", "") or ""
-    if ch and ch != "\x00":
-        return ch
     vk = int(getattr(ke, "wVirtualKeyCode", 0) or 0)
     ctrl_state = int(getattr(ke, "dwControlKeyState", 0) or 0)
+    # SHIFT_PRESSED (0x0010) + VK_RETURN (0x0D) -> emit Kitty CSI-u Shift+Enter so it never submits
+    if vk == 0x0D and ch in ("\r", "\n", "\x00", "") and (ctrl_state & 0x0010):
+        return "\x1b[13;2u"
+    if ch and ch != "\x00":
+        return ch
     if vk == 0x1B:
         return "\x1b"
     # LEFT_CTRL_PRESSED (0x0008) | RIGHT_CTRL_PRESSED (0x0004)
