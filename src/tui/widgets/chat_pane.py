@@ -820,11 +820,9 @@ class ChatPaneView(Vertical):
             )
 
         def _apply_lines_and_scroll() -> None:
+            old_line_count = len(self._body._lines)
             self._body.set_lines(all_lines, width=body_w, keep_prefix=keep_prefix)
-            new_virtual_h = max(1, len(all_lines))
-            height_changed = self._scroller.virtual_size.height != new_virtual_h
-            if height_changed:
-                self._scroller.virtual_size = Size(self._scroller.virtual_size.width, new_virtual_h)
+            height_changed = len(all_lines) != old_line_count
 
             # Scroll to top for cards; follow selected turn on selection change; else preserve anchor
             if card is not None and not turns:

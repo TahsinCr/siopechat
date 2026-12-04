@@ -21,6 +21,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Fixed
 
+- Stop pre-mutating `_scroller.virtual_size` inside `ChatPaneView` before Textual's layout pass so `_scroll_update()` always runs, keeping the vertical scrollbar visible and scrollable when a chat grows beyond the viewport height.
 - Fix windowed chat ordinal collisions on send, guard `evict()` against temporary `pane_*` keys and active pane streams, clean up unconfirmed `pending_u_` prompts on failed new-chat streams, allow double-`Esc` cancellation for all active streams, reset pane state when switching accounts, guard cold project caches in `handle_backend_event()`, reap clipboard subprocesses, and preserve `_follow_bottom` across grid rebuilds.
 - Cancel active pane streams cleanly (by both `chat_id` and `pane_id`) before starting a new send, guard `StreamManager` against stale generation updates, refresh UI on stream errors, and handle `editing_turn_index` when `editing_ai_msg_id` is `None` so editing or cancelling (`Esc`) an unanswered turn never gets stuck.
 - Clear `project_id` and `project_name` unconditionally on `/chat-new` (`Ctrl+T`) so creating a new chat after a project chat does not inherit the previous project.
