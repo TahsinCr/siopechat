@@ -8,6 +8,12 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-04
+
+### Changed
+
+- Require `siopechat-backend>=1.1.1,<2` (protecting open/streaming chats from sync pruning and preventing `FOREIGN KEY constraint failed` errors).
+
 ### Fixed
 
 - Remove the `uv` build dependency from `siopechat.rb` and use `python@3.12`'s built-in `venv` and `pip` so Homebrew installs do not trigger Rust/LLVM source builds on Intel Macs.
