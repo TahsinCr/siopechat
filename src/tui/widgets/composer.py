@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import sys
 import time
 from collections.abc import Callable
 from typing import Any
@@ -340,6 +341,26 @@ class ComposerWidget(TextArea):
             event.stop()
             return
 
+        # Word deletion in composer (including \x08 / ctrl+h / modifyOtherKeys sent for Ctrl+Backspace)
+        is_ctrl_backspace = key in {
+            "ctrl+backspace",
+            "ctrl+h",
+            "alt+backspace",
+            "ctrl+\x08",
+            "ctrl+\x7f",
+        } or (
+            sys.platform != "win32"
+            and not getattr(self.app, "is_headless", False)
+            and key == "backspace"
+            and event.character == "\x08"
+        )
+        if is_ctrl_backspace:
+            self.action_delete_word_left()
+            self._rebuild_highlights()
+            event.prevent_default()
+            event.stop()
+            return
+
         # Atomic `@tag` deletion on Backspace/Delete anywhere inside an accepted atom
         if key in {"backspace", "delete"}:
             cursor = self.cursor_offset_index()
@@ -369,6 +390,9 @@ class ComposerWidget(TextArea):
                 "right",
                 "backspace",
                 "ctrl+backspace",
+                "ctrl+h",
+                "ctrl+\x08",
+                "ctrl+\x7f",
                 "alt+backspace",
                 "delete",
                 "ctrl+delete",
@@ -395,13 +419,6 @@ class ComposerWidget(TextArea):
             event.stop()
             return
 
-        # Word deletion in composer (including ctrl+h sent by legacy terminals for Ctrl+Backspace)
-        if key in {"ctrl+backspace", "ctrl+h", "alt+backspace"}:
-            self.action_delete_word_left()
-            self._rebuild_highlights()
-            event.prevent_default()
-            event.stop()
-            return
         if key in {"ctrl+delete", "alt+delete"}:
             self.action_delete_word_right()
             self._rebuild_highlights()
