@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import textwrap
 from bisect import bisect_right
 
 from rich.segment import Segment
@@ -27,7 +26,15 @@ from ..markdown import (
 )
 from ..mascot import MascotRenderer
 from ..state import PaneState
-from ..theme import PROVIDERS, Theme, rich_style
+from ..theme import Theme, rich_style
+from .chat_renderer import (
+    TurnCache,
+    build_loading_lines,
+    build_pane_header_text,
+    build_turn_cache_key,
+    build_welcome_lines,
+    precompute_turns_for_pane,
+)
 
 
 class ChatBodyView(Widget):
@@ -265,88 +272,14 @@ class _PaneScroller(VerticalScroll):
             pane._on_scroller_y_changed(new_value)
 
 
-TurnCache = dict[
-    tuple[object, ...],
-    tuple[MessageRecord | None, list[MessageRecord], list[Text]],
+__all__ = [
+    "ChatBodyView",
+    "ChatPaneView",
+    "TurnCache",
+    "TurnMinimap",
+    "build_turn_cache_key",
+    "precompute_turns_for_pane",
 ]
-
-
-def build_turn_cache_key(
-    idx: int,
-    u_msg: MessageRecord | None,
-    ai_msgs: list[MessageRecord],
-    *,
-    col_width: int,
-    left_pad: int,
-    theme_name: str,
-    provider: str,
-    selected: bool,
-    collapse_prompts: bool,
-    show_thinking: bool,
-) -> tuple[object, ...]:
-    return (
-        idx,
-        id(u_msg),
-        tuple(map(id, ai_msgs)),
-        col_width,
-        left_pad,
-        theme_name,
-        provider,
-        selected,
-        collapse_prompts,
-        show_thinking,
-    )
-
-
-def precompute_turns_for_pane(
-    turns: list[tuple[MessageRecord | None, list[MessageRecord]]],
-    *,
-    col_width: int,
-    left_pad: int,
-    theme: Theme,
-    provider: str,
-    collapse_prompts: bool,
-    show_thinking: bool,
-    thinking_label: str,
-    expand_hint: str,
-    collapse_hint: str,
-    indices: list[int] | None = None,
-    selected_turn_index: int | None = None,
-) -> TurnCache:
-    """Pure-Python turn rendering helper safe to execute inside asyncio.to_thread."""
-    cache: TurnCache = {}
-    target_indices = indices if indices is not None else list(range(len(turns)))
-    for idx in target_indices:
-        u_msg, ai_msgs = turns[idx]
-        is_sel = selected_turn_index == idx
-        key = build_turn_cache_key(
-            idx,
-            u_msg,
-            ai_msgs,
-            col_width=col_width,
-            left_pad=left_pad,
-            theme_name=theme.name,
-            provider=provider,
-            selected=is_sel,
-            collapse_prompts=collapse_prompts,
-            show_thinking=show_thinking,
-        )
-        turn_lines = render_turn_pair_lines(
-            idx,
-            u_msg,
-            ai_msgs,
-            col_width,
-            theme,
-            provider=provider,
-            selected=is_sel,
-            collapse_prompts=collapse_prompts,
-            show_thinking=show_thinking,
-            thinking_label=thinking_label,
-            expand_hint=expand_hint,
-            collapse_hint=collapse_hint,
-        )
-        cache[key] = (u_msg, ai_msgs, indent_lines(turn_lines, left_pad))
-    return cache
 
 
 class ChatPaneView(Vertical):
@@ -503,7 +436,7 @@ class ChatPaneView(Vertical):
     def _on_scroller_y_changed(self, new_y: float) -> None:
         if not self._programmatic_scroll:
             max_y = self._scroller.max_scroll_y
-            self._follow_bottom = max_y == 0 or new_y >= max(0, max_y - 3)
+            self._follow_bottom = max_y == 0 or new_y >= max_y
         sel_idx = self._last_state.selected_turn_index if self._last_state else None
         self._minimap.update_active_turn_for_scroll(new_y, selected_turn_index=sel_idx)
         if self._deferred_turn_indices and self._last_turn_offsets:
@@ -590,29 +523,16 @@ class ChatPaneView(Vertical):
                 else:
                     self.remove_class("pane-bordered-top")
                     self.remove_class("pane-bordered-top-focus")
-                hdr = Text()
-                hdr.append(
-                    " ● " if is_focused else " ○ ",
-                    style=rich_style(theme.accent if is_focused else theme.text_muted),
-                )
-                hdr.append(
-                    f"#{pane_index} ",
-                    style=rich_style(theme.accent_dim if is_focused else theme.text_muted),
-                )
-                if state.account_key and state.provider:
-                    icon, p_rgb = PROVIDERS.get(state.provider, ("●", theme.accent))
-                    hdr.append(f"{icon} ", style=rich_style(p_rgb))
-                title = state.chat_title or "New Chat"
-                hdr.append(
-                    title,
-                    style=rich_style(theme.text if is_focused else theme.text_dim, bold=is_focused),
-                )
-                if state.temporary:
-                    hdr.append(" ◌", style=rich_style(theme.warn))
-                if state.streaming:
-                    hdr.append(f" {spinner}", style=rich_style(theme.accent_bright))
                 self._header.display = True
-                self._header.update(hdr)
+                self._header.update(
+                    build_pane_header_text(
+                        state,
+                        theme,
+                        is_focused=is_focused,
+                        pane_index=pane_index,
+                        spinner=spinner,
+                    )
+                )
             else:
                 self.remove_class("pane-bordered")
                 self.remove_class("pane-bordered-focus")
@@ -690,23 +610,17 @@ class ChatPaneView(Vertical):
         # Loading indicator inside chat viewport when switching to a chat from DB or remote
         if is_loading:
             self._minimap.display = False
-            msg_key = (
-                "loading_from_db"
-                if state.loading_source == "db"
-                else "loading_branch"
-                if state.loading_source == "branch"
-                else "loading_from_remote"
+            self._body.set_lines(
+                build_loading_lines(
+                    state.loading_source,
+                    pane_w=pane_w,
+                    pane_h=pane_h,
+                    spinner=spinner,
+                    theme=theme,
+                    lang=lang,
+                ),
+                width=pane_w,
             )
-            load_line = Text()
-            load_line.append(f"{spinner} ", style=rich_style(theme.accent_bright))
-            load_line.append(lang.t(msg_key), style=rich_style(theme.text_dim, italic=True))
-            pad_top = max(0, (pane_h - 3) // 2)
-            pad_left = max(2, (pane_w - load_line.cell_len) // 2)
-            rows = [Text("") for _ in range(pad_top)]
-            centered = Text(" " * pad_left)
-            centered.append_text(load_line)
-            rows.append(centered)
-            self._body.set_lines(rows, width=pane_w)
             return
 
         # Start screen with centered side-by-side mascot when no turns AND no temporary card active
@@ -714,8 +628,11 @@ class ChatPaneView(Vertical):
             self.clear_chat_caches(chat_id=state.chat_id)
             self._minimap.display = False
             self._body.set_lines(
-                self._build_welcome_renderable(
+                build_welcome_lines(
                     state,
+                    theme=theme,
+                    lang=lang,
+                    mascot=self._mascot,
                     width=pane_w,
                     height=pane_h,
                     has_accounts=has_accounts,
@@ -929,14 +846,7 @@ class ChatPaneView(Vertical):
                 elif prev_max_scroll > 0:
                     _scroll_turn_anchored()
             elif state.selected_turn_index is None:
-                if chat_switched or (
-                    was_at_bottom
-                    and (
-                        height_changed
-                        or restored is not None
-                        or self._scroller.scroll_y < self._scroller.max_scroll_y
-                    )
-                ):
+                if chat_switched or (was_at_bottom and (height_changed or restored is not None)):
                     self._scroll_end_programmatic()
                     self.call_after_refresh(self._scroll_end_programmatic)
                 elif not was_at_bottom and prev_max_scroll > 0:
@@ -951,120 +861,3 @@ class ChatPaneView(Vertical):
             self._minimap.update_active_turn_for_scroll(
                 max(0, len(all_lines) - pane_h), selected_turn_index=state.selected_turn_index
             )
-
-    def _build_welcome_renderable(
-        self,
-        state: PaneState,
-        *,
-        width: int,
-        height: int,
-        has_accounts: bool,
-        frame_idx: int,
-    ) -> list[Text]:
-        theme = self._app_theme
-        lang = self._lang
-
-        title_line = Text()
-        title_line.append("SiopeChat", style=rich_style(theme.accent_bright, bold=True))
-        title_line.append("  v2.0", style=rich_style(theme.text_muted))
-
-        # Keep Zero Duplication Rule intact: do not repeat model/effort from bottom bar
-        meta_lines: list[Text] = []
-        if not has_accounts:
-            for ln in textwrap.wrap(lang.t("no_accounts_hint"), width=38):
-                meta_lines.append(Text(ln, style=rich_style(theme.warn)))
-        else:
-            if state.account_key:
-                short_acc = (
-                    state.account_key.split(":", 1)[-1]
-                    if ":" in state.account_key
-                    else state.account_key
-                )
-                acc_line = Text()
-                icon, p_rgb = PROVIDERS.get(state.provider, ("●", theme.accent))
-                acc_line.append(f"{icon} ", style=rich_style(p_rgb))
-                acc_line.append(short_acc, style=rich_style(theme.text_dim))
-                meta_lines.append(acc_line)
-            if state.project_name:
-                meta_lines.append(Text(f"◇ {state.project_name}", style=rich_style(theme.text_dim)))
-            if state.temporary:
-                meta_lines.append(Text("◌ Temp Chat", style=rich_style(theme.warn)))
-
-        def _hint_row(cmds: tuple[str, ...]) -> Text:
-            row = Text()
-            for idx, c in enumerate(cmds):
-                if idx > 0:
-                    row.append("  ")
-                row.append("/", style=rich_style(theme.accent_dim))
-                row.append(c, style=rich_style(theme.text_muted))
-            return row
-
-        hint_1 = _hint_row(("model", "chat-list", "project", "split"))
-        hint_2 = _hint_row(("theme", "sync", "account", "help"))
-
-        info_lines: list[Text] = [title_line, Text("")]
-        if meta_lines:
-            info_lines.extend(meta_lines)
-            info_lines.append(Text(""))
-        info_lines.extend([hint_1, hint_2])
-        info_w = max((ln.cell_len for ln in info_lines), default=20)
-
-        # Match tui_preview responsive step-down (hero -> compact -> mini badge)
-        mascot_size = self._mascot.size_for(width, height)
-        if mascot_size == "hero":
-            mw, mh = self._mascot.dimensions("hero")
-            if mw + 3 + info_w > width - 2 or mh > height:
-                mascot_size = self._mascot.size_for(min(width, 76), min(height, 20))
-        if mascot_size is not None:
-            mw, mh = self._mascot.dimensions(mascot_size)
-            if mw + 3 + info_w > width - 2 or mh > height:
-                mascot_size = None
-
-        content_lines: list[Text] = []
-        if mascot_size is not None:
-            m_lines = self._mascot.render_rich(frame_idx, theme.mascot, size=mascot_size)
-            mw, mh = self._mascot.dimensions(mascot_size)
-            block_h = max(mh, len(info_lines))
-            m_top = (block_h - mh) // 2
-            i_top = (block_h - len(info_lines)) // 2
-            gap = 3
-            total_w = mw + gap + info_w
-            left_pad = max(1, (width - total_w) // 2)
-
-            for r in range(block_h):
-                m_idx = r - m_top
-                i_idx = r - i_top
-                row = Text(" " * left_pad)
-                if 0 <= m_idx < mh:
-                    ml = m_lines[m_idx]
-                    row.append_text(ml)
-                    rem = max(0, mw - ml.cell_len)
-                    if rem:
-                        row.append(" " * rem)
-                else:
-                    row.append(" " * mw)
-                row.append(" " * gap)
-                if 0 <= i_idx < len(info_lines):
-                    row.append_text(info_lines[i_idx])
-                content_lines.append(row)
-        else:
-            compact_title = Text()
-            compact_title.append_text(self._mascot.mini_badge(frame_idx, theme.mascot))
-            compact_title.append("  ")
-            compact_title.append_text(title_line)
-            compact_lines = [compact_title, Text(""), *meta_lines]
-            if meta_lines:
-                compact_lines.append(Text(""))
-            compact_lines.extend([hint_1, hint_2])
-            block_w = min(
-                max(10, width - 2), max((ln.cell_len for ln in compact_lines), default=10)
-            )
-            left_pad = max(1, (width - block_w) // 2)
-            for ln in compact_lines:
-                row = Text(" " * left_pad)
-                row.append_text(ln)
-                content_lines.append(row)
-
-        top_pad = max(0, (height - len(content_lines)) // 2)
-        final_lines = [Text("") for _ in range(top_pad)] + content_lines
-        return final_lines

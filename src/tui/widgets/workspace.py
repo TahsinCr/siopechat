@@ -33,7 +33,7 @@ class WorkspaceGrid(Container):
         for pid, old_view in self.pane_views.items():
             prev_max = old_view._scroller.max_scroll_y
             old_y = old_view._scroller.scroll_y
-            was_bot = prev_max == 0 or old_y >= max(0, prev_max - 3)
+            was_bot = old_view._follow_bottom or prev_max == 0 or old_y >= max(0, prev_max - 3)
             snapshots[pid] = {
                 "turn_cache": old_view._turn_cache,
                 "last_turn_lines": old_view._last_turn_lines,
