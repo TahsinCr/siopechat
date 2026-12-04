@@ -100,20 +100,23 @@ class ActionsController:
             app.notify_toast(f"Unbound: {prefix} {nk}")
             return True
 
-        if nk == CHORD_PREFIX:
+        if nk in {CHORD_PREFIX, "super+x"}:
             app._chord_prefix = CHORD_PREFIX
             app._sync_chrome_only()
             return True
 
-        bound = locked_action_for_key(nk)
-        if bound is not None and bound not in _SYSTEM_LOCKED_ACTIONS:
-            self.dispatch_bound_action(bound)
-            return True
-        bound = app.shortcuts.action_for_key(nk)
-        if bound is None:
-            return False
-        self.dispatch_bound_action(bound)
-        return True
+        candidates = (nk, f"ctrl+{nk[6:]}") if nk.startswith("super+") else (nk,)
+        for cand in candidates:
+            bound = locked_action_for_key(cand)
+            if bound is not None and bound not in _SYSTEM_LOCKED_ACTIONS:
+                self.dispatch_bound_action(bound)
+                return True
+        for cand in candidates:
+            bound = app.shortcuts.action_for_key(cand)
+            if bound is not None:
+                self.dispatch_bound_action(bound)
+                return True
+        return False
 
     async def step_effort(
         self, *, index: int | None = None, delta: int = 0, cycle: bool = False
@@ -319,7 +322,7 @@ class ActionsController:
             await app.action_quit()
             return
 
-        if key == "ctrl+c":
+        if key in {"ctrl+c", "super+c"}:
             self.handle_copy_key()
             event.prevent_default()
             event.stop()
@@ -357,21 +360,26 @@ class ActionsController:
                 event.stop()
                 return
 
-        if app._chord_prefix is not None or normalize_key(key) == CHORD_PREFIX:
+        nk = normalize_key(key)
+        if app._chord_prefix is not None or nk in {CHORD_PREFIX, "super+x"}:
             event.prevent_default()
             event.stop()
             self.dispatch_bound_shortcut_from_composer(key)
             return
 
-        locked = locked_action_for_key(key)
-        if locked is not None and locked not in _SYSTEM_LOCKED_ACTIONS:
-            event.prevent_default()
-            event.stop()
-            self.dispatch_bound_action(locked)
-            return
+        candidates = (nk, f"ctrl+{nk[6:]}") if nk.startswith("super+") else (nk,)
+        for cand in candidates:
+            locked = locked_action_for_key(cand)
+            if locked is not None and locked not in _SYSTEM_LOCKED_ACTIONS:
+                event.prevent_default()
+                event.stop()
+                self.dispatch_bound_action(locked)
+                return
 
-        bound = app.shortcuts.action_for_key(key)
-        if bound is not None:
-            event.prevent_default()
-            event.stop()
-            self.dispatch_bound_action(bound)
+        for cand in candidates:
+            bound = app.shortcuts.action_for_key(cand)
+            if bound is not None:
+                event.prevent_default()
+                event.stop()
+                self.dispatch_bound_action(bound)
+                return

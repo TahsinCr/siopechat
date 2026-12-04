@@ -1,12 +1,44 @@
-"""Windows console input fix for Textual Kitty/VT sequences (Esc, Ctrl+X)."""
+"""Windows console input fix for Textual Kitty/VT sequences (Esc, Ctrl+X, Shift+Enter)."""
 
 from __future__ import annotations
 
 import sys
 
 
+def _has_incomplete_escape(buf: list[str]) -> bool:
+    if not buf:
+        return False
+    if buf[-1] == "\x1b":
+        return True
+    text = "".join(buf)
+    esc_idx = text.rfind("\x1b")
+    if esc_idx < 0:
+        return False
+    tail = text[esc_idx + 1 :]
+    if not tail:
+        return True
+    if tail[0] == "[":
+        # CSI sequence ends with a byte in 0x40..0x7E ('@'..'~')
+        return not any(0x40 <= ord(c) <= 0x7E for c in tail[1:])
+    return False
+
+
+def _extract_win32_char(ke: object) -> str:
+    ch = getattr(getattr(ke, "uChar", None), "UnicodeChar", "") or ""
+    if ch and ch != "\x00":
+        return ch
+    vk = int(getattr(ke, "wVirtualKeyCode", 0) or 0)
+    ctrl_state = int(getattr(ke, "dwControlKeyState", 0) or 0)
+    if vk == 0x1B:
+        return "\x1b"
+    # LEFT_CTRL_PRESSED (0x0008) | RIGHT_CTRL_PRESSED (0x0004)
+    if (ctrl_state & 0x000C) and 0x41 <= vk <= 0x5A:
+        return chr(vk - 0x40)
+    return ""
+
+
 def install_win32_vt_escape_fix() -> None:
-    """Prevent Textual's win32 EventMonitor from dropping ESC/VT bytes when NumLock/Ctrl is active."""
+    """Prevent Textual's win32 EventMonitor from dropping/splitting ESC, Ctrl+*, and CSI-u keys."""
     if sys.platform != "win32":
         return
 
@@ -35,22 +67,27 @@ def install_win32_vt_escape_fix() -> None:
                     self.process_event(event)
                 if win32.wait_for_handles([hIn], 100) is None:
                     continue
-                read_console(hIn, byref(input_records), max_events, byref(read_count))
+
                 del keys[:]
                 new_size: tuple[int, int] | None = None
-                for rec in input_records[: read_count.value]:
-                    if rec.EventType == key_event_type:
-                        ke = rec.Event.KeyEvent
-                        if ke.bKeyDown:
-                            ch = ke.uChar.UnicodeChar
-                            # Only skip null/empty key events; keep ESC and VT sequence bytes
-                            # even when wVirtualKeyCode == 0 and NumLock/Ctrl sets dwControlKeyState.
-                            if not ch or ch == "\x00":
-                                continue
-                            append_key(ch)
-                    elif rec.EventType == resize_event_type:
-                        sz = rec.Event.WindowBufferSizeEvent.dwSize
-                        new_size = (sz.X, sz.Y)
+
+                while True:
+                    read_console(hIn, byref(input_records), max_events, byref(read_count))
+                    for rec in input_records[: read_count.value]:
+                        if rec.EventType == key_event_type:
+                            ke = rec.Event.KeyEvent
+                            if ke.bKeyDown:
+                                ch = _extract_win32_char(ke)
+                                if ch:
+                                    append_key(ch)
+                        elif rec.EventType == resize_event_type:
+                            sz = rec.Event.WindowBufferSizeEvent.dwSize
+                            new_size = (sz.X, sz.Y)
+                    if not _has_incomplete_escape(keys):
+                        break
+                    if win32.wait_for_handles([hIn], 15) is None:
+                        break
+
                 if keys:
                     decoded = "".join(keys).encode("utf-16", "surrogatepass").decode("utf-16")
                     for event in parser.feed(decoded):

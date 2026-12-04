@@ -329,14 +329,20 @@ class ComposerWidget(TextArea):
                 event.stop()
                 return
 
-        # Standard Ctrl+A / Ctrl+C / Ctrl+V
-        if key == "ctrl+a":
+        # Standard Ctrl+A / Ctrl+C (and macOS Command+A / Command+C)
+        if key in {"ctrl+a", "super+a"}:
             self.select_all()
             event.prevent_default()
             event.stop()
             return
-        if key == "ctrl+c":
+        if key in {"ctrl+c", "super+c"}:
             self._on_copy_key()
+            event.prevent_default()
+            event.stop()
+            return
+        if key == "super+v" and hasattr(self, "action_paste"):
+            self.action_paste()
+            self._rebuild_highlights()
             event.prevent_default()
             event.stop()
             return
@@ -400,6 +406,10 @@ class ComposerWidget(TextArea):
                 "ctrl+a",
                 "ctrl+c",
                 "ctrl+v",
+                "super+a",
+                "super+c",
+                "super+v",
+                "super+enter",
                 "escape",
             }
             and self._on_shortcut_key(key)
@@ -408,10 +418,11 @@ class ComposerWidget(TextArea):
             event.stop()
             return
 
-        # Never leak normal Alt/Meta keystrokes into text input (AltGr sends direct chars without alt+/meta+)
-        if key.startswith(("alt+", "meta+")) and key not in {
+        # Never leak normal Alt/Meta/Super keystrokes into text input (AltGr sends direct chars without alt+/meta+)
+        if key.startswith(("alt+", "meta+", "super+")) and key not in {
             "alt+enter",
             "meta+enter",
+            "super+enter",
             "alt+backspace",
             "alt+delete",
         }:
@@ -467,8 +478,8 @@ class ComposerWidget(TextArea):
             event.stop()
             return
 
-        # Newline via Shift+Enter or Alt+Enter; plain Enter submits
-        if key in {"shift+enter", "alt+enter"}:
+        # Newline via Shift+Enter, Alt+Enter, or Command+Enter; plain Enter submits
+        if key in {"shift+enter", "alt+enter", "super+enter"}:
             self.insert("\n")
             self._rebuild_highlights()
             event.prevent_default()

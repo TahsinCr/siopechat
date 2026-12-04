@@ -8,6 +8,16 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+## [2.1.4] - 2026-12-04
+
+### Added
+
+- Support macOS `Command` (`super+<key>`) aliases alongside `Ctrl+<key>` for shortcuts, copy/paste/select-all, `Cmd+X` chords, and `Cmd+Enter` newline, and keep Kitty keyboard protocol enabled on macOS so `Shift+Enter` and `Command` shortcuts work in supported terminals.
+
+### Fixed
+
+- Harden Windows `win32.EventMonitor` input handling (`_win32_keys.py`) to restore `ESC` and `Ctrl+A..Z` bytes when `wVirtualKeyCode` / `dwControlKeyState` drops them and drain split CSI-u escape sequences (`[27;129u`, `[120;133u`, `[13;130u`) atomically.
+
 ## [2.1.3] - 2026-12-04
 
 ### Fixed

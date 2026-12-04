@@ -430,6 +430,30 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.pause()
                     self.assertEqual(app.composer.text, " gamma")
 
+    def test_win32_keys_and_command_shortcut_normalization(self) -> None:
+        from types import SimpleNamespace
+
+        from tui._win32_keys import _extract_win32_char, _has_incomplete_escape
+        from tui.shortcuts import normalize_key
+
+        self.assertEqual(normalize_key("cmd+x"), "super+x")
+        self.assertEqual(normalize_key("command+shift+c"), "shift+super+c")
+
+        esc_rec = SimpleNamespace(
+            uChar=SimpleNamespace(UnicodeChar="\x00"),
+            wVirtualKeyCode=0x1B,
+            dwControlKeyState=0x0020,
+        )
+        ctrl_x_rec = SimpleNamespace(
+            uChar=SimpleNamespace(UnicodeChar="\x00"),
+            wVirtualKeyCode=0x58,
+            dwControlKeyState=0x0008,
+        )
+        self.assertEqual(_extract_win32_char(esc_rec), "\x1b")
+        self.assertEqual(_extract_win32_char(ctrl_x_rec), "\x18")
+        self.assertTrue(_has_incomplete_escape(["\x1b", "[", "2", "7", ";", "1", "2", "9"]))
+        self.assertFalse(_has_incomplete_escape(["\x1b", "[", "2", "7", ";", "1", "2", "9", "u"]))
+
 
 if __name__ == "__main__":
     unittest.main()

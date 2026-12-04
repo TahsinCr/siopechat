@@ -105,6 +105,8 @@ def _normalize_single_key(key: str) -> str:
         "control": "ctrl",
         "option": "alt",
         "meta": "alt",
+        "cmd": "super",
+        "command": "super",
         "\\": "backslash",
         "-": "minus",
         '"': "quotation_mark",
@@ -112,8 +114,8 @@ def _normalize_single_key(key: str) -> str:
         "quotedbl": "quotation_mark",
     }
     norm = [alias.get(p, p) for p in parts]
-    modifiers = sorted([p for p in norm if p in {"ctrl", "alt", "shift"}])
-    rest = [p for p in norm if p not in {"ctrl", "alt", "shift"}]
+    modifiers = sorted([p for p in norm if p in {"ctrl", "alt", "shift", "super"}])
+    rest = [p for p in norm if p not in {"ctrl", "alt", "shift", "super"}]
     if not rest:
         return ""
     return "+".join(modifiers + rest)
