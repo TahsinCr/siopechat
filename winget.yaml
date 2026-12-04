@@ -1,6 +1,6 @@
 # Winget manifest template (submit via `wingetcreate new` or `wingetcreate update` to microsoft/winget-pkgs)
 PackageIdentifier: TahsinCr.SiopeChat
-PackageVersion: 2.0.0
+PackageVersion: 2.1.0
 PackageLocale: en-US
 Publisher: TahsinCr
 PublisherUrl: https://github.com/TahsinCr
@@ -12,8 +12,8 @@ Installers:
   - Architecture: x64
     InstallerType: msi
     Scope: user
-    InstallerUrl: https://github.com/TahsinCr/siopechat/releases/download/v2.0.0/siopechat-2.0.0-win-x64.msi
-    InstallerSha256: 6E725A3F159D74B3DD3344449B1D07AFDC9F502E0860B48A6D9B6C0D96
+    InstallerUrl: https://github.com/TahsinCr/siopechat/releases/download/v2.1.0/siopechat-2.1.0-win-x64.msi
+    InstallerSha256: REPLACE_WITH_MSI_SHA256
     Commands:
       - siopechat
 ManifestType: singleton

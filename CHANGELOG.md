@@ -8,12 +8,21 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-04
+
 ### Added
 
 - Add `/project-chat-new <project> [title]` (`Ctrl+P`) to start a new chat directly inside a project before sending the first message, and move `/chat-temp` to `Ctrl+X t`.
 
+### Changed
+
+- Split `SiopeApp`, slash command handlers, autocomplete builders, markdown rendering, and chat pane rendering into focused domain modules (`tui.controllers`, `tui.commands.handlers`, `tui.commands.completer`, `tui.markdown`, and `tui.widgets.chat_renderer`), and centralize pane lifecycle transitions on `PaneState`.
+- Batch off-thread turn precomputation per pane, update theme/language views in place without rebuilding the workspace grid, route toast notifications through `_sync_chrome_only()`, and prefer cached model lookups when switching effort or accounts.
+
 ### Fixed
 
+- Fix windowed chat ordinal collisions on send, guard `evict()` against temporary `pane_*` keys and active pane streams, clean up unconfirmed `pending_u_` prompts on failed new-chat streams, allow double-`Esc` cancellation for all active streams, reset pane state when switching accounts, guard cold project caches in `handle_backend_event()`, reap clipboard subprocesses, and preserve `_follow_bottom` across grid rebuilds.
+- Cancel active pane streams cleanly (by both `chat_id` and `pane_id`) before starting a new send, guard `StreamManager` against stale generation updates, refresh UI on stream errors, and handle `editing_turn_index` when `editing_ai_msg_id` is `None` so editing or cancelling (`Esc`) an unanswered turn never gets stuck.
 - Clear `project_id` and `project_name` unconditionally on `/chat-new` (`Ctrl+T`) so creating a new chat after a project chat does not inherit the previous project.
 - Support `Ctrl+Backspace`, `Ctrl+H` (legacy terminal `Ctrl+Backspace`), `Alt+Backspace`, `Ctrl+Delete`, and `Alt+Delete` word deletion in the composer.
 - Keep auto-scrolling to the bottom during streaming (including the first prompt in a new chat and large multi-line chunks) whenever the user has not manually scrolled up (`_follow_bottom` tracking in `ChatPaneView`).
@@ -25,18 +34,19 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Added
 
-- **Textual Split-Pane TUI & Workspace**: Rebuild `main` from scratch on **Textual** (`textual>=3,<9`) backed by **SiopeChat Backend** (`siopechat-backend>=1.0.1,<2`), **FlowCoord** (`flowcoord>=1.0.0,<2`), and **orjson** (`orjson>=3.10,<4`), preserving the legacy v1 (`prompt_toolkit`) codebase on the `v1` branch (`ed233b1`). Support up to 9 N-ary horizontal/vertical split panes with continuous T-junction borders, `Ctrl+X 1..9` / `Alt+Arrow` focus navigation, `Ctrl+B` scrollable right sidebar, 9 built-in themes, EN/TR/RU localization, and workspace restore on restart.
-- **Branching, Sync & Live Streaming Controls**: Add `/chat-sync` for active-chat background sync, `/branch-split` to branch any turn into a side-by-side pane without interrupting active streams, and non-blocking `ctrl+s` selection, `/edit`, `/retry`, and `/branch` during active streams.
-- **Turn Actions, Minimap & Inspector**: Add clickable turn minimap, page scrolling, `/chat-top` / `/chat-bottom` / `/chat-prev` / `/chat-next` / `/chat-close`, interactive prompt editing, provider-scoped turn actions, and sidebar inspection for chat/turn details, sources, artifacts, token/duration metrics, activity sparklines, and compact tool summaries.
-- **Projects, Pickers & Composer**: Add project details, project-scoped chat pickers, cross-account global pickers, model/effort restore on chat reopen, composer input history, indentation, backtick arguments, highlighted `@tags`, and automatic multiline height.
-- **Packaging, Distribution & Update Pipeline**: Add `tui.__version__` dynamic package versioning, background startup update checks, `/update` details card with `/update apply` self-upgrade (`uv_tool`, `pipx`, POSIX `pip`), CI/CodeQL + PyPI OIDC Trusted Publishing (`release.yml`), automated Windows x64 `.msi` builds (embedded standalone Python 3.12 + WiX v5 via `siopechat.wxs`), and root packaging definitions for AUR (`PKGBUILD`), Homebrew (`siopechat.rb`), and Winget (`winget.yaml`).
+- Rebuild `main` from scratch on Textual (`textual>=3,<9`) backed by `siopechat-backend>=1.0.1,<2`, `flowcoord>=1.0.0,<2`, and `orjson>=3.10,<4`, preserving the legacy v1 (`prompt_toolkit`) codebase on the `v1` branch (`ed233b1`).
+- Support up to 9 N-ary horizontal/vertical split panes with continuous T-junction borders, `Ctrl+X 1..9` and `Alt+Arrow` focus navigation, `Ctrl+B` scrollable right sidebar, 9 built-in themes, EN/TR/RU localization, and workspace restore on restart.
+- Add `/chat-sync` for active-chat background sync, `/branch-split` to branch any turn into a side-by-side pane without interrupting active streams, and non-blocking `ctrl+s` selection, `/edit`, `/retry`, and `/branch` during active streams.
+- Add clickable turn minimap, page scrolling, `/chat-top`, `/chat-bottom`, `/chat-prev`, `/chat-next`, `/chat-close`, interactive prompt editing, provider-scoped turn actions, and sidebar inspection for chat/turn details, sources, artifacts, token/duration metrics, activity sparklines, and compact tool summaries.
+- Add project details, project-scoped chat pickers, cross-account global pickers, model/effort restore on chat reopen, composer input history, indentation, backtick arguments, highlighted `@tags`, and automatic multiline height.
+- Add `tui.__version__` dynamic package versioning, background startup update checks, `/update` details card with `/update apply` self-upgrade (`uv_tool`, `pipx`, POSIX `pip`), CI/CodeQL + PyPI OIDC Trusted Publishing (`release.yml`), automated Windows x64 `.msi` builds (embedded standalone Python 3.12 + WiX v5 via `siopechat.wxs`), and root packaging definitions for AUR (`PKGBUILD`), Homebrew (`siopechat.rb`), and Winget (`winget.yaml`).
 
 ### Changed
 
-- **Dependencies & Architecture Separation**: Depend directly on `siopechat-backend>=1.0.1,<2` (which manages `webai-provider>=2.1.4,<3`, `SQLite`, `FlowEvent`, `FlowPipeline`, `platformdirs`, `SIOPECHAT_*` OS/portable paths, and `SIOPECHAT_INSTALL_METHOD` update detection) and remove redundant direct `webai-provider` and `exceptiongroup` dependencies from `siopechat`.
-- **Rendering & Stream Performance**: Optimize split/close, resize, sidebar toggle, and chat switching using `batch_update()`, `_layout_lock` serialization, viewport-windowed lazy turn rendering with scroll-triggered upgrades, adaptive ~45 ms stream pacing with preserved `tok/s` metrics, reuse of rendered prefix lines and mascot styles, and immediate cache cleanup (`_turn_cache`, `_last_turn_lines`) on chat switch or `/chat-close`.
-- **Rendering Fidelity**: Render Markdown with syntax-highlighted code blocks, tables, nested/task lists, strikethrough, and interleaved thinking/answer blocks while preserving active prompt lines during live updates.
-- **Catalogs & Sync**: Show local SQLite history immediately before model catalogs resolve, indicate archive/provider/branch loading states, and share/reuse completion catalogs across short and full pickers via backend events.
+- Depend directly on `siopechat-backend>=1.0.1,<2` (which manages `webai-provider>=2.1.4,<3`, `SQLite`, `FlowEvent`, `FlowPipeline`, `platformdirs`, `SIOPECHAT_*` OS/portable paths, and `SIOPECHAT_INSTALL_METHOD` update detection) and remove redundant direct `webai-provider` and `exceptiongroup` dependencies from `siopechat`.
+- Optimize split/close, resize, sidebar toggle, and chat switching using `batch_update()`, `_layout_lock` serialization, viewport-windowed lazy turn rendering with scroll-triggered upgrades, adaptive ~45 ms stream pacing with preserved `tok/s` metrics, reuse of rendered prefix lines and mascot styles, and immediate cache cleanup (`_turn_cache`, `_last_turn_lines`) on chat switch or `/chat-close`.
+- Render Markdown with syntax-highlighted code blocks, tables, nested/task lists, strikethrough, and interleaved thinking/answer blocks while preserving active prompt lines during live updates.
+- Show local SQLite history immediately before model catalogs resolve, indicate archive/provider/branch loading states, and share/reuse completion catalogs across short and full pickers via backend events.
 
 ### Fixed
 
