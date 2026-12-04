@@ -127,7 +127,7 @@ SiopeChat stores history and metadata in `siopechat.sqlite3` under your operatin
 
 ## Dependencies
 
-- [SiopeChat Backend][siopechat-backend] · Async application services, SQLite WAL archive, OS paths, and update checks (powered by [WebAI Provider][webai-provider])
+- [SiopeChat Backend][siopechat-backend] · Async application services, SQLite WAL archive, OS paths, and update checks
 - [Textual][textual] · Split-pane terminal interface, keyboard shortcuts, mouse selection, and Markdown rendering
 - [FlowCoord][flowcoord] · Background task scopes and lifecycle coordination
 - [orjson][orjson] · Fast JSON serialization for configuration, localization, and exports
@@ -146,8 +146,6 @@ SiopeChat stores history and metadata in `siopechat.sqlite3` under your operatin
 [releases]: https://github.com/TahsinCr/siopechat/releases/latest
 [license]: LICENSE
 [siopechat-backend]: https://github.com/TahsinCr/siopechat-backend
-[webai-provider-pypi]: https://pypi.org/project/webai-provider/2.1.4/
-[webai-provider]: https://github.com/TahsinCr/webai-provider
 [textual]: https://github.com/Textualize/textual
 [flowcoord]: https://github.com/TahsinCr/python-flowcoord
 [orjson]: https://github.com/ijl/orjson

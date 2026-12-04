@@ -127,7 +127,7 @@ SiopeChat хранит историю и метаданные в `siopechat.sqli
 
 ## Зависимости
 
-- [SiopeChat Backend][siopechat-backend] · Асинхронные сервисы приложения, архив SQLite WAL, системные каталоги и проверка обновлений (на базе [WebAI Provider][webai-provider])
+- [SiopeChat Backend][siopechat-backend] · Асинхронные сервисы приложения, архив SQLite WAL, системные каталоги и проверка обновлений
 - [Textual][textual] · Многопанельный интерфейс терминала, сочетания клавиш, выделение мышью и отображение Markdown
 - [FlowCoord][flowcoord] · Области фоновых задач и координация жизненного цикла
 - [orjson][orjson] · Быстрая сериализация JSON для настроек, локализации и экспорта
@@ -146,8 +146,6 @@ SiopeChat хранит историю и метаданные в `siopechat.sqli
 [releases]: https://github.com/TahsinCr/siopechat/releases/latest
 [license]: LICENSE
 [siopechat-backend]: https://github.com/TahsinCr/siopechat-backend
-[webai-provider-pypi]: https://pypi.org/project/webai-provider/2.1.4/
-[webai-provider]: https://github.com/TahsinCr/webai-provider
 [textual]: https://github.com/Textualize/textual
 [flowcoord]: https://github.com/TahsinCr/python-flowcoord
 [orjson]: https://github.com/ijl/orjson

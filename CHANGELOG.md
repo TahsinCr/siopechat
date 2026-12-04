@@ -16,6 +16,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Changed
 
+- Update `siopechat-backend` dependency to `>=1.1.0,<2` (bringing `local_<uuid>` draft binding, WebAI remote-deleted chat pruning, and `webai-provider>=2.1.5` `gizmo_interaction` project chat creation).
 - Split `SiopeApp`, slash command handlers, autocomplete builders, markdown rendering, and chat pane rendering into focused domain modules (`tui.controllers`, `tui.commands.handlers`, `tui.commands.completer`, `tui.markdown`, and `tui.widgets.chat_renderer`), and centralize pane lifecycle transitions on `PaneState`.
 - Batch off-thread turn precomputation per pane, update theme/language views in place without rebuilding the workspace grid, route toast notifications through `_sync_chrome_only()`, prefer cached model lookups when switching effort or accounts, and remove the no-op `schedule_precreate_chat()` call from `/project-chat-new`.
 

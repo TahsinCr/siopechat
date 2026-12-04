@@ -127,7 +127,7 @@ SiopeChat geçmişi ve meta verileri işletim sisteminizin standart config/data/
 
 ## Bağımlılıklar
 
-- [SiopeChat Backend][siopechat-backend] · Asenkron uygulama servisleri, SQLite WAL arşivi, OS dizinleri ve güncelleme kontrolü ([WebAI Provider][webai-provider] altyapısıyla)
+- [SiopeChat Backend][siopechat-backend] · Asenkron uygulama servisleri, SQLite WAL arşivi, OS dizinleri ve güncelleme kontrolü
 - [Textual][textual] · Bölünmüş panel terminal arayüzü, klavye kısayolları, fare seçimi ve Markdown gösterimi
 - [FlowCoord][flowcoord] · Arka plan görev kapsamları ve yaşam döngüsü eşgüdümü
 - [orjson][orjson] · Ayarlar, dil dosyaları ve dışa aktarım için hızlı JSON serileştirme
@@ -146,8 +146,6 @@ SiopeChat geçmişi ve meta verileri işletim sisteminizin standart config/data/
 [releases]: https://github.com/TahsinCr/siopechat/releases/latest
 [license]: LICENSE
 [siopechat-backend]: https://github.com/TahsinCr/siopechat-backend
-[webai-provider-pypi]: https://pypi.org/project/webai-provider/2.1.4/
-[webai-provider]: https://github.com/TahsinCr/webai-provider
 [textual]: https://github.com/Textualize/textual
 [flowcoord]: https://github.com/TahsinCr/python-flowcoord
 [orjson]: https://github.com/ijl/orjson
