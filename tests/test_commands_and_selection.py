@@ -583,7 +583,7 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.press("ctrl+x", "o")
                     await pilot.pause()
                     self.assertEqual(app.composer.text, "/project-chat-open ")
-                    await pilot.press("ctrl+x", "t")
+                    await pilot.press("ctrl+p")
                     await pilot.pause()
                     self.assertEqual(app.composer.text, "/project-chat-new ")
                     await execute_command(app, "/project-chat-new DocsProj")

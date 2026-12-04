@@ -111,7 +111,8 @@ SiopeChat checks for new PyPI releases in the background on startup and notifies
 | Shortcut | Action |
 | --- | --- |
 | **Ctrl+N / Ctrl+E** | Select model or reasoning effort |
-| **Ctrl+O / Ctrl+T / Ctrl+P / Ctrl+W** | Open, new, temporary, or close chat |
+| **Ctrl+O / Ctrl+T / Ctrl+X t / Ctrl+W** | Open, new, temporary, or close chat |
+| **Ctrl+P** | Start a new chat inside a project |
 | **Ctrl+X h / Ctrl+X v / Ctrl+X w** | Split horizontally, vertically, or close pane |
 | **Ctrl+X 1..9 / Alt+Arrow** | Focus pane by number or direction |
 | **Ctrl+B** | Toggle right inspector sidebar |

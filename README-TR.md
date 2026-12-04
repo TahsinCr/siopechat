@@ -111,7 +111,8 @@ SiopeChat açılışta arka planda PyPI üzerinden yeni sürüm kontrolü yapar 
 | Kısayol | İşlem |
 | --- | --- |
 | **Ctrl+N / Ctrl+E** | Model veya düşünme eforu seçer |
-| **Ctrl+O / Ctrl+T / Ctrl+P / Ctrl+W** | Sohbet açar, yeni/geçici açar veya kapatır |
+| **Ctrl+O / Ctrl+T / Ctrl+X t / Ctrl+W** | Sohbet açar, yeni/geçici açar veya kapatır |
+| **Ctrl+P** | Bir proje içinde yeni sohbet başlatır |
 | **Ctrl+X h / Ctrl+X v / Ctrl+X w** | Yatay/dikey böler veya paneli kapatır |
 | **Ctrl+X 1..9 / Alt+Ok** | Numaraya veya yöne göre panele odaklanır |
 | **Ctrl+B** | Sağ detay kenar çubuğunu açar/kapar |
