@@ -1560,6 +1560,48 @@ async def _h_project_chat_open(app: SiopeApp, pane: PaneState, _cmd: str, args: 
     await app.load_chat_into_pane(pane.pane_id, match.id)
 
 
+async def _h_project_chat_new(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
+    if not args:
+        app.notify_toast("Usage: /project-chat-new <project> [title]")
+        return
+    proj = await _resolve_project(app, pane.account_key, args[0], all_accounts=True)
+    if proj is None:
+        app.notify_toast(f"Project not found: {args[0]}")
+        return
+    if pane.pending_create_task is not None and not pane.pending_create_task.done():
+        pane.pending_create_task.cancel()
+    pane.pending_create_task = None
+    if pane.loading_task is not None and not pane.loading_task.done():
+        pane.loading_task.cancel()
+    pane.loading_task = None
+    pane.loading_source = None
+    old_chat_id = pane.chat_id
+    if old_chat_id and not app.streams.is_streaming(old_chat_id):
+        app._spawn_bg(app.backend.chats.evict(old_chat_id))
+    if pane.account_key != proj.account_key:
+        accounts = await app.completion_cache.get_accounts(app.backend)
+        acc = next((a for a in accounts if a.key == proj.account_key), None)
+        pane.account_key = proj.account_key
+        pane.provider = acc.provider if acc is not None else ""
+        pane.model = None
+        pane.effort = None
+    pane.chat_id = None
+    pane.chat_title = " ".join(args[1:]) if len(args) > 1 else ""
+    pane.temporary = False
+    pane.project_id = proj.id
+    pane.project_name = proj.name
+    pane.messages.clear()
+    pane.clear_live_stream()
+    pane.has_older = False
+    pane.oldest_ordinal = None
+    pane.selected_turn_index = None
+    pane.pending_action = None
+    pane.pending_action_arg = ""
+    pane.ephemeral_card = None
+    app.sync_ui()
+    app.schedule_precreate_chat(pane)
+
+
 async def _h_project_create(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
     if not pane.account_key or not args:
         app.notify_toast("Usage: /project-create <name>")
@@ -1791,6 +1833,7 @@ HANDLERS: dict[str, CommandHandler] = {
     "project-info": _h_project_info,
     "project-chat-list": _h_project_chat_list,
     "project-chat-open": _h_project_chat_open,
+    "project-chat-new": _h_project_chat_new,
     "project-create": _h_project_create,
     "project-rename": _h_project_rename,
     "project-delete": _h_project_delete,

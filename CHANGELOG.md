@@ -8,6 +8,10 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+### Added
+
+- Add `/project-chat-new <project> [title]` (`Ctrl+X t`) to start a new chat directly inside a project before sending the first message.
+
 ### Fixed
 
 - Rewrite `README.md`, `README-TR.md`, and `README-RU.md` for v2 split-pane features, shortcuts, `siopechat.sqlite3` paths, Homebrew/Winget/MSI/PyPI install instructions, dynamic PyPI badge, and v2 dependencies, removing the outdated v1 screenshot asset (`assets/siopechat.png`).

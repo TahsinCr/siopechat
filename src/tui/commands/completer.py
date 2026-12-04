@@ -873,6 +873,7 @@ _ARG_COMPLETERS: dict[str, ArgCompleter] = {
     "project-info": _complete_project_cmd,
     "project-chat-list": _complete_project_cmd,
     "project-chat-open": _complete_project_chat_open,
+    "project-chat-new": _complete_project_cmd,
     "project-rename": _complete_project_cmd,
     "project-delete": _complete_project_cmd,
     "project-instructions": _complete_project_cmd,

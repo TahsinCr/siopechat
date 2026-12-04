@@ -67,6 +67,7 @@ DEFAULT_ACTION_SHORTCUTS: dict[str, str] = {
     "split-v": "ctrl+x v",
     "pane-close": "ctrl+x w",
     "project-chat-open": "ctrl+x o",
+    "project-chat-new": "ctrl+x t",
     "project-list": "ctrl+x p",
     "chat-top": "ctrl+x up",
     "chat-bottom": "ctrl+x down",
