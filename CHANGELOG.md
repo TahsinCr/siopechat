@@ -8,6 +8,13 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+## [2.1.3] - 2026-12-04
+
+### Fixed
+
+- Fix Windows `Esc` (`[27;129u`) and `Ctrl+X` Kitty/VT escape sequences being dropped when `NumLock`/`CapsLock`/`Ctrl` sets `dwControlKeyState` in Textual's `win32.EventMonitor`.
+- Require `siopechat-backend>=1.1.3,<2` fixing `AccountsService.auth_from_browser()` (`AttributeError` on `_list_sync_accounts` / `_accounts_cache`).
+
 ## [2.1.2] - 2026-12-04
 
 ### Added
