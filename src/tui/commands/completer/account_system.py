@@ -38,7 +38,13 @@ def _provider_options(ctx: ArgCtx) -> list[PickerOption]:
 
 async def _browser_options(ctx: ArgCtx) -> list[PickerOption]:
     profiles = await ctx.app.completion_cache.get_browser_profiles(ctx.app.backend)
-    discovered = [bp.family for bp in profiles if getattr(bp, "family", None)]
+    discovered = [
+        getattr(bp, "browser", None)
+        or getattr(bp, "cookie_backend", None)
+        or getattr(bp, "family", None)
+        for bp in profiles
+    ]
+    discovered = [str(b) for b in discovered if b and b != "chromium"]
     opts: list[PickerOption] = []
     if not ctx.q or "default".startswith(ctx.q):
         opts.append(
@@ -50,10 +56,60 @@ async def _browser_options(ctx: ArgCtx) -> list[PickerOption]:
             )
         )
     seen: set[str] = set()
-    for b in [*discovered, "chrome", "chromium", "brave", "edge", "firefox"]:
+    for b in [*discovered, "chrome", "chromium", "brave", "edge", "firefox", "arc", "safari"]:
         if b not in seen and (not ctx.q or ctx.q in b.lower()):
             seen.add(b)
             opts.append(PickerOption(id=b, label=b, detail="browser", payload=ctx.payload(b)))
+    return opts[:10]
+
+
+async def _profile_options(ctx: ArgCtx, browser: str | None) -> list[PickerOption]:
+    profiles = await ctx.app.completion_cache.get_browser_profiles(ctx.app.backend)
+    target_browser = (browser or "").strip().lower()
+    if target_browser in ("", "default", "auto", "__default_browser__"):
+        target_browser = ""
+    filtered = [
+        bp
+        for bp in profiles
+        if not target_browser
+        or (getattr(bp, "browser", "") or "").lower() == target_browser
+        or (getattr(bp, "cookie_backend", "") or "").lower() == target_browser
+        or (getattr(bp, "family", "") or "").lower() == target_browser
+    ]
+    opts: list[PickerOption] = []
+    if not ctx.q or "auto".startswith(ctx.q) or "all".startswith(ctx.q):
+        opts.append(
+            PickerOption(
+                id="__auto_profile__",
+                label="(auto / try all)",
+                detail="try profiles in order until found",
+                payload=ctx.prefix_only_payload(),
+            )
+        )
+    seen_ids: set[tuple[str, str]] = set()
+    for bp in filtered:
+        pid = str(getattr(bp, "profile_id", "default") or "default")
+        pname = str(getattr(bp, "profile_name", "") or pid)
+        bname = str(
+            getattr(bp, "browser", "")
+            or getattr(bp, "cookie_backend", "")
+            or getattr(bp, "family", "")
+        )
+        key = (bname, pid)
+        if key in seen_ids:
+            continue
+        seen_ids.add(key)
+        if ctx.q and ctx.q not in pid.lower() and ctx.q not in pname.lower():
+            continue
+        detail = f"{bname} · {pid}" + (" · default" if getattr(bp, "is_default", False) else "")
+        opts.append(
+            PickerOption(
+                id=pid,
+                label=pname,
+                detail=detail,
+                payload=ctx.payload(pid, quote_if_spaces=True),
+            )
+        )
     return opts[:10]
 
 
@@ -85,13 +141,33 @@ async def _complete_account_add_or_cookies(ctx: ArgCtx) -> PickerModel | None:
         if ctx.cmd_name == "account-cookies":
             return path_picker(ctx, title="/account-cookies file")
         return ctx.make_picker("/account-add browser (optional)", await _browser_options(ctx))
+    if ctx.arg_index == 3 and ctx.cmd_name == "account-add":
+        browser = ctx.prefix_tokens[2] if len(ctx.prefix_tokens) > 2 else None
+        return ctx.make_picker(
+            "/account-add profile (optional)", await _profile_options(ctx, browser)
+        )
     return None
 
 
 async def _complete_auth(ctx: ArgCtx) -> PickerModel | None:
-    if ctx.arg_index != 0:
-        return None
-    return ctx.make_picker("/auth provider (optional)", _provider_options(ctx))
+    if ctx.arg_index == 0:
+        opts = [
+            PickerOption(
+                id="all",
+                label="all",
+                detail="scan all providers across browser profiles",
+                payload=ctx.payload("all"),
+            )
+            for _ in (0,)
+            if not ctx.q or "all".startswith(ctx.q)
+        ] + _provider_options(ctx)
+        return ctx.make_picker("/auth provider (optional)", opts)
+    if ctx.arg_index == 1:
+        return ctx.make_picker("/auth browser (optional)", await _browser_options(ctx))
+    if ctx.arg_index == 2:
+        browser = ctx.prefix_tokens[1] if len(ctx.prefix_tokens) > 1 else None
+        return ctx.make_picker("/auth profile (optional)", await _profile_options(ctx, browser))
+    return None
 
 
 async def _complete_model(ctx: ArgCtx) -> PickerModel | None:

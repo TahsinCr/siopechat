@@ -196,14 +196,32 @@ class CompletionCache:
         except Exception:
             return ()
 
-    async def get_browser_profiles(self, backend: Any) -> tuple[Any, ...]:
-        if self._browser_profiles is None:
-            try:
+    async def get_browser_profiles(
+        self, backend: Any, *, prefer_cache: bool = True
+    ) -> tuple[Any, ...]:
+        if prefer_cache and self._browser_profiles is not None:
+            return self._browser_profiles
+        try:
+            if hasattr(backend.accounts, "get_cached_browser_profiles"):
+                self._browser_profiles = tuple(await backend.accounts.get_cached_browser_profiles())
+            else:
                 self._browser_profiles = tuple(
                     await asyncio.to_thread(backend.accounts.list_browser_profiles)
                 )
-            except Exception:
-                self._browser_profiles = ()
+        except Exception:
+            self._browser_profiles = ()
+        return self._browser_profiles
+
+    async def refresh_browser_profiles(self, backend: Any) -> tuple[Any, ...]:
+        try:
+            if hasattr(backend.accounts, "sync_browser_profiles"):
+                self._browser_profiles = tuple(await backend.accounts.sync_browser_profiles())
+            else:
+                self._browser_profiles = tuple(
+                    await asyncio.to_thread(backend.accounts.list_browser_profiles)
+                )
+        except Exception:
+            self._browser_profiles = ()
         return self._browser_profiles
 
 

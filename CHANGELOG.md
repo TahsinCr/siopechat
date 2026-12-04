@@ -8,6 +8,17 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-12-04
+
+### Added
+
+- Support optional `[profile]` selection and autocompletion in `/account-add <name> <provider> [browser] [profile]` and `/auth [provider] [browser] [profile]` (with `all` provider scanning across browser profiles without failing when at least one session is found).
+- Refresh cached browser profiles in SQLite and memory during `/account-sync` while keeping startup zero-scan when the SQLite cache is already populated.
+
+### Changed
+
+- Require `siopechat-backend>=1.1.2,<2` for `browser_profiles` SQLite caching and multi-profile browser authentication.
+
 ## [2.1.1] - 2026-12-04
 
 ### Changed

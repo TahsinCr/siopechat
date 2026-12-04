@@ -277,39 +277,51 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                             session_state="authenticated",
                         )
 
-                    with (
-                        patch.object(
-                            backend.accounts,
-                            "add_from_browser",
-                            side_effect=_fake_auth_browser,
-                        ) as auth_mock,
-                        patch.object(
-                            backend.accounts,
-                            "update_credentials",
-                            side_effect=_fake_update_creds,
-                        ) as upd_mock,
+                    async def _fake_auth_all(
+                        provider: str = "all",
+                        *,
+                        browser: str | None = None,
+                        profile: str | None = None,
                     ):
-                        await execute_command(app, "/auth")
-                        # chatgpt & claude already existed -> updated; gemini & grok -> added
-                        self.assertEqual(
-                            [c.args[0] for c in auth_mock.call_args_list], ["gemini", "grok"]
-                        )
-                        self.assertEqual(
-                            [c.args[0] for c in upd_mock.call_args_list],
-                            [acc.key, acc2.key],
-                        )
-                        self.assertIn("gemini:gemini", app.status_bar._toast)
+                        if provider == "all":
+                            return {
+                                "added": [
+                                    AccountInfo(
+                                        key="gemini:gemini",
+                                        provider="gemini",
+                                        label="gemini",
+                                        enabled=True,
+                                        authenticated=True,
+                                        session_state="authenticated",
+                                    ),
+                                    AccountInfo(
+                                        key="grok:grok",
+                                        provider="grok",
+                                        label="grok",
+                                        enabled=True,
+                                        authenticated=True,
+                                        session_state="authenticated",
+                                    ),
+                                ],
+                                "updated": [acc, acc2],
+                                "errors": [],
+                            }
+                        return {"added": [], "updated": [acc], "errors": []}
 
-                    # `/auth <provider>` updates existing account if present or adds if missing
                     with patch.object(
                         backend.accounts,
-                        "update_credentials",
-                        side_effect=_fake_update_creds,
-                    ) as single_upd_mock:
+                        "auth_from_browser",
+                        side_effect=_fake_auth_all,
+                    ) as auth_mock:
+                        await execute_command(app, "/auth")
+                        auth_mock.assert_called_with("all", browser=None, profile=None)
+                        self.assertIn("gemini:gemini", app.status_bar._toast)
+
                         await execute_command(app, "/auth chatgpt")
-                        self.assertEqual(
-                            [c.args[0] for c in single_upd_mock.call_args_list], [acc.key]
-                        )
+                        auth_mock.assert_called_with("chatgpt", browser=None, profile=None)
+
+                        await execute_command(app, "/auth all chrome Profile 1")
+                        auth_mock.assert_called_with("all", browser="chrome", profile="Profile 1")
 
                     # Customizable pane navigation shortcut + persistent clear
                     await execute_command(app, "/shortcut-edit pane_next ctrl+j")

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -37,12 +36,18 @@ async def _h_account_list(app: SiopeApp, pane: PaneState, _cmd: str, _args: list
 
 async def _h_account_add(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
     if len(args) < 2:
-        app.notify_toast("Usage: /account-add <name> <provider> [browser]")
+        app.notify_toast("Usage: /account-add <name> <provider> [browser] [profile]")
         return
     name, prov_name = args[0], args[1]
     browser = args[2] if len(args) >= 3 else None
+    if browser and browser.strip().lower() in ("default", "auto"):
+        browser = None
+    profile = " ".join(args[3:]).strip() or None if len(args) >= 4 else None
     try:
-        info = await app.backend.accounts.add_from_browser(prov_name, label=name, browser=browser)
+        kwargs: dict[str, Any] = {"label": name, "browser": browser}
+        if profile is not None:
+            kwargs["profile"] = profile
+        info = await app.backend.accounts.add_from_browser(prov_name, **kwargs)
     except DuplicateSessionError as dup:
         app.notify_toast(app.lang.t("toast_duplicate_session", existing=dup.existing_account_key))
         return
@@ -158,100 +163,57 @@ async def _h_account_status(app: SiopeApp, pane: PaneState, _cmd: str, args: lis
 
 
 async def _h_account_sync(app: SiopeApp, _pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    profiles = await app.completion_cache.refresh_browser_profiles(app.backend)
     accounts = await app.completion_cache.get_accounts(app.backend)
     enabled_accs = [a for a in accounts if a.enabled]
     if not enabled_accs:
-        app.notify_toast("No enabled accounts to sync.")
+        app.notify_toast(f"Synced {len(profiles)} browser profile(s) (no enabled accounts).")
         return
     app.run_background_sync_now(account_key=None, notify=True)
-    app.notify_toast(f"Syncing {len(enabled_accs)} account(s) in background…")
+    app.notify_toast(
+        f"Syncing {len(enabled_accs)} account(s) and {len(profiles)} browser profile(s)…"
+    )
 
 
 async def _h_auth(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    existing = await app.backend.accounts.list()
-    by_provider: dict[str, list[Any]] = {}
-    for acc in existing:
-        by_provider.setdefault(acc.provider, []).append(acc)
+    prov_arg = args[0].strip().lower() if args else "all"
+    if prov_arg != "all" and prov_arg not in PROVIDERS:
+        app.notify_toast(
+            f"Unknown provider: {prov_arg}. Choose all, chatgpt, gemini, claude, or grok."
+        )
+        return
+    browser_arg = args[1].strip().lower() if len(args) >= 2 else None
+    if browser_arg in ("", "default", "auto"):
+        browser_arg = None
+    profile_arg = " ".join(args[2:]).strip() or None if len(args) >= 3 else None
 
-    def _target_for_provider(prov: str) -> Any | None:
-        accs = by_provider.get(prov, [])
-        if not accs:
-            return None
-        default_key = f"{prov}:{prov}"
-        return next((a for a in accs if a.key == default_key), accs[0])
-
-    async def _upsert_provider(prov: str) -> tuple[str, Any] | None:
-        target = _target_for_provider(prov)
-        if target is not None:
-            updated = await app.backend.accounts.update_credentials(target.key)
-            return ("updated", updated)
-        info = await app.backend.accounts.add_from_browser(prov, label=prov)
-        if not info.authenticated:
-            with contextlib.suppress(Exception):
-                await app.backend.accounts.remove(info.key)
-            return None
-        return ("added", info)
-
-    if args:
-        prov_arg = args[0].strip().lower()
-        if prov_arg not in PROVIDERS:
-            app.notify_toast(
-                f"Unknown provider: {prov_arg}. Choose chatgpt, gemini, claude, or grok."
-            )
-            return
-        try:
-            res = await _upsert_provider(prov_arg)
-        except DuplicateSessionError as dup:
-            app.notify_toast(
-                app.lang.t("toast_duplicate_session", existing=dup.existing_account_key)
-            )
-            return
-        except Exception as exc:
-            app.notify_toast(f"Auth failed for {prov_arg}: {exc}")
-            return
-        if res is None:
-            app.notify_toast(f"No authenticated {prov_arg} session found in browser.")
-            return
-        kind, info = res
-        app.completion_cache.invalidate("accounts", "models")
-        await app._refresh_accounts_cache()
-        if not pane.account_key:
-            await bind_pane_to_account(app, pane, info)
-        verb = "Updated" if kind == "updated" else "Authenticated and added"
-        app.notify_toast(f"{verb} {info.key}.")
-        app.sync_ui()
+    try:
+        res = await app.backend.accounts.auth_from_browser(
+            prov_arg,
+            browser=browser_arg,
+            profile=profile_arg,
+        )
+    except Exception as exc:
+        app.notify_toast(f"Auth failed: {exc}")
         return
 
-    added_keys: list[str] = []
-    updated_keys: list[str] = []
-    first_added: Any = None
-    for prov in PROVIDERS:
-        try:
-            res = await _upsert_provider(prov)
-        except Exception:
-            continue
-        if res is None:
-            continue
-        kind, info = res
-        if kind == "updated":
-            updated_keys.append(info.key)
-        else:
-            added_keys.append(info.key)
-            if first_added is None:
-                first_added = info
-
-    if not added_keys and not updated_keys:
-        app.notify_toast("No authenticated browser sessions found.")
+    added = list(res.get("added") or ())
+    updated = list(res.get("updated") or ())
+    errors = list(res.get("errors") or ())
+    if not added and not updated:
+        msg = errors[0] if errors else "No authenticated browser sessions found."
+        app.notify_toast(msg)
         return
+
     app.completion_cache.invalidate("accounts", "models")
     await app._refresh_accounts_cache()
-    if not pane.account_key and first_added is not None:
-        await bind_pane_to_account(app, pane, first_added)
+    if not pane.account_key and added:
+        await bind_pane_to_account(app, pane, added[0])
     parts: list[str] = []
-    if added_keys:
-        parts.append(f"added: {', '.join(added_keys)}")
-    if updated_keys:
-        parts.append(f"updated: {', '.join(updated_keys)}")
+    if added:
+        parts.append(f"added: {', '.join(a.key for a in added)}")
+    if updated:
+        parts.append(f"updated: {', '.join(a.key for a in updated)}")
     app.notify_toast("Auth " + " · ".join(parts))
     app.sync_ui()
 
