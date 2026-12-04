@@ -153,7 +153,8 @@ class SiopeApp(App[None]):
             and getattr(self, "_driver", None) is not None
         ):
             with contextlib.suppress(Exception):
-                self._driver.write("\x1b[>4;2m")
+                # Pop Textual's >25u flags and match v1.6.2-beta's >4;2m + >1u mode
+                self._driver.write("\x1b[<u\x1b[>4;2m\x1b[>1u")
                 self._driver.flush()
         self._apply_stylesheet()
         await self.session.refresh_accounts_cache()
@@ -715,6 +716,14 @@ class SiopeApp(App[None]):
             await self.streams.cancel_all()
 
     async def on_unmount(self) -> None:
+        if (
+            not getattr(self, "is_headless", False)
+            and sys.platform != "win32"
+            and getattr(self, "_driver", None) is not None
+        ):
+            with contextlib.suppress(Exception):
+                self._driver.write("\x1b[<u\x1b[>4;0m")
+                self._driver.flush()
         await self._shutdown_runtime()
 
     async def action_quit(self) -> None:
