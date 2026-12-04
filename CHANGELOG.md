@@ -14,6 +14,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Fixed
 
+- Keep auto-scrolling to the bottom during streaming (including the first prompt in a new chat and large multi-line chunks) whenever the user has not manually scrolled up (`_follow_bottom` tracking in `ChatPaneView`).
 - Rewrite `README.md`, `README-TR.md`, and `README-RU.md` for v2 split-pane features, shortcuts, `siopechat.sqlite3` paths, Homebrew/Winget/MSI/PyPI install instructions, dynamic PyPI badge, and v2 dependencies, removing the outdated v1 screenshot asset (`assets/siopechat.png`).
 - Populate `v2.0.0` SHA-256 checksums in `winget.yaml`, `siopechat.rb`, and `PKGBUILD`.
 - Fix `siopechat.ps1` on Windows to accept standalone local Python runtimes and fall back to system `python` / `python3` / `py -3` (3.10+) in `PATH` instead of failing when no local `.venv` exists.

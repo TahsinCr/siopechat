@@ -374,6 +374,42 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
                         await pilot.pause(0.05)
                         self.assertIn("Auto-upgrade disabled", str(app.status_bar.render()))
 
+    async def test_first_prompt_streaming_auto_scrolls_to_bottom_unless_scrolled_up(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
+                acc = await backend.accounts.add_from_cookies(
+                    WebAIProviderType.CHATGPT, {"session": "fixture"}
+                )
+                app = SiopeApp(backend=backend)
+                async with app.run_test(size=(90, 24)) as pilot:
+                    await pilot.pause(0.05)
+                    pane = app.workspace.focused
+                    pane.account_key = acc.key
+                    pane.provider = "chatgpt"
+                    pane.chat_id = "c-scroll"
+                    pane.streaming = True
+                    pane.messages.append(MessageRecord("u1", "c-scroll", 0, "user", "First prompt"))
+                    # Large multi-line burst crossing viewport height
+                    pane.live_text = "\n\n".join(f"Line {i}" for i in range(40))
+                    app.sync_ui(pane_id=pane.pane_id)
+                    await pilot.pause(0.05)
+
+                    view = app.grid.pane_views[pane.pane_id]
+                    self.assertGreater(view._scroller.max_scroll_y, 0)
+                    self.assertTrue(view._follow_bottom)
+                    self.assertGreaterEqual(
+                        view._scroller.scroll_y, view._scroller.max_scroll_y - 1
+                    )
+
+                    # Manual scroll up stops auto-follow
+                    view.scroll_home(animate=False)
+                    await pilot.pause(0.05)
+                    self.assertFalse(view._follow_bottom)
+                    pane.live_text += "\n" + "\n".join(f"More {i}" for i in range(10))
+                    app.sync_ui(pane_id=pane.pane_id)
+                    await pilot.pause(0.05)
+                    self.assertLess(view._scroller.scroll_y, 5)
+
 
 if __name__ == "__main__":
     unittest.main()

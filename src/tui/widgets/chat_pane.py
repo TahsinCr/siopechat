@@ -399,6 +399,8 @@ class ChatPaneView(Vertical):
         self._target_size: tuple[int, int] | None = None
         self._has_top_border: bool = False
         self._restored_scroll: tuple[bool, float, float] | None = None
+        self._follow_bottom: bool = True
+        self._programmatic_scroll: bool = False
         self._frame_idx = 0
 
     def compose(self):
@@ -449,6 +451,20 @@ class ChatPaneView(Vertical):
         self._stream_prefix_sig = None
         self._stream_prompt_lines = []
 
+    def _scroll_end_programmatic(self) -> None:
+        self._programmatic_scroll = True
+        try:
+            self._scroller.scroll_end(animate=False, immediate=True)
+        finally:
+            self._programmatic_scroll = False
+
+    def _scroll_to_programmatic(self, y: float) -> None:
+        self._programmatic_scroll = True
+        try:
+            self._scroller.scroll_to(y=y, animate=False, immediate=True)
+        finally:
+            self._programmatic_scroll = False
+
     def clear_chat_caches(self, *, chat_id: str | None = None) -> None:
         """Drop all cached turn renderables and line buffers for the previous chat."""
         self._turn_cache.clear()
@@ -458,6 +474,7 @@ class ChatPaneView(Vertical):
         self._stream_prompt_lines = []
         self._stream_prefix_sig = None
         self._cache_chat_id = chat_id
+        self._follow_bottom = True
 
     def layout_metrics(self, *, multi_pane: bool) -> tuple[int, int, int, int]:
         """Return (pane_w, pane_h, col_width, left_pad) for current viewport dimensions."""
@@ -484,6 +501,9 @@ class ChatPaneView(Vertical):
         return pane_w, pane_h, col_width, left_pad
 
     def _on_scroller_y_changed(self, new_y: float) -> None:
+        if not self._programmatic_scroll:
+            max_y = self._scroller.max_scroll_y
+            self._follow_bottom = max_y == 0 or new_y >= max(0, max_y - 3)
         sel_idx = self._last_state.selected_turn_index if self._last_state else None
         self._minimap.update_active_turn_for_scroll(new_y, selected_turn_index=sel_idx)
         if self._deferred_turn_indices and self._last_turn_offsets:
@@ -829,15 +849,22 @@ class ChatPaneView(Vertical):
 
         restored = self._restored_scroll
         self._restored_scroll = None
-        if restored is not None:
-            was_at_bottom, old_scroll_y, prev_max_scroll = restored
-        else:
-            prev_max_scroll = self._scroller.max_scroll_y
-            old_scroll_y = self._scroller.scroll_y
-            was_at_bottom = prev_max_scroll == 0 or old_scroll_y >= max(0, prev_max_scroll - 3)
         chat_switched = state.chat_id != self._last_chat_id or (
             self._last_msg_count == 0 and len(state.messages) > 0
         )
+        if chat_switched:
+            self._follow_bottom = True
+        if restored is not None:
+            was_at_bottom, old_scroll_y, prev_max_scroll = restored
+            self._follow_bottom = was_at_bottom
+        else:
+            prev_max_scroll = self._scroller.max_scroll_y
+            old_scroll_y = self._scroller.scroll_y
+            was_at_bottom = (
+                self._follow_bottom
+                or prev_max_scroll == 0
+                or old_scroll_y >= max(0, prev_max_scroll - 3)
+            )
         self._last_chat_id = state.chat_id
         self._last_msg_count = len(state.messages)
 
@@ -869,10 +896,8 @@ class ChatPaneView(Vertical):
                 new_max = max(0, len(all_lines) - pane_h)
                 target_y = round(ratio * new_max)
             if target_y != old_scroll_y:
-                self._scroller.scroll_to(y=target_y, animate=False, immediate=True)
-                self.call_after_refresh(
-                    self._scroller.scroll_to, y=target_y, animate=False, immediate=True
-                )
+                self._scroll_to_programmatic(target_y)
+                self.call_after_refresh(self._scroll_to_programmatic, target_y)
             self._minimap.update_active_turn_for_scroll(
                 target_y, selected_turn_index=state.selected_turn_index
             )
@@ -904,11 +929,16 @@ class ChatPaneView(Vertical):
                 elif prev_max_scroll > 0:
                     _scroll_turn_anchored()
             elif state.selected_turn_index is None:
-                if chat_switched or (was_at_bottom and (height_changed or restored is not None)):
-                    self._scroller.scroll_end(animate=False, immediate=True)
-                    self.call_after_refresh(
-                        self._scroller.scroll_end, animate=False, immediate=True
+                if chat_switched or (
+                    was_at_bottom
+                    and (
+                        height_changed
+                        or restored is not None
+                        or self._scroller.scroll_y < self._scroller.max_scroll_y
                     )
+                ):
+                    self._scroll_end_programmatic()
+                    self.call_after_refresh(self._scroll_end_programmatic)
                 elif not was_at_bottom and prev_max_scroll > 0:
                     _scroll_turn_anchored()
 
