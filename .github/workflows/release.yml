@@ -129,15 +129,18 @@ jobs:
       - name: Stage standalone Python runtime + siopechat
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           $stage = "$PWD\stage"
-          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          $runtime = "$stage\runtime"
+          New-Item -ItemType Directory -Force -Path $runtime | Out-Null
           uv python install 3.12 --install-dir "$stage\py"
           $pyExe = Get-ChildItem -Path "$stage\py" -Filter "python.exe" -Recurse | Select-Object -First 1
           $pyRoot = $pyExe.DirectoryName
-          Copy-Item -Path "$pyRoot\*" -Destination "$stage\runtime" -Recurse -Force
+          Copy-Item -Path "$pyRoot\*" -Destination $runtime -Recurse -Force
           Remove-Item -Recurse -Force "$stage\py"
           $wheel = (Get-ChildItem -Path "dist\*.whl" | Select-Object -First 1).FullName
-          & "$stage\runtime\python.exe" -m pip install --no-cache-dir --disable-pip-version-check $wheel
+          uv pip install --python "$runtime\python.exe" $wheel
+          & "$runtime\python.exe" -m bootstrap --help
           New-Item -ItemType Directory -Force -Path "$stage\bin" | Out-Null
           $cmd = @"
           @echo off
@@ -150,12 +153,15 @@ jobs:
         shell: pwsh
         env:
           PKG_VERSION: ${{ needs.verify.outputs.version }}
+          DOTNET_ROLL_FORWARD: Major
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           dotnet tool install --global wix --version 5.*
           $msiVer = ($env:PKG_VERSION -replace '[^0-9.].*$', '')
           if ($msiVer -notmatch '^\d+\.\d+\.\d+$') { $msiVer = "2.0.0" }
           New-Item -ItemType Directory -Force -Path "msi-out" | Out-Null
           wix build siopechat.wxs `
+            -arch x64 `
             -d Version=$msiVer `
             -d StageDir="$PWD\stage" `
             -o "msi-out\siopechat-$($env:PKG_VERSION)-win-x64.msi"
