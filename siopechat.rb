@@ -10,18 +10,28 @@ class Siopechat < Formula
     regex(%r{href=.*?/siopechat[._-]v?(\d+(?:\.\d+)+)\.t}i)
   end
 
-  PYTHON_CANDIDATES = %w[python3.15 python3.14 python3.13 python3.12 python3.11 python3.10 python3].freeze
-
   def self.find_python310_plus
-    prefixes = [ENV["HOMEBREW_PREFIX"], "/opt/homebrew", "/usr/local", "/usr"].compact.uniq
-    PYTHON_CANDIDATES.each do |name|
-      candidates = prefixes.map { |p| File.join(p, "bin", name) }
-      candidates << which(name).to_s if respond_to?(:which) && which(name)
-      candidates.uniq.each do |exe|
-        next unless File.executable?(exe)
-        if Kernel.system(exe, "-c", "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)")
-          return exe
-        end
+    dirs = [ENV["HOMEBREW_PREFIX"], "/opt/homebrew", "/usr/local", "/usr"].compact.map { |p| File.join(p, "bin") }
+    dirs.concat(ENV["PATH"].to_s.split(File::PATH_SEPARATOR))
+    candidates = []
+    dirs.uniq.each do |dir|
+      next unless File.directory?(dir)
+
+      Dir.children(dir).each do |name|
+        next unless name.match?(/\Apython3(?:\.\d+)?\z/)
+
+        candidates << File.join(dir, name)
+      end
+    end
+    candidates.uniq!
+    candidates.sort_by! do |exe|
+      m = File.basename(exe).match(/\Apython3\.(\d+)\z/)
+      [m ? -m[1].to_i : 0, exe]
+    end
+    candidates.each do |exe|
+      next unless File.executable?(exe)
+      if Kernel.system(exe, "-c", "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)")
+        return exe
       end
     end
     nil
