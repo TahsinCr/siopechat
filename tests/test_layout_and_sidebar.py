@@ -7,10 +7,17 @@ import io
 import tempfile
 import unittest
 from dataclasses import replace
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from rich.console import Console
-from siopechat_backend import ChatWindow, MessageRecord, SiopeBackend, WebAIProviderType
+from siopechat_backend import (
+    ChatWindow,
+    EventNames,
+    MessageRecord,
+    SiopeBackend,
+    WebAIProviderType,
+)
 
 from tests.fakes import FakeProviderRegistry
 from tui.app import SiopeApp
@@ -409,6 +416,120 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
                     app.sync_ui(pane_id=pane.pane_id)
                     await pilot.pause(0.05)
                     self.assertLess(view._scroller.scroll_y, 5)
+
+    async def test_pane_state_transitions_and_rebound_chat_event(self) -> None:
+        from types import SimpleNamespace
+
+        from siopechat_backend import EventNames
+
+        from tui.state import EphemeralCard, PaneState
+
+        pane = PaneState(pane_id="p1", created_seq=1, account_key="chatgpt:a", provider="chatgpt")
+        pane.chat_id = "chatgpt:a::local_123"
+        pane.chat_title = "Draft"
+        pane.project_id = "chatgpt:a::g-p-1"
+        pane.project_name = "Work"
+        pane.messages.append(MessageRecord("u1", "chatgpt:a::local_123", 0, "user", "hi"))
+        pane.selected_turn_index = 0
+        pane.ephemeral_card = EphemeralCard(title="Info", body="Body")
+        pane.begin_edit(0, "ai_1")
+        self.assertEqual(pane.editing_turn_index, 0)
+        self.assertEqual(pane.editing_ai_msg_id, "ai_1")
+        self.assertTrue(pane.cancel_edit())
+        self.assertFalse(pane.cancel_edit())
+
+        dummy_task = asyncio.create_task(asyncio.sleep(10))
+        pane.pending_create_task = dummy_task
+        pane.begin_edit(0)
+        pane.reset_conversation(temporary=True, chat_title="Fresh Temp")
+        await asyncio.sleep(0)
+        self.assertTrue(dummy_task.cancelled())
+        self.assertIsNone(pane.chat_id)
+        self.assertEqual(pane.chat_title, "Fresh Temp")
+        self.assertTrue(pane.temporary)
+        self.assertIsNone(pane.project_id)
+        self.assertIsNone(pane.project_name)
+        self.assertEqual(pane.messages, [])
+        self.assertIsNone(pane.selected_turn_index)
+        self.assertIsNone(pane.editing_turn_index)
+        self.assertIsNone(pane.editing_ai_msg_id)
+        self.assertIsNone(pane.ephemeral_card)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
+                acc = await backend.accounts.add_from_cookies(
+                    WebAIProviderType.CHATGPT, {"session": "fixture"}
+                )
+                proj = await backend.projects.create(acc.key, "ProjRebind")
+                chat = await backend.chats.create(acc.key, title="Renamed Chat", project_id=proj.id)
+                app = SiopeApp(backend=backend)
+                async with app.run_test(size=(90, 24)) as pilot:
+                    await pilot.pause(0.05)
+                    p = app.workspace.focused
+                    p.account_key = acc.key
+                    p.chat_id = f"{acc.key}::local_old"
+                    ev = SimpleNamespace(
+                        event_type=EventNames.CHAT_UPDATED,
+                        account_key=acc.key,
+                        chat_id=chat.id,
+                        data={"rebound_from": f"{acc.key}::local_old", "remote_id": chat.remote_id},
+                    )
+                    await app.session.handle_backend_event(ev)
+                    self.assertEqual(p.chat_id, chat.id)
+                    self.assertEqual(p.chat_title, "Renamed Chat")
+                    self.assertEqual(p.project_id, proj.id)
+
+    async def test_windowed_ordinal_cold_project_cache_and_account_switch_reset(self) -> None:
+        from tui.widgets.picker import PickerOption
+
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
+                acc1 = await backend.accounts.add_from_cookies(
+                    WebAIProviderType.CHATGPT, {"session": "fixture-1"}
+                )
+                acc2 = await backend.accounts.add_from_cookies(
+                    WebAIProviderType.GEMINI, {"session": "fixture-2"}
+                )
+                proj = await backend.projects.create(acc1.key, "ColdProj")
+                chat = await backend.chats.create(acc1.key, title="WinChat", project_id=proj.id)
+                app = SiopeApp(backend=backend)
+                with patch.object(app, "_startup_catalogs_and_sync", new_callable=AsyncMock):
+                    async with app.run_test(size=(100, 26)) as pilot:
+                        await pilot.pause(0.05)
+                        p = app.workspace.focused
+                        p.account_key = acc1.key
+                        p.provider = acc1.provider
+                        p.chat_id = chat.id
+                        p.project_id = proj.id
+                        p.project_name = proj.name
+                        p.has_older = True
+                        p.oldest_ordinal = 10
+                        p.messages = [MessageRecord("m10", chat.id, 10, "user", "Older edge")]
+
+                        # 1) Windowed ordinal must advance from last ordinal, not len(messages)
+                        with patch.object(app, "start_turn_stream", lambda _pane, _fn: None):
+                            await app._send_prompt(p, "Next windowed msg")
+                        self.assertEqual(p.messages[-1].ordinal, 11)
+
+                        # 2) Cold project cache must not crash handle_backend_event
+                        app.completion_cache._projects.clear()
+                        ev = SimpleNamespace(
+                            event_type=EventNames.CHAT_UPDATED,
+                            account_key=acc1.key,
+                            chat_id=chat.id,
+                            data={"title_changed": True},
+                        )
+                        await app.session.handle_backend_event(ev)
+                        self.assertEqual(p.project_id, proj.id)
+
+                        # 3) Switching to another account resets chat/project/messages
+                        await app.pickers.apply_account_option(
+                            PickerOption(id=acc2.key, label=acc2.key, payload=acc2)
+                        )
+                        self.assertEqual(p.account_key, acc2.key)
+                        self.assertIsNone(p.chat_id)
+                        self.assertIsNone(p.project_id)
+                        self.assertEqual(p.messages, [])
 
 
 if __name__ == "__main__":

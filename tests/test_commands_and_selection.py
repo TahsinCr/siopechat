@@ -646,7 +646,7 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                 app = SiopeApp(backend)
                 async with app.run_test(size=(130, 40)) as pilot:
                     # Wait briefly for non-blocking startup sync_all task to settle
-                    for _ in range(40):
+                    for _ in range(60):
                         if app.completion_cache.get_projects_cached(
                             acc.key
                         ) and app.completion_cache.get_chats_cached(acc.key):
@@ -878,6 +878,116 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     bg_rule = app.composer.styles.get_rule("background")
                     self.assertTrue(bg_rule is None or getattr(bg_rule, "ansi", None) == -1)
                     self.assertEqual(app.status_bar._toast, "")
+
+    async def test_send_while_streaming_and_edit_unanswered_turn_escape(self) -> None:
+        from siopechat_backend import MessageRecord
+
+        os.environ["SIOPECHAT_NO_BROWSER"] = "1"
+        registry = FakeProviderRegistry(stream_delay=0.12)
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
+                await backend.accounts.add_from_cookies(
+                    WebAIProviderType.CHATGPT,
+                    {"session": "tok1"},
+                    label="Work",
+                )
+                app = SiopeApp(backend=backend)
+                async with app.run_test(size=(100, 30)) as pilot:
+                    await pilot.pause(0.1)
+                    pane = app.workspace.focused
+                    # 1. Send first prompt and immediately send second while still streaming
+                    app.composer.load_text("First slow prompt")
+                    await pilot.press("enter")
+                    await pilot.pause(0.02)
+                    self.assertTrue(pane.streaming)
+
+                    app.composer.load_text("Second prompt interrupts")
+                    await pilot.press("enter")
+                    for _ in range(60):
+                        if not pane.streaming and any(
+                            m.role == "assistant" and "Second prompt interrupts" in m.text
+                            for m in pane.messages
+                        ):
+                            break
+                        await pilot.pause(0.05)
+                    self.assertFalse(pane.streaming)
+                    self.assertTrue(
+                        any(
+                            m.role == "assistant" and "Second prompt interrupts" in m.text
+                            for m in pane.messages
+                        )
+                    )
+
+                    # 2. Unanswered user turn edit mode must cancel on Esc and submit cleanly
+                    pane.messages.append(
+                        MessageRecord("u_orphan", pane.chat_id or "", 99, "user", "Orphan prompt")
+                    )
+                    orphan_idx = len(pane.turns()) - 1
+                    pane.selected_turn_index = orphan_idx
+                    await execute_command(app, "/edit")
+                    await pilot.pause(0.05)
+                    self.assertEqual(pane.editing_turn_index, orphan_idx)
+                    self.assertIsNone(pane.editing_ai_msg_id)
+                    await pilot.press("escape")
+                    await pilot.pause(0.05)
+                    self.assertIsNone(pane.editing_turn_index)
+
+                    pane.selected_turn_index = orphan_idx
+                    await execute_command(app, "/edit")
+                    await pilot.pause(0.05)
+                    app.composer.load_text("Edited orphan prompt")
+                    await pilot.press("enter")
+                    for _ in range(60):
+                        if not pane.streaming and any(
+                            m.role == "assistant" and "Edited orphan prompt" in m.text
+                            for m in pane.messages
+                        ):
+                            break
+                        await pilot.pause(0.05)
+                    self.assertIsNone(pane.editing_turn_index)
+                    self.assertFalse(pane.streaming)
+                    self.assertTrue(
+                        any(
+                            m.role == "assistant" and "Edited orphan prompt" in m.text
+                            for m in pane.messages
+                        )
+                    )
+
+    async def test_project_chat_new_creates_named_project_chat_on_first_send(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
+                acc = await backend.accounts.add_from_cookies(
+                    WebAIProviderType.CHATGPT, {"session": "tok1"}, label="work"
+                )
+                proj = await backend.projects.create(acc.key, "WorkProj")
+                app = SiopeApp(backend=backend)
+                async with app.run_test(size=(120, 40)) as pilot:
+                    await pilot.pause(0.1)
+                    before_count = len((await backend.chats.list(acc.key)).items)
+                    await execute_command(app, "/project-chat-new WorkProj")
+                    await pilot.pause(0.1)
+                    pane = app.workspace.focused
+                    self.assertEqual(pane.project_id, proj.id)
+                    self.assertEqual(pane.project_name, "WorkProj")
+                    # Do not pre-persist an empty "New Chat" row before first send
+                    self.assertIsNone(pane.chat_id)
+                    self.assertEqual(len((await backend.chats.list(acc.key)).items), before_count)
+
+                    app.composer.load_text("Project architecture question")
+                    await pilot.press("enter")
+                    for _ in range(60):
+                        if not pane.streaming and any(m.role == "assistant" for m in pane.messages):
+                            break
+                        await pilot.pause(0.05)
+
+                    self.assertIsNotNone(pane.chat_id)
+                    assert pane.chat_id is not None
+                    self.assertEqual(pane.project_id, proj.id)
+                    self.assertEqual(pane.project_name, "WorkProj")
+                    self.assertEqual(pane.chat_title, "Project architecture question")
+                    summary = await backend.chats.get_summary(pane.chat_id)
+                    self.assertEqual(summary.project_id, proj.id)
+                    self.assertEqual(summary.title, "Project architecture question")
 
 
 if __name__ == "__main__":
