@@ -17,46 +17,25 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Added
 
-- Add `/chat-sync` to synchronize only the active chat in the background, and `/branch-split` to branch a turn into a new side-by-side split pane without interrupting an active stream.
-- Add chorded pane focus (`Ctrl+X 1..9`), show the active chord in the status bar, and identify temporary chats on the welcome screen.
-- Allow `ctrl+s` turn selection, `/edit`, `/retry`, and `/branch` while a response is streaming (cancelling the active stream before `/retry` and `/edit`, while keeping it alive for `/branch` and `/branch-split`).
-- Add interactive prompt editing and show only the actions supported by the active provider when a turn is selected.
-- Add a clickable turn minimap, page scrolling, and commands to move between chats, jump to either end of the history, or close the chat while keeping its pane open.
-- Show chat and turn details, sources, artifacts, token statistics, and activity sparklines in the sidebar. Show compact tool activity in the thinking view and keep it out of the answer text.
-- Add project details and project-scoped chat lists and open commands. Global pickers include all active accounts, and reopening a chat restores its model and effort.
-- Add composer input history, indentation, backtick-delimited command arguments, and automatic height adjustment for multiline prompts.
+- **Textual Split-Pane TUI & Workspace**: Rebuild `main` from scratch on **Textual** (`textual>=3,<9`) backed by **SiopeChat Backend** (`siopechat-backend>=1.0.1,<2`), **FlowCoord** (`flowcoord>=1.0.0,<2`), and **orjson** (`orjson>=3.10,<4`), preserving the legacy v1 (`prompt_toolkit`) codebase on the `v1` branch (`ed233b1`). Support up to 9 N-ary horizontal/vertical split panes with continuous T-junction borders, `Ctrl+X 1..9` / `Alt+Arrow` focus navigation, `Ctrl+B` scrollable right sidebar, 9 built-in themes, EN/TR/RU localization, and workspace restore on restart.
+- **Branching, Sync & Live Streaming Controls**: Add `/chat-sync` for active-chat background sync, `/branch-split` to branch any turn into a side-by-side pane without interrupting active streams, and non-blocking `ctrl+s` selection, `/edit`, `/retry`, and `/branch` during active streams.
+- **Turn Actions, Minimap & Inspector**: Add clickable turn minimap, page scrolling, `/chat-top` / `/chat-bottom` / `/chat-prev` / `/chat-next` / `/chat-close`, interactive prompt editing, provider-scoped turn actions, and sidebar inspection for chat/turn details, sources, artifacts, token/duration metrics, activity sparklines, and compact tool summaries.
+- **Projects, Pickers & Composer**: Add project details, project-scoped chat pickers, cross-account global pickers, model/effort restore on chat reopen, composer input history, indentation, backtick arguments, highlighted `@tags`, and automatic multiline height.
+- **Packaging, Distribution & Update Pipeline**: Add `tui.__version__` dynamic package versioning, background startup update checks, `/update` details card with `/update apply` self-upgrade (`uv_tool`, `pipx`, POSIX `pip`), CI/CodeQL + PyPI OIDC Trusted Publishing (`release.yml`), automated Windows x64 `.msi` builds (embedded standalone Python 3.12 + WiX v5 via `siopechat.wxs`), and root packaging definitions for AUR (`PKGBUILD`), Homebrew (`siopechat.rb`), and Winget (`winget.yaml`).
 
 ### Changed
-- **SiopeChat v2.0.0 Textual Split-Pane TUI**: Legacy v1 (`prompt_toolkit`) TUI and monolithic workspace/archive modules were preserved on the `v1` git branch (`ed233b1`), and `main` was rebuilt on **Textual** (`textual>=3,<9`) consuming `siopechat-backend`.
-- **Split workspace**: Use up to nine horizontal or vertical panes, focus adjacent panes with `Alt+Arrow`, and toggle the scrollable right sidebar with `Ctrl+B`. Restore the workspace on restart and close the newest panes first when the terminal becomes too small. Empty panes show the animated mascot.
-- **Commands and appearance**: Browse hierarchical slash commands with `/help`, customize bindings with `/shortcut`, and use highlighted composer tags, links, and arguments. The nine built-in themes include Amber and use the terminal background. The interface is available in English, Turkish, and Russian.
-- **Streaming & Lifecycle**: Early UI completion on `generation_end` paired with background `op.wait()` + `prepare()` synchronization, detached background stream continuation on pane close, and clean cancellation on `Ctrl+Q` / `/quit`.
-- Switch `SplitNode` to an N-ary split tree for equal horizontal/vertical divisions and independent orthogonal sub-splits, with continuous T-junction horizontal borders (`border-top` on `.pane-mini-hdr`).
-- Optimize split/close, resize, sidebar toggle, and chat-open latency with `batch_update()`, `_layout_lock` serialization, viewport-windowed lazy turn rendering with scroll-triggered upgrades, GIL-yielding background batches, and ~18 FPS streaming UI throttling.
-- Run `/branch` in a per-pane background task with a `"Setting up new branch…"` loading state and reuse trimmed in-memory turns (`_turn_cache`) instead of reloading from SQLite.
-- Reuse populated completion catalogs during background sync and refresh only the affected catalog through backend events.
-- Share one chat catalog between short and full pickers so opening the short picker first preserves the full completion list.
-- Reuse mascot color styles across animation frames to reduce per-frame rendering work.
-- Reuse already drawn conversation rows while a reply is streaming and refresh only its pane.
-- Keep the active prompt's rendered lines during response updates, including multiline Markdown and code blocks.
-- Show stored messages before resolving the account model catalog, indicate whether the chat is loading from the archive or provider, and render the first visible turns without a fixed delay.
-- Render Markdown with syntax-highlighted code blocks, tables, nested and task lists, and strikethrough. Preserve the order of interleaved thinking and answer text.
-- Smoothly pace large upstream provider stream bursts over ~45 ms ticks via `PaneState` display buffers while preserving real-time `tok/s` throughput metrics from `siopechat-backend`.
-- Require `siopechat-backend>=1.0.0,<2` directly and remove unused direct `webai-provider` and `exceptiongroup` dependencies from `siopechat`.
-- Add `tui.__version__`, non-blocking startup update notifications, an informative `/update` card with `/update apply` self-upgrade support (`uv_tool`, `pipx`, POSIX `pip`), GitHub Release + Windows x64 MSI workflow (`.github/workflows/release.yml`), and root AUR / Homebrew / Winget / WiX packaging files (`PKGBUILD`, `siopechat.rb`, `siopechat.wxs`, `winget.yaml`).
+
+- **Dependencies & Architecture Separation**: Depend directly on `siopechat-backend>=1.0.1,<2` (which manages `webai-provider>=2.1.4,<3`, `SQLite`, `FlowEvent`, `FlowPipeline`, `platformdirs`, `SIOPECHAT_*` OS/portable paths, and `SIOPECHAT_INSTALL_METHOD` update detection) and remove redundant direct `webai-provider` and `exceptiongroup` dependencies from `siopechat`.
+- **Rendering & Stream Performance**: Optimize split/close, resize, sidebar toggle, and chat switching using `batch_update()`, `_layout_lock` serialization, viewport-windowed lazy turn rendering with scroll-triggered upgrades, adaptive ~45 ms stream pacing with preserved `tok/s` metrics, reuse of rendered prefix lines and mascot styles, and immediate cache cleanup (`_turn_cache`, `_last_turn_lines`) on chat switch or `/chat-close`.
+- **Rendering Fidelity**: Render Markdown with syntax-highlighted code blocks, tables, nested/task lists, strikethrough, and interleaved thinking/answer blocks while preserving active prompt lines during live updates.
+- **Catalogs & Sync**: Show local SQLite history immediately before model catalogs resolve, indicate archive/provider/branch loading states, and share/reuse completion catalogs across short and full pickers via backend events.
 
 ### Fixed
 
-- Preserve Windows path separators in slash-command arguments, including attachments on network shares.
-
-- Clear `ChatPaneView` turn render caches (`_turn_cache`, `_last_turn_lines`, and deferred line buffers) immediately when switching chats or closing a chat with `/chat-close`, so previous chat messages and rendered lines are not retained in memory.
-- Redraw same-length message and stream corrections, and keep displayed earlier pages when the current history window is refreshed.
-- Fix `LanguageBundle.t()` keyword-argument collisions, reject conflicting shortcut bindings with the owning action name in EN/TR/RU, and fix `ctrl+<digit>` shortcut parsing.
-- Pane focus by number is now only `Ctrl+X <1..9>`; the unreliable `Ctrl+<n>` / `Alt+<n>` bindings (indistinguishable in most terminals) and legacy control-code aliases were removed.
-- Guard single-chat `sync_chat()` calls during background `/sync`, prevent nested `.split-row` / `.split-col` containers from collapsing sibling panes (`width: 1fr; height: 1fr`), and refresh UI when temporary chat precreation finishes.
-- Prevent scroll-fighting when scrolled up during streaming (`target_y == old_scroll_y`) and avoid re-rendering streaming Markdown on idle animation ticks.
-- Preserve the viewport during terminal resize and thinking toggles, keep the minimap fixed while scrolling, and toggle the sidebar without leaving a blank layout gap.
-- Restore chat text selection and copying from the focused composer on Wayland and X11, add macOS (`pbcopy`) and Windows (`Set-Clipboard` / `clip`) clipboard fallbacks, and handle terminal Alt shortcuts without inserting stray characters.
+- Preserve Windows path separators in slash-command arguments (including UNC/network paths), add macOS (`pbcopy`) and Windows (`Set-Clipboard` / `clip`) clipboard fallbacks alongside Wayland/X11 selection copying, and keep Alt shortcuts from inserting stray characters.
+- Remove unreliable `Ctrl+<n>` / `Alt+<n>` digit bindings and legacy control-code aliases in favor of universal `Ctrl+X 1..9` chorded pane focus, and fix `LanguageBundle.t()` keyword-argument collisions and localized shortcut conflict messages.
+- Redraw same-length message/stream corrections, keep earlier loaded pages on history refresh, guard single-chat `sync_chat()` during background `/sync`, prevent nested split containers from collapsing sibling panes (`width: 1fr; height: 1fr`), preserve scroll viewport on resize/thinking toggles/scrolled-up streaming, and avoid re-rendering streaming Markdown on idle animation ticks.
+- Make `tests/fakes.py` self-contained for cross-platform CI (`ubuntu-latest`, `windows-latest`, `macos-latest`) and enable `workflow_call` on `.github/workflows/ci.yml`.
 
 ## [1.6.2-beta] - 2026-11-29
 
