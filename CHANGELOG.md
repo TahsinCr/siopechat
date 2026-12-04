@@ -42,6 +42,8 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Fixed
 
+- Preserve Windows path separators in slash-command arguments, including attachments on network shares.
+
 - Clear `ChatPaneView` turn render caches (`_turn_cache`, `_last_turn_lines`, and deferred line buffers) immediately when switching chats or closing a chat with `/chat-close`, so previous chat messages and rendered lines are not retained in memory.
 - Redraw same-length message and stream corrections, and keep displayed earlier pages when the current history window is refreshed.
 - Fix `LanguageBundle.t()` keyword-argument collisions, reject conflicting shortcut bindings with the owning action name in EN/TR/RU, and fix `ctrl+<digit>` shortcut parsing.

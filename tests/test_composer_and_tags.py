@@ -277,6 +277,14 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
             split_command_args("project-chat-open `My Proj` `ChatOne`"),
             ["project-chat-open", "My Proj", "ChatOne"],
         )
+        for command, path in (
+            (r"attach C:\Temp\hello.txt", r"C:\Temp\hello.txt"),
+            (r'attach "C:\My Files\hello.txt"', r"C:\My Files\hello.txt"),
+            (r"attach \\server\share\hello.txt", r"\\server\share\hello.txt"),
+            (r"attach My\ Files/hello.txt", "My Files/hello.txt"),
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(split_command_args(command), ["attach", path])
         self.assertEqual(format_tag_value("Alpha"), "`Alpha`")
         segs = parse_tag_segments("@project:`Alpha`@chat:`Beta Two`")
         self.assertEqual(

@@ -333,7 +333,7 @@ def split_command_args(raw: str) -> list[str]:
     while i < n:
         ch = raw[i]
         if quote_char is not None:
-            if ch == "\\" and quote_char in {'"', "'"} and i + 1 < n:
+            if ch == "\\" and quote_char != "`" and i + 1 < n and raw[i + 1] == quote_char:
                 i += 1
                 buf.append(raw[i])
             elif ch == quote_char:
@@ -354,7 +354,7 @@ def split_command_args(raw: str) -> list[str]:
             in_tok = True
             i += 1
             continue
-        if ch == "\\" and i + 1 < n:
+        if ch == "\\" and i + 1 < n and (raw[i + 1].isspace() or raw[i + 1] in {"`", '"', "'"}):
             i += 1
             buf.append(raw[i])
             in_tok = True

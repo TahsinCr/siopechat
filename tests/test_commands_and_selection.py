@@ -76,10 +76,13 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
 
                     # Load chat, attach file, send prompt, and wait for completion
                     await app.load_chat_into_pane(app.workspace.focused_id, chat.id)
+                    if task := app.workspace.focused.loading_task:
+                        await task
                     await execute_command(app, f"/attach {local_file}")
                     self.assertEqual(len(app.workspace.focused.pending_attachments), 1)
                     await app._send_prompt(app.workspace.focused, "Explain entanglement")
-                    await asyncio.sleep(0.15)
+                    if task := app.streams._tasks.get(chat.id):
+                        await task
                     await pilot.pause()
 
                     turns = app.workspace.focused.turns()
@@ -115,7 +118,8 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await execute_command(app, "/select 0")
                     self.assertEqual(app.workspace.focused.selected_turn_index, 0)
                     await app._send_prompt(app.workspace.focused, "Follow up question")
-                    await asyncio.sleep(0.12)
+                    if task := app.streams._tasks.get(chat.id):
+                        await task
                     self.assertEqual(app.workspace.focused.selected_turn_index, 0)
                     self.assertEqual(len(app.workspace.focused.turns()), 2)
 
@@ -779,6 +783,8 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
 
                     # Open synced chat and live-sync remote title + new message without blocking
                     await execute_command(app, "/chat-open Proj Thread")
+                    if task := app.workspace.focused.loading_task:
+                        await task
                     await pilot.pause()
                     pane = app.workspace.focused
                     self.assertIsNotNone(pane.chat_id)
@@ -833,12 +839,16 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
 
                     # Opening chat with response selects response's model/effort
                     await execute_command(app, '/chat-open "Modelled Chat"')
+                    if task := app.workspace.focused.loading_task:
+                        await task
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused.model, "gpt-5-mini")
                     self.assertEqual(app.workspace.focused.effort, "low")
 
                     # Opening empty chat selects provider account default model/effort
                     await execute_command(app, f"/chat-open {empty_claude_chat.id}")
+                    if task := app.workspace.focused.loading_task:
+                        await task
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused.model, "claude-sonnet-4")
                     self.assertEqual(app.workspace.focused.effort, "high")
