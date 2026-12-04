@@ -16,6 +16,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Fixed
 
+- Detect any installed Python 3.10+ interpreter in `siopechat.rb` (falling back to `python@3.10` only when missing) instead of hardcoding `python@3.12`.
 - Remove the `uv` build dependency from `siopechat.rb` and use `python@3.12`'s built-in `venv` and `pip` so Homebrew installs do not trigger Rust/LLVM source builds on Intel Macs.
 
 ## [2.1.0] - 2026-12-04

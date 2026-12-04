@@ -5,10 +5,28 @@ class Siopechat < Formula
   sha256 "7c1ea9f46a88088f3741283066dddaecb6a96aec6e999d1e5dcf0b67620448b5"
   license "GPL-3.0-only"
 
-  depends_on "python@3.12"
+  PYTHON_CANDIDATES = %w[python3.14 python3.13 python3.12 python3.11 python3.10 python3].freeze
+
+  def self.find_python310_plus
+    prefixes = [ENV["HOMEBREW_PREFIX"], "/opt/homebrew", "/usr/local", "/usr"].compact.uniq
+    PYTHON_CANDIDATES.each do |name|
+      candidates = prefixes.map { |p| File.join(p, "bin", name) }
+      candidates << which(name).to_s if respond_to?(:which) && which(name)
+      candidates.uniq.each do |exe|
+        next unless File.executable?(exe)
+        if Kernel.system(exe, "-c", "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)")
+          return exe
+        end
+      end
+    end
+    nil
+  end
+
+  depends_on "python@3.10" if find_python310_plus.nil?
 
   def install
-    system Formula["python@3.12"].opt_bin/"python3.12", "-m", "venv", libexec
+    py = self.class.find_python310_plus || Formula["python@3.10"].opt_bin/"python3.10"
+    system py, "-m", "venv", libexec
     system libexec/"bin/python", "-m", "pip", "install", "--no-cache-dir", "--disable-pip-version-check", buildpath
     (bin/"siopechat").write <<~EOS
       #!/bin/sh
