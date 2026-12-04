@@ -1,5 +1,6 @@
 [![CI][ci-shield]][ci-url]
-[![Version: v1.6.2-beta][version-shield]][releases]
+[![PyPI][pypi-shield]][pypi-url]
+[![Release][release-shield]][releases]
 [![Python 3.10+][python-shield]][python-url]
 [![GPL-3.0-only][license-shield]][license]
 
@@ -111,7 +112,9 @@ Before upgrading from an older version, back up `archive.sqlite3` and the `files
 
 [ci-shield]: https://img.shields.io/github/actions/workflow/status/TahsinCr/siopechat/ci.yml?branch=main&style=for-the-badge&label=CI
 [ci-url]: https://github.com/TahsinCr/siopechat/actions/workflows/ci.yml?query=branch%3Amain
-[version-shield]: https://img.shields.io/badge/version-v1.6.2--beta-b7a3e3.svg?style=for-the-badge
+[pypi-shield]: https://img.shields.io/pypi/v/siopechat?style=for-the-badge&logo=pypi&logoColor=white
+[pypi-url]: https://pypi.org/project/siopechat/
+[release-shield]: https://img.shields.io/github/v/release/TahsinCr/siopechat?style=for-the-badge&label=Release
 [python-shield]: https://img.shields.io/badge/Python-3.10%2B-3776AB.svg?style=for-the-badge&logo=python&logoColor=white
 [python-url]: https://www.python.org/downloads/
 [license-shield]: https://img.shields.io/badge/license-GPL--3.0--only-blue.svg?style=for-the-badge

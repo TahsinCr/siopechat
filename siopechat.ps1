@@ -6,60 +6,84 @@ if ([string]::IsNullOrEmpty($env:SIOPECHAT_PORTABLE)) {
 }
 
 function Get-PythonVersion {
-    param([string]$Interpreter)
-    $Output = & $Interpreter -c 'import sys; print(".".join(map(str, sys.version_info[:3])))' 2>$null
+    param([string]$Interpreter, [string[]]$PrefixArgs = @())
+    $Output = & $Interpreter @PrefixArgs -c 'import sys; print(".".join(map(str, sys.version_info[:3])))' 2>$null
     if ($LASTEXITCODE -ne 0 -or $Output -notmatch '^(\d+)\.(\d+)\.(\d+)$') {
         return $null
     }
     return [Version]::new([int]$Matches[1], [int]$Matches[2], [int]$Matches[3])
 }
 
-function Test-VenvPython {
-    param([string]$Interpreter)
-    & $Interpreter -c 'import sys; raise SystemExit(0 if sys.prefix != sys.base_prefix and sys.version_info >= (3, 10) else 1)' 2>$null
-    return ($LASTEXITCODE -eq 0)
+function Resolve-EnvPython {
+    param([string]$Dir)
+    foreach ($Rel in @('Scripts\python.exe', 'python.exe')) {
+        $Candidate = Join-Path $Dir $Rel
+        if (Test-Path -LiteralPath $Candidate -PathType Leaf) {
+            return $Candidate
+        }
+    }
+    return $null
 }
 
-$EnvironmentDirectories = @()
+$PythonExe = $null
+$PythonArgs = @()
+
 if ($null -ne [Environment]::GetEnvironmentVariable('SIOPECHAT_VENV')) {
     $ConfiguredEnvironment = [Environment]::GetEnvironmentVariable('SIOPECHAT_VENV')
     if ([string]::IsNullOrWhiteSpace($ConfiguredEnvironment)) {
         throw 'SIOPECHAT_VENV is set but empty. Set it to a virtual-environment directory.'
     }
-    if ([IO.Path]::IsPathRooted($ConfiguredEnvironment)) {
-        $EnvironmentDirectories += $ConfiguredEnvironment
+    $TargetDir = if ([IO.Path]::IsPathRooted($ConfiguredEnvironment)) { $ConfiguredEnvironment } else { Join-Path $Root $ConfiguredEnvironment }
+    $Candidate = Resolve-EnvPython $TargetDir
+    if (-not $Candidate) {
+        throw "No Python interpreter found inside SIOPECHAT_VENV ($TargetDir)."
     }
-    else {
-        $EnvironmentDirectories += (Join-Path $Root $ConfiguredEnvironment)
+    $Version = Get-PythonVersion $Candidate
+    if ($null -eq $Version -or $Version -lt [Version]'3.10') {
+        throw "SIOPECHAT_VENV must point to Python 3.10+ (found $Version)."
     }
-    $ExplicitEnvironment = $true
+    $PythonExe = $Candidate
 }
 else {
-    $EnvironmentDirectories = @('python', '.venv', 'venv', 'env') | ForEach-Object { Join-Path $Root $_ }
-    $ExplicitEnvironment = $false
-}
-
-$VenvPython = $null
-foreach ($EnvironmentDirectory in $EnvironmentDirectories) {
-    $Candidate = Join-Path $EnvironmentDirectory 'Scripts/python.exe'
-    if (Test-Path -LiteralPath $Candidate -PathType Leaf) {
-        $Version = Get-PythonVersion $Candidate
-        if ($null -ne $Version -and $Version -ge [Version]'3.10' -and (Test-VenvPython $Candidate)) {
-            $VenvPython = $Candidate
-            break
-        }
-        if ($ExplicitEnvironment) {
-            throw "SIOPECHAT_VENV must point to a Python 3.10+ virtual environment (found $Version)."
+    foreach ($Name in @('python', '.venv', 'venv', 'env')) {
+        $Candidate = Resolve-EnvPython (Join-Path $Root $Name)
+        if ($Candidate) {
+            $Version = Get-PythonVersion $Candidate
+            if ($null -ne $Version -and $Version -ge [Version]'3.10') {
+                $PythonExe = $Candidate
+                break
+            }
         }
     }
-    elseif ($ExplicitEnvironment) {
-        throw "The SIOPECHAT_VENV directory has no interpreter at $Candidate."
+
+    if (-not $PythonExe) {
+        foreach ($Cmd in @('python', 'python3')) {
+            $Found = Get-Command $Cmd -ErrorAction SilentlyContinue
+            if ($Found) {
+                $Version = Get-PythonVersion $Found.Source
+                if ($null -ne $Version -and $Version -ge [Version]'3.10') {
+                    $PythonExe = $Found.Source
+                    break
+                }
+            }
+        }
+    }
+
+    if (-not $PythonExe) {
+        $PyLauncher = Get-Command 'py' -ErrorAction SilentlyContinue
+        if ($PyLauncher) {
+            $Version = Get-PythonVersion $PyLauncher.Source @('-3')
+            if ($null -ne $Version -and $Version -ge [Version]'3.10') {
+                $PythonExe = $PyLauncher.Source
+                $PythonArgs = @('-3')
+            }
+        }
     }
 }
 
-if (-not $VenvPython) {
-    throw "No usable Python environment found. Run '$Root\install.ps1' first."
+if (-not $PythonExe) {
+    throw "No Python 3.10+ interpreter found. Install Python 3.10+ or install via 'uv tool install siopechat'."
 }
 
-& $VenvPython $Script @args
+& $PythonExe @PythonArgs $Script @args
 exit $LASTEXITCODE

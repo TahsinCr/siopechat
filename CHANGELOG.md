@@ -8,6 +8,11 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+### Fixed
+
+- Replace static README version badges with dynamic PyPI and GitHub Release shields (`README.md`, `README-TR.md`, `README-RU.md`).
+- Fix `siopechat.ps1` on Windows to accept standalone local Python runtimes and fall back to system `python` / `python3` / `py -3` (3.10+) in `PATH` instead of failing when no local `.venv` exists.
+
 ## [2.0.0] - 2026-12-03
 
 ### Added
