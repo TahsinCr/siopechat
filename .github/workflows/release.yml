@@ -139,7 +139,7 @@ jobs:
           Copy-Item -Path "$pyRoot\*" -Destination $runtime -Recurse -Force
           Remove-Item -Recurse -Force "$stage\py"
           $wheel = (Get-ChildItem -Path "dist\*.whl" | Select-Object -First 1).FullName
-          uv pip install --python "$runtime\python.exe" $wheel
+          uv pip install --break-system-packages --python "$runtime\python.exe" $wheel
           & "$runtime\python.exe" -m bootstrap --help
           New-Item -ItemType Directory -Force -Path "$stage\bin" | Out-Null
           $cmd = @"
