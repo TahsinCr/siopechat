@@ -52,7 +52,11 @@ packages = [
     "tui",
     "tui.assets",
     "tui.commands",
+    "tui.commands.completer",
+    "tui.commands.handlers",
+    "tui.controllers",
     "tui.lang",
+    "tui.markdown",
     "tui.widgets",
 ]
 
