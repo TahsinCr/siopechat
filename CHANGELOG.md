@@ -8,6 +8,10 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+### Fixed
+
+- Remove the `uv` build dependency from `siopechat.rb` and use `python@3.12`'s built-in `venv` and `pip` so Homebrew installs do not trigger Rust/LLVM source builds on Intel Macs.
+
 ## [2.1.0] - 2026-12-04
 
 ### Added

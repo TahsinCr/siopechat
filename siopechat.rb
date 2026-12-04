@@ -6,11 +6,10 @@ class Siopechat < Formula
   license "GPL-3.0-only"
 
   depends_on "python@3.12"
-  depends_on "uv" => :build
 
   def install
-    system "uv", "venv", libexec, "--python", Formula["python@3.12"].opt_bin/"python3.12"
-    system "uv", "pip", "install", "--python", libexec/"bin/python", buildpath
+    system Formula["python@3.12"].opt_bin/"python3.12", "-m", "venv", libexec
+    system libexec/"bin/python", "-m", "pip", "install", "--no-cache-dir", "--disable-pip-version-check", buildpath
     (bin/"siopechat").write <<~EOS
       #!/bin/sh
       export SIOPECHAT_INSTALL_METHOD="${SIOPECHAT_INSTALL_METHOD:-homebrew}"
