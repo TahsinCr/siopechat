@@ -5,7 +5,12 @@ class Siopechat < Formula
   sha256 "7c1ea9f46a88088f3741283066dddaecb6a96aec6e999d1e5dcf0b67620448b5"
   license "GPL-3.0-only"
 
-  PYTHON_CANDIDATES = %w[python3.14 python3.13 python3.12 python3.11 python3.10 python3].freeze
+  livecheck do
+    url "https://pypi.org/simple/siopechat/"
+    regex(%r{href=.*?/siopechat[._-]v?(\d+(?:\.\d+)+)\.t}i)
+  end
+
+  PYTHON_CANDIDATES = %w[python3.15 python3.14 python3.13 python3.12 python3.11 python3.10 python3].freeze
 
   def self.find_python310_plus
     prefixes = [ENV["HOMEBREW_PREFIX"], "/opt/homebrew", "/usr/local", "/usr"].compact.uniq
