@@ -37,9 +37,19 @@ Ardından çalıştırın:
 siopechat
 ```
 
-**Windows Kurulum Paketi (`.msi`, Python gerektirmez)**
+**macOS (Homebrew)**
 
-[Son sürüm][releases] sayfasından `siopechat-<sürüm>-win-x64.msi` dosyasını indirip kurun ve Windows Terminal üzerinden `siopechat` yazarak çalıştırın.
+```sh
+brew install TahsinCr/tap/siopechat
+```
+
+**Windows (`winget` veya `.msi` — Python gerektirmez)**
+
+```powershell
+winget install TahsinCr.SiopeChat
+```
+
+Ya da [Son sürüm][releases] sayfasından `siopechat-<sürüm>-win-x64.msi` dosyasını indirip kurun ve Windows Terminal üzerinden `siopechat` yazarak çalıştırın.
 
 **Kaynak koddan**
 
@@ -55,16 +65,16 @@ Uygulama içinden güncelleme kontrolü için `/update` (otomatik yükseltme des
 ## Hesap bağlama
 
 1. Varsayılan tarayıcınızda en son kullandığınız profilden sağlayıcı hesabınıza giriş yapın.
-2. SiopeChat’te **Ayarlar → Hesaplar** bölümünden ilgili hesabı ekleyin veya seçin.
-3. Oturumu içe aktarmak ve doğrulamak için **Profil ile doğrula** seçeneğini kullanın. Oturum sona ererse tarayıcıda yeniden giriş yapıp bu adımı tekrarlayın.
+2. SiopeChat’te `/account-add` (veya `/auth`) ile tarayıcı oturumunu içe aktarın ya da `/account-cookies` ile JSON çerez yükleyin.
+3. Tarayıcı oturumu sona erdiğinde tarayıcıdan tekrar giriş yapıp `/account-auth` çalıştırın.
 
 ## Özellikler
 
-- **Sekmeler ve bölünmüş görünüm.** Taslağınızı ve kaydırma konumunuzu kaybetmeden sohbetler arasında geçin. Dört sohbete kadar yan yana açabilir, bu düzeni çalışma alanı olarak kaydedebilirsiniz.
-- **Hesaplar ve modeller.** Hesaplar arasında geçiş yapıp her birine sunulan modelleri seçin. Model destekliyorsa düşünme düzeyini ayarlayın.
-- **Canlı yanıtlar.** Yanıtı geldikçe okuyun. Bir yanıt sürerken başka bir sekmeye geçebilirsiniz. Sağlayıcı destekliyorsa mesajı düzenleyin, yanıtı yeniden alın veya sohbeti dallandırın.
-- **Projeler ve defterler.** ChatGPT ve Claude projeleriyle, Gemini defterleriyle veya Grok çalışma alanlarıyla çalışın. Sağlayıcının sunduğu talimat, kaynak ve sohbet taşıma seçeneklerini kullanın.
-- **Geçmiş ve indirmeler.** Arşivdeki sohbetleri yeniden açın, konuşmaları düz metin veya JSON olarak dışa aktarın ve üretilen dosyaları indirme yöneticisinden takip edin.
+- **Bölünmüş panel çalışma alanı.** Yatay ve dikey olarak en fazla 9 paneli yan yana açın, sağ kenar çubuğundan (`Ctrl+B`) ayrıntıları inceleyin ve düzeni yeniden başlatmada koruyun.
+- **Hesaplar ve modeller.** Her panel için ayrı hesap (`F3`), model (`Ctrl+N`) ve destekleyen modellerde düşünme eforu (`Ctrl+E`) seçin.
+- **Akış, dallandırma ve işlemler.** Yanıtlar akarken kesintisiz izleyin, turları seçin (`Ctrl+S`), mesaj düzenleyin, yeniden üretin veya aktif akışı bozmadan yan panelde dallandırın (`/branch-split`).
+- **Projeler ve not defterleri.** ChatGPT ve Claude projeleri, Gemini not defterleri ve Grok çalışma alanlarında talimatları yönetin, dosya ekleyin/çıkarın ve sohbet taşıyın.
+- **Arama, geçmiş ve indirmeler.** Sohbetlerde, mesajlarda, kaynaklarda ve artifact'larda arayın (`Ctrl+F`), konuşmaları Markdown/JSON olarak dışa aktarın ve üretilen dosya/görselleri indirin.
 
 ## Sağlayıcı özellikleri
 
@@ -92,20 +102,19 @@ Bu akışın temelinde [WebAI Provider 2.0][webai-provider-pypi] var. Motor, web
 
 | Kısayol | İşlem |
 | --- | --- |
-| **Ctrl+P** | Komut paletini aç |
-| **Ctrl+T / Ctrl+W** | Sekme aç veya kapat |
-| **Alt+Sol / Alt+Sağ** | Sekmeler arasında geç |
-| **Alt+J** | İndirmeleri aç |
-| **F5 / F12** | Ayarları veya Hesapları aç |
-| **F1** | Kısayol yardımını aç |
+| **Ctrl+N / Ctrl+E** | Model veya düşünme eforu seçer |
+| **Ctrl+O / Ctrl+T / Ctrl+P / Ctrl+W** | Sohbet açar, yeni/geçici açar veya kapatır |
+| **Ctrl+X h / Ctrl+X v / Ctrl+X w** | Yatay/dikey böler veya paneli kapatır |
+| **Ctrl+X 1..9 / Alt+Ok** | Numaraya veya yöne göre panele odaklanır |
+| **Ctrl+B** | Sağ detay kenar çubuğunu açar/kapar |
+| **Ctrl+S / Ctrl+F** | Yanıt seçer / Sohbet, mesaj ve kaynak arar |
+| **F1 / F2 / F3** | `/help`, `/shortcut` veya `/account-list` açar |
 
-**Ayarlar → Genel → Dil** bölümünden İngilizce, Türkçe veya Rusça arayüzü seçebilirsiniz. Tuş atamalarını **Ayarlar → Kısayollar** bölümünden düzenleyebilirsiniz.
+Dili `/lang` (`en`, `tr`, `ru`) ile, kısayolları `/shortcut-edit` ile değiştirebilirsiniz.
 
 ## Yerel veriler
 
-SiopeChat, sohbet geçmişini ve kaynak bilgilerini yerel SQLite arşivinde tutar. Depo başlatıcıları varsayılan olarak taşınabilir modu kullanır ve verileri depo dizinine kaydeder. İşletim sisteminizin kullanıcı dizinlerini kullanmak için başlatmadan önce `SIOPECHAT_PORTABLE=0` ayarlayın. İndirme klasörünü ayarlardan seçebilirsiniz. Desteklenen geçici sohbetler yerel arşive kaydedilmez. Sağlayıcının saklama kuralları geçerlidir.
-
-Eski bir sürümden geçiyorsanız arşivdeki `archive.sqlite3` dosyasını ve varsa `files/` dizinini yükseltmeden önce yedekleyin.
+SiopeChat geçmişi ve meta verileri işletim sisteminizin standart config/data/cache dizinlerindeki `siopechat.sqlite3` dosyasında saklar; indirmeleri `<OS İndirilenler>/SiopeChat` klasörüne yazar. Tüm yollar `SIOPECHAT_HOME` (taşınabilir kök) veya `SIOPECHAT_CONFIG_DIR`, `SIOPECHAT_DATA_DIR`, `SIOPECHAT_CACHE_DIR`, `SIOPECHAT_DOWNLOADS_DIR`, `SIOPECHAT_ARTIFACTS_DIR` ve `SIOPECHAT_SESSIONS_DIR` değişkenleriyle özelleştirilebilir. Depo başlatıcıları (`siopechat.sh` / `siopechat.ps1`) varsayılan olarak `SIOPECHAT_PORTABLE=1` kullanır. Desteklenen geçici sohbetler yerel arşive kaydedilmez.
 
 ## Bağımlılıklar
 

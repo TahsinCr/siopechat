@@ -37,9 +37,19 @@ Then run:
 siopechat
 ```
 
-**Windows Installer (`.msi`, no Python required)**
+**macOS (Homebrew)**
 
-Download `siopechat-<version>-win-x64.msi` from [Latest release][releases], install it, and run `siopechat` in Windows Terminal.
+```sh
+brew install TahsinCr/tap/siopechat
+```
+
+**Windows (`winget` or `.msi` — no Python required)**
+
+```powershell
+winget install TahsinCr.SiopeChat
+```
+
+Or download `siopechat-<version>-win-x64.msi` from [Latest release][releases], install it, and run `siopechat` in Windows Terminal.
 
 **From source**
 
@@ -55,16 +65,16 @@ To check for updates inside the app, run `/update` (or `/update apply` for `uv t
 ## Connect an account
 
 1. Sign in to the provider in the profile you last used in your default browser.
-2. Open **Settings → Accounts** in SiopeChat and add or select the matching account.
-3. Choose **Verify from profile** to import and verify the session. When it expires, sign in again in the browser and repeat this step.
+2. In SiopeChat, run `/account-add` (or `/auth`) to import and verify the browser session, or `/account-cookies` to import JSON cookies.
+3. Run `/account-auth` whenever a session expires after signing in again in your browser.
 
 ## Features
 
-- **Tabs and split panes.** Open several conversations without losing drafts or scroll positions. Compare up to four chats side by side and save the layout as a workspace.
-- **Accounts and models.** Switch between accounts and choose from the models available to each one. Set reasoning effort on models that offer it.
-- **Streaming replies.** Read replies as they arrive and switch tabs while a response is running. Edit messages, retry replies or branch a chat where the provider supports it.
-- **Projects and notebooks.** Work with ChatGPT and Claude projects, Gemini notebooks or Grok workspaces. Manage instructions and sources, and move chats where supported.
-- **History and downloads.** Reopen archived chats, export conversations as plain text or JSON, and keep track of generated files in the download manager.
+- **Split-pane workspace.** Open up to nine horizontal or vertical panes side by side, inspect details in the collapsible right sidebar (`Ctrl+B`), and restore your layout on restart.
+- **Accounts and models.** Switch between accounts (`F3`) and models (`Ctrl+N`) per pane, and set reasoning effort (`Ctrl+E`) on supported models.
+- **Streaming, branching & actions.** Stream replies smoothly, jump to any turn (`Ctrl+S`), edit prompts, retry replies, or branch into a side-by-side pane (`/branch-split`) while another stream is running.
+- **Projects and notebooks.** Work with ChatGPT and Claude projects, Gemini notebooks, or Grok workspaces—manage instructions, attach/detach files, and move chats.
+- **Search, history & downloads.** Search across chats, messages, sources, and artifacts (`Ctrl+F`), export conversations as Markdown/JSON, and download generated files or images.
 
 ## Provider capabilities
 
@@ -92,20 +102,19 @@ Under the hood, [WebAI Provider 2.0][webai-provider-pypi] manages web sessions a
 
 | Shortcut | Action |
 | --- | --- |
-| **Ctrl+P** | Open the command palette |
-| **Ctrl+T / Ctrl+W** | Open or close a tab |
-| **Alt+Left / Alt+Right** | Switch tabs |
-| **Alt+J** | Open downloads |
-| **F5 / F12** | Open Settings or Accounts |
-| **F1** | Open keyboard help |
+| **Ctrl+N / Ctrl+E** | Select model or reasoning effort |
+| **Ctrl+O / Ctrl+T / Ctrl+P / Ctrl+W** | Open, new, temporary, or close chat |
+| **Ctrl+X h / Ctrl+X v / Ctrl+X w** | Split horizontally, vertically, or close pane |
+| **Ctrl+X 1..9 / Alt+Arrow** | Focus pane by number or direction |
+| **Ctrl+B** | Toggle right inspector sidebar |
+| **Ctrl+S / Ctrl+F** | Select turn / Search chats, messages, and sources |
+| **F1 / F2 / F3** | Open `/help`, `/shortcut`, or `/account-list` |
 
-Choose English, Turkish or Russian under **Settings → General → Language**. Customize bindings under **Settings → Keyboard**.
+Switch language with `/lang` (`en`, `tr`, `ru`) and customize bindings with `/shortcut-edit`.
 
 ## Local data
 
-SiopeChat keeps history and resource metadata in a local SQLite archive. Repository launchers default to portable storage beside the checkout. Set `SIOPECHAT_PORTABLE=0` before launching to use your operating system’s user directories instead. You can choose a download folder in Settings. Temporary chats are excluded from the local archive where supported, and the provider’s retention rules still apply.
-
-Before upgrading from an older version, back up `archive.sqlite3` and the `files/` directory if it exists.
+SiopeChat stores history and metadata in `siopechat.sqlite3` under your operating system’s standard config/data/cache directories, and saves downloads to `<OS Downloads>/SiopeChat`. All paths can be overridden with `SIOPECHAT_HOME` (portable root) or `SIOPECHAT_CONFIG_DIR`, `SIOPECHAT_DATA_DIR`, `SIOPECHAT_CACHE_DIR`, `SIOPECHAT_DOWNLOADS_DIR`, `SIOPECHAT_ARTIFACTS_DIR`, and `SIOPECHAT_SESSIONS_DIR`. Repository launchers (`siopechat.sh` / `siopechat.ps1`) default to `SIOPECHAT_PORTABLE=1`. Temporary chats are excluded from the local archive where supported.
 
 ## Dependencies
 

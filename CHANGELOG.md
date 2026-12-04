@@ -10,7 +10,8 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Fixed
 
-- Replace static README version badges with the dynamic PyPI shield (`README.md`, `README-TR.md`, `README-RU.md`), update install instructions (`uv tool`, `pipx`, `pip`, Windows `.msi`, source) and v2 dependencies (`siopechat-backend`, `Textual`, `FlowCoord`, `orjson`), and remove the outdated v1 screenshot asset (`assets/siopechat.png`).
+- Rewrite `README.md`, `README-TR.md`, and `README-RU.md` for v2 split-pane features, shortcuts, `siopechat.sqlite3` paths, Homebrew/Winget/MSI/PyPI install instructions, dynamic PyPI badge, and v2 dependencies, removing the outdated v1 screenshot asset (`assets/siopechat.png`).
+- Populate `v2.0.0` SHA-256 checksums in `winget.yaml`, `siopechat.rb`, and `PKGBUILD`.
 - Fix `siopechat.ps1` on Windows to accept standalone local Python runtimes and fall back to system `python` / `python3` / `py -3` (3.10+) in `PATH` instead of failing when no local `.venv` exists.
 
 ## [2.0.0] - 2026-12-03
