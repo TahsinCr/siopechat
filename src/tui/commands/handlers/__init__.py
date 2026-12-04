@@ -1,0 +1,65 @@
+"""Clean command handler dispatch table, /help cards, turn actions, and URL confirm."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from ..registry import split_command_args
+from ._shared import CommandHandler, confirm_and_open_url
+from .account import ACCOUNT_HANDLERS
+from .artifacts import ARTIFACT_HANDLERS
+from .chat import CHAT_HANDLERS
+from .project import PROJECT_HANDLERS, format_projects_card
+from .system import (
+    SYSTEM_HANDLERS,
+    format_help_detail,
+    format_help_overview,
+    format_shortcuts_card,
+)
+from .turn import TURN_HANDLERS, apply_turn_action, trim_pane_messages_for_turn
+
+if TYPE_CHECKING:
+    from ...app import SiopeApp
+
+HANDLERS: dict[str, CommandHandler] = {
+    **SYSTEM_HANDLERS,
+    **ACCOUNT_HANDLERS,
+    **ARTIFACT_HANDLERS,
+    **CHAT_HANDLERS,
+    **TURN_HANDLERS,
+    **PROJECT_HANDLERS,
+}
+
+
+async def execute_command(app: SiopeApp, raw_line: str) -> None:
+    """Parse and run a slash command safely, surfacing any backend error as a toast."""
+    try:
+        tokens = split_command_args(raw_line.lstrip("/"))
+    except ValueError as exc:
+        app.notify_toast(f"Command parse error: {exc}")
+        return
+    if not tokens:
+        return
+    cmd = tokens[0].lower()
+    handler = HANDLERS.get(cmd)
+    if handler is None:
+        app.notify_toast(f"Unknown or incomplete command: /{cmd}")
+        return
+    try:
+        await handler(app, app.workspace.focused, cmd, tokens[1:])
+    except Exception as exc:
+        app.notify_toast(f"Error: {exc}")
+
+
+__all__ = [
+    "HANDLERS",
+    "CommandHandler",
+    "apply_turn_action",
+    "confirm_and_open_url",
+    "execute_command",
+    "format_help_detail",
+    "format_help_overview",
+    "format_projects_card",
+    "format_shortcuts_card",
+    "trim_pane_messages_for_turn",
+]

@@ -1,0 +1,296 @@
+"""Account, auth, model, effort, theme, lang, shortcut, help, search, and tag argument completers."""
+
+from __future__ import annotations
+
+from ...shortcuts import EXTRA_BINDABLE_ACTIONS
+from ...theme import THEMES
+from ...widgets.picker import PickerModel, PickerOption
+from ..registry import available_commands
+from .core import (
+    ArgCompleter,
+    ArgCtx,
+    eligible_models_for_pane,
+    filter_candidates,
+    path_picker,
+)
+
+_PROVIDERS: tuple[tuple[str, str], ...] = (
+    ("chatgpt", "OpenAI ChatGPT"),
+    ("gemini", "Google Gemini"),
+    ("claude", "Anthropic Claude"),
+    ("grok", "xAI Grok"),
+)
+
+
+def _provider_options(ctx: ArgCtx) -> list[PickerOption]:
+    return [
+        PickerOption(
+            id=p,
+            label=p,
+            detail=desc,
+            provider=p,
+            payload=ctx.payload(p),
+        )
+        for p, desc in _PROVIDERS
+        if not ctx.q or p.startswith(ctx.q) or ctx.q in desc.lower()
+    ]
+
+
+async def _browser_options(ctx: ArgCtx) -> list[PickerOption]:
+    profiles = await ctx.app.completion_cache.get_browser_profiles(ctx.app.backend)
+    discovered = [bp.family for bp in profiles if getattr(bp, "family", None)]
+    opts: list[PickerOption] = []
+    if not ctx.q or "default".startswith(ctx.q):
+        opts.append(
+            PickerOption(
+                id="__default_browser__",
+                label="(default browser)",
+                detail="auto-detect system browser",
+                payload=ctx.prefix_only_payload(),
+            )
+        )
+    seen: set[str] = set()
+    for b in [*discovered, "chrome", "chromium", "brave", "edge", "firefox"]:
+        if b not in seen and (not ctx.q or ctx.q in b.lower()):
+            seen.add(b)
+            opts.append(PickerOption(id=b, label=b, detail="browser", payload=ctx.payload(b)))
+    return opts[:10]
+
+
+async def _complete_account_name(ctx: ArgCtx) -> PickerModel | None:
+    if ctx.arg_index == 0:
+        accs = await ctx.app.completion_cache.get_accounts(ctx.app.backend)
+        items = [
+            PickerOption(
+                id=a.key,
+                label=a.key,
+                detail=f"{a.label or a.provider} · {'enabled' if a.enabled else 'disabled'}",
+                provider=a.provider,
+                active=(a.key == ctx.pane.account_key),
+                payload=ctx.payload(a.key),
+            )
+            for a in accs
+            if not ctx.q or ctx.q in a.key.lower() or ctx.q in (a.label or "").lower()
+        ]
+        return ctx.make_picker(f"/{ctx.cmd_name} account", items)
+    if ctx.cmd_name == "account-update" and ctx.arg_index == 1:
+        return ctx.make_picker("/account-update browser (optional)", await _browser_options(ctx))
+    return None
+
+
+async def _complete_account_add_or_cookies(ctx: ArgCtx) -> PickerModel | None:
+    if ctx.arg_index == 1:
+        return ctx.make_picker(f"/{ctx.cmd_name} provider", _provider_options(ctx))
+    if ctx.arg_index == 2:
+        if ctx.cmd_name == "account-cookies":
+            return path_picker(ctx, title="/account-cookies file")
+        return ctx.make_picker("/account-add browser (optional)", await _browser_options(ctx))
+    return None
+
+
+async def _complete_auth(ctx: ArgCtx) -> PickerModel | None:
+    if ctx.arg_index != 0:
+        return None
+    return ctx.make_picker("/auth provider (optional)", _provider_options(ctx))
+
+
+async def _complete_model(ctx: ArgCtx) -> PickerModel | None:
+    pairs = await eligible_models_for_pane(ctx.app, ctx.pane, prefer_cache=True)
+    if not pairs:
+        return None
+    multi_acc = len({a.key for a, _ in pairs}) > 1
+    if ctx.arg_index == 0:
+        items = [
+            PickerOption(
+                id=f"{acc.key}:{m.id}",
+                label=m.id,
+                detail=f"{m.title} · {acc.label or acc.provider}" if multi_acc else m.title,
+                provider=m.provider,
+                active=(acc.key == ctx.pane.account_key and m.id == ctx.pane.model),
+                payload=f"/model {m.id}",
+            )
+            for acc, m in pairs
+            if not ctx.q
+            or ctx.q in m.id.lower()
+            or ctx.q in m.title.lower()
+            or ctx.q in acc.provider.lower()
+            or ctx.q in (acc.label or "").lower()
+        ]
+        return ctx.make_picker("/model options", items, limit=None)
+    if ctx.arg_index == 1 and ctx.tokens:
+        sel_q = ctx.tokens[0].lower()
+        matched_pair = next(
+            (
+                (a, m)
+                for a, m in pairs
+                if a.key == ctx.pane.account_key
+                and (m.id.lower() == sel_q or m.title.lower() == sel_q)
+            ),
+            None,
+        ) or next(
+            ((a, m) for a, m in pairs if m.id.lower() == sel_q or m.title.lower() == sel_q),
+            None,
+        )
+        if matched_pair is None or not matched_pair[1].efforts:
+            return None
+        target_m = matched_pair[1]
+        items = [
+            PickerOption(
+                id=e.id,
+                label=e.id,
+                detail=f"{e.name} (default)" if e.id == target_m.default_effort else e.name,
+                active=(e.id == (target_m.default_effort or ctx.pane.effort)),
+                payload=f"/model {target_m.id} {e.id}",
+            )
+            for e in target_m.efforts
+            if not ctx.q or ctx.q in e.id.lower() or ctx.q in e.name.lower()
+        ]
+        return ctx.make_picker(f"/model {target_m.id} [effort]", items, limit=None)
+    return None
+
+
+async def _complete_effort(ctx: ArgCtx) -> PickerModel | None:
+    if not ctx.pane.account_key or ctx.arg_index != 0:
+        return None
+    models = await ctx.app.completion_cache.get_models(
+        ctx.app.backend, ctx.pane.account_key, prefer_cache=True
+    )
+    current = next((m for m in models if m.id == ctx.pane.model), models[0] if models else None)
+    if current is None or not current.efforts:
+        return None
+    items = [
+        PickerOption(
+            id=e.id,
+            label=e.id,
+            detail=e.name,
+            active=(e.id == ctx.pane.effort),
+            payload=ctx.payload(e.id),
+        )
+        for e in current.efforts
+        if not ctx.q or ctx.q in e.id.lower() or ctx.q in e.name.lower()
+    ]
+    return ctx.make_picker(f"/effort ({current.id})", items)
+
+
+async def _complete_theme(ctx: ArgCtx) -> PickerModel | None:
+    if ctx.arg_index != 0:
+        return None
+    items = [
+        PickerOption(
+            id=name,
+            label=name,
+            detail=t.label,
+            active=(name == ctx.app.app_theme.name),
+            payload=ctx.payload(name),
+        )
+        for name, t in THEMES.items()
+        if not ctx.q or ctx.q in name.lower() or ctx.q in t.label.lower()
+    ]
+    return ctx.make_picker("/theme options", items)
+
+
+async def _complete_lang(ctx: ArgCtx) -> PickerModel | None:
+    if ctx.arg_index != 0:
+        return None
+    items = [
+        PickerOption(
+            id=c,
+            label=c,
+            detail=n,
+            active=(c == ctx.app.lang.locale),
+            payload=ctx.payload(c),
+        )
+        for c, n in (("en", "English"), ("tr", "Türkçe"), ("ru", "Русский"))
+        if not ctx.q or c.startswith(ctx.q) or ctx.q in n.lower()
+    ]
+    return ctx.make_picker("/lang options", items)
+
+
+async def _complete_help(ctx: ArgCtx) -> PickerModel | None:
+    if ctx.arg_index != 0:
+        return None
+    caps = ctx.app.capabilities_for(ctx.pane.account_key)
+    cands = [(c.name, ctx.app.lang.cmd(c.name).desc, False) for c in available_commands(caps)]
+    return ctx.make_picker("/help options", filter_candidates(ctx, cands))
+
+
+async def _complete_search(ctx: ArgCtx) -> PickerModel | None:
+    if ctx.arg_index < 1:
+        return None
+    cands = [
+        ("all", "Search everything", False),
+        ("chats", "Chat titles", False),
+        ("messages", "Message bodies", False),
+        ("artifacts", "AI artifacts", False),
+        ("sources", "Web sources", False),
+    ]
+    return ctx.make_picker("/search scope", filter_candidates(ctx, cands))
+
+
+async def _complete_select(ctx: ArgCtx) -> PickerModel | None:
+    if ctx.arg_index != 0:
+        return None
+    cands = [
+        (str(idx), " ".join((u_msg.text if u_msg else "").split())[:48] or f"Turn #{idx}", False)
+        for idx, (u_msg, _ais) in enumerate(ctx.pane.turns())
+    ]
+    return ctx.make_picker("/select turn", filter_candidates(ctx, cands))
+
+
+async def _complete_pane_focus(ctx: ArgCtx) -> PickerModel | None:
+    if ctx.arg_index != 0:
+        return None
+    cands = [(str(i), f"Pane #{i}", False) for i in range(1, len(ctx.app.workspace.pane_ids()) + 1)]
+    return ctx.make_picker("/pane-focus options", filter_candidates(ctx, cands))
+
+
+async def _complete_shortcut_edit(ctx: ArgCtx) -> PickerModel | None:
+    if ctx.arg_index == 0:
+        caps = ctx.app.capabilities_for(ctx.pane.account_key)
+        cands = [
+            (c.name, ctx.app.lang.cmd(c.name).desc, False)
+            for c in available_commands(caps)
+            if c.name not in {"help", "shortcut"}
+        ]
+        cands.extend(
+            (p, ctx.app.lang.t(f"shortcut_act_{p}"), False) for p in EXTRA_BINDABLE_ACTIONS
+        )
+        return ctx.make_picker("/shortcut-edit action", filter_candidates(ctx, cands))
+    if ctx.arg_index == 1:
+        return ctx.make_picker(
+            "/shortcut-edit key",
+            filter_candidates(ctx, [("clear", ctx.app.lang.t("shortcut_clear_existing"), False)]),
+        )
+    return None
+
+
+async def _complete_tag_remove(ctx: ArgCtx) -> PickerModel | None:
+    if ctx.arg_index != 0:
+        return None
+    tags = await ctx.app.completion_cache.get_tags(ctx.app.backend)
+    cands = [(t.name, t.value[:40], False) for t in tags]
+    return ctx.make_picker("/tag-remove options", filter_candidates(ctx, cands))
+
+
+ACCOUNT_SYSTEM_COMPLETERS: dict[str, ArgCompleter] = {
+    "account-add": _complete_account_add_or_cookies,
+    "account-cookies": _complete_account_add_or_cookies,
+    "account-update": _complete_account_name,
+    "account-disable": _complete_account_name,
+    "account-enable": _complete_account_name,
+    "account-remove": _complete_account_name,
+    "account-auth": _complete_account_name,
+    "account-logout": _complete_account_name,
+    "account-status": _complete_account_name,
+    "auth": _complete_auth,
+    "model": _complete_model,
+    "effort": _complete_effort,
+    "theme": _complete_theme,
+    "lang": _complete_lang,
+    "help": _complete_help,
+    "search": _complete_search,
+    "select": _complete_select,
+    "pane-focus": _complete_pane_focus,
+    "shortcut-edit": _complete_shortcut_edit,
+    "tag-remove": _complete_tag_remove,
+}

@@ -1,0 +1,188 @@
+"""Chat listing, new/temp/close, pagination, rename, delete, move, and export handlers."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import orjson
+
+from ...state import EphemeralCard, PaneState
+from ._shared import refresh_account_chats_cache, resolve_project
+
+if TYPE_CHECKING:
+    from ...app import SiopeApp
+
+
+async def _h_chat_list(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    chats = await app.completion_cache.get_all_chats(
+        app.backend, limit_per_account=5000, prefer_account=pane.account_key
+    )
+    projs = await app.completion_cache.get_all_projects(
+        app.backend, prefer_account=pane.account_key
+    )
+    proj_names = {p.id: p.name for p in projs}
+    proj_lines: list[str] = []
+    general_lines: list[str] = []
+    for ch in chats:
+        if ch.project_id:
+            pname = proj_names.get(ch.project_id, ch.project_id)
+            proj_lines.append(f"- **`{ch.title}`** (`{ch.id}`) · ◇ `{pname}`")
+        else:
+            general_lines.append(f"- **`{ch.title}`** (`{ch.id}`)")
+    empty_lbl = app.lang.t("chat_list_empty_section")
+    body_lines = [
+        f"## {app.lang.t('chat_list_project_heading')}",
+        "",
+        *(proj_lines or [empty_lbl]),
+        "",
+        f"## {app.lang.t('chat_list_general_heading')}",
+        "",
+        *(general_lines or [empty_lbl]),
+    ]
+    pane.ephemeral_card = EphemeralCard(title="Chats", body="\n".join(body_lines), kind="help")
+    app.sync_ui()
+
+
+async def _h_chat_new(app: SiopeApp, pane: PaneState, cmd: str, args: list[str]) -> None:
+    if not pane.account_key:
+        app.notify_toast("No active account.")
+        return
+    is_temp = cmd == "chat-temp"
+    old_chat_id = pane.chat_id
+    if old_chat_id and not app.streams.is_streaming(old_chat_id):
+        app._spawn_bg(app.backend.chats.evict(old_chat_id))
+    pane.reset_conversation(
+        temporary=is_temp,
+        chat_title=" ".join(args) if args else "",
+        project_id=None,
+        project_name=None,
+    )
+    app.sync_ui()
+    app.schedule_precreate_chat(pane)
+
+
+async def _h_chat_close(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    old_chat_id = pane.chat_id
+    pane.cancel_background_tasks()
+    if old_chat_id and not app.streams.is_streaming(old_chat_id):
+        await app.backend.chats.evict(old_chat_id)
+    pane.reset_conversation(temporary=False, project_id=None, project_name=None)
+    app.sync_ui()
+
+
+async def _h_chat_older(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    if not pane.chat_id or not pane.has_older or pane.oldest_ordinal is None:
+        app.notify_toast("No older messages to load.")
+        return
+    win = await app.backend.chats.open(
+        pane.chat_id, before_ordinal=pane.oldest_ordinal, auto_prepare=False
+    )
+    existing_ids = {m.id for m in pane.messages}
+    prepended = [m for m in win.messages if m.id not in existing_ids]
+    if prepended:
+        pane.messages = prepended + pane.messages
+    pane.has_older = win.has_older
+    pane.oldest_ordinal = win.oldest_ordinal
+    app.notify_toast(f"Loaded {len(prepended)} older message(s).")
+    app.sync_ui()
+
+
+async def _h_chat_open(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
+    if not args:
+        app.notify_toast("Usage: /chat-open <chat_title_or_id>")
+        return
+    query_name = " ".join(args)
+    chats = await app.completion_cache.get_all_chats(
+        app.backend, limit_per_account=5000, prefer_account=pane.account_key
+    )
+    match = next(
+        (c for c in chats if c.id == query_name or c.title.lower() == query_name.lower()),
+        None,
+    )
+    if match is None:
+        app.notify_toast(f"Chat not found: {query_name}")
+        return
+    await app.load_chat_into_pane(pane.pane_id, match.id)
+
+
+async def _h_chat_rename(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
+    if not pane.chat_id or not args:
+        app.notify_toast("Usage: /chat-rename <title> inside an open chat.")
+        return
+    updated = await app.backend.chats.rename(pane.chat_id, " ".join(args))
+    pane.chat_title = updated.title
+    await refresh_account_chats_cache(app, pane.account_key)
+    app.notify_toast(f"Renamed chat to {updated.title}.")
+    app.sync_ui()
+
+
+async def _h_chat_delete(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    if not pane.chat_id:
+        app.notify_toast("No open chat to delete.")
+        return
+    acc_key = pane.account_key
+    proj_id = pane.project_id
+    proj_name = pane.project_name
+    await app.backend.chats.delete(pane.chat_id)
+    pane.reset_conversation(project_id=proj_id, project_name=proj_name)
+    await refresh_account_chats_cache(app, acc_key)
+    app.notify_toast("Deleted chat.")
+    app.sync_ui()
+
+
+async def _h_chat_move(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
+    if not pane.chat_id or not pane.account_key or not args:
+        app.notify_toast("Usage: /chat-move <project> inside an open chat.")
+        return
+    proj = await resolve_project(app, pane.account_key, " ".join(args))
+    if proj is None:
+        app.notify_toast(f"Project not found: {' '.join(args)}")
+        return
+    updated = await app.backend.chats.move_to_project(pane.chat_id, proj.id)
+    pane.apply_summary(updated, project_name=proj.name)
+    await refresh_account_chats_cache(app, pane.account_key)
+    app.notify_toast(f"Moved chat to {proj.name}.")
+    app.sync_ui()
+
+
+async def _h_chat_download(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
+    if not pane.chat_id:
+        app.notify_toast("No open chat to download.")
+        return
+    raw_fmt = args[0].strip().lower() if args else "json"
+    fmt = "markdown" if raw_fmt in {"md", "markdown"} else "json"
+    path = await app.backend.downloads.export_chat(pane.chat_id, fmt)
+    app.completion_cache.invalidate("downloads")
+    app.notify_toast(app.lang.t("toast_saved", what=path.name))
+
+
+async def _h_copy_chat(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    if not pane.chat_id:
+        app.notify_toast("No open chat to copy.")
+        return
+    msgs = await app.backend.chats.get_all_messages(pane.chat_id)
+    payload = {
+        "chat_id": pane.chat_id,
+        "title": pane.chat_title,
+        "messages": [
+            {"ordinal": m.ordinal, "role": m.role, "text": m.text, "model": m.model} for m in msgs
+        ],
+    }
+    app.copy_to_clipboard(orjson.dumps(payload, option=orjson.OPT_INDENT_2).decode("utf-8"))
+    app.notify_toast(app.lang.t("toast_copied", what="chat JSON"))
+
+
+CHAT_HANDLERS = {
+    "chat": _h_chat_list,
+    "chat-list": _h_chat_list,
+    "chat-new": _h_chat_new,
+    "chat-temp": _h_chat_new,
+    "chat-close": _h_chat_close,
+    "chat-older": _h_chat_older,
+    "chat-open": _h_chat_open,
+    "chat-rename": _h_chat_rename,
+    "chat-delete": _h_chat_delete,
+    "chat-move": _h_chat_move,
+    "chat-download": _h_chat_download,
+    "copy-chat": _h_copy_chat,
+}

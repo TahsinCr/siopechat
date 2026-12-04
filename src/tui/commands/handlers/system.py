@@ -1,0 +1,442 @@
+"""System, UI, navigation, shortcut, sync, update, @tag, and /search command handlers."""
+
+from __future__ import annotations
+
+import asyncio
+import sys
+from typing import TYPE_CHECKING
+
+from ... import __version__
+from ...shortcuts import (
+    EFFORT_NAV_ACTIONS,
+    LOCKED_KEY_DESCRIPTIONS,
+    PANE_NAV_ACTIONS,
+    SYSTEM_LOCKED_KEYS,
+    is_bindable_action,
+    normalize_key,
+)
+from ...state import EphemeralCard, PaneState
+from ...theme import THEMES
+from ..registry import COMMAND_BY_NAME, parent_commands
+
+if TYPE_CHECKING:
+    from ...app import SiopeApp
+
+
+def format_help_overview(app: SiopeApp) -> str:
+    """Render parent-only /help reference showing child actions cleanly."""
+    pane = app.workspace.focused
+    caps = app.capabilities_for(pane.account_key)
+    parents = parent_commands(caps)
+    lines = ["# SiopeChat v2 Actions", ""]
+    for cmd in parents:
+        doc = app.lang.cmd(cmd.name)
+        sc = app.shortcuts.key_for(cmd.name)
+        sc_note = f" `[{sc}]`" if sc else ""
+        lines.append(f"- **`/{cmd.name}`**{sc_note} — {doc.desc}")
+        if cmd.children:
+            visible_children = [
+                f"`/{child}`"
+                for child in cmd.children
+                if (cdef := COMMAND_BY_NAME.get(child)) is not None
+                and (
+                    cdef.required_capability is None or not caps or cdef.required_capability in caps
+                )
+            ]
+            if visible_children:
+                lines.append(f"  - Children: {', '.join(visible_children)}")
+    lines.append("")
+    lines.append("Run `/help <action>` for arguments, shortcut, and usage variants.")
+    return "\n".join(lines)
+
+
+def format_help_detail(app: SiopeApp, action_name: str) -> str | None:
+    """Render detailed help card for a parent or child action."""
+    clean = action_name.strip().lstrip("/").lower()
+    cmd = COMMAND_BY_NAME.get(clean)
+    if cmd is None:
+        return None
+    doc = app.lang.cmd(clean)
+    sc = app.shortcuts.key_for(clean)
+    lines = [
+        f"## `/{clean}`",
+        "",
+        doc.desc,
+        "",
+        f"- **Arguments:** `{doc.args or 'none'}`",
+        f"- **Shortcut:** `{sc or 'unassigned'}`",
+    ]
+    if cmd.parent:
+        lines.append(f"- **Parent:** `/{cmd.parent}`")
+    if cmd.children:
+        lines.append(f"- **Children:** {', '.join(f'`/{c}`' for c in cmd.children)}")
+    if doc.usage:
+        lines.append("")
+        lines.append("**Usage examples:**")
+        for u in doc.usage:
+            lines.append(f"- `{u}`")
+    return "\n".join(lines)
+
+
+def format_shortcuts_card(app: SiopeApp) -> str:
+    """Render full /help-style shortcut reference with customizable and locked bindings."""
+    unassigned = app.lang.t("shortcut_unassigned")
+    lines: list[str] = [
+        f"# {app.lang.t('shortcuts_card_title')}",
+        "",
+        f"## {app.lang.t('shortcuts_locked_heading')}",
+        "",
+    ]
+    for key_label, fallback_desc in LOCKED_KEY_DESCRIPTIONS.items():
+        desc = app.lang.t(f"shortcut_key_{key_label}")
+        if desc == f"shortcut_key_{key_label}":
+            desc = fallback_desc
+        lines.append(f"- **`{key_label}`** — {desc}")
+
+    lines.extend(["", f"## {app.lang.t('shortcuts_pane_heading')}", ""])
+    for act in PANE_NAV_ACTIONS:
+        bound = app.shortcuts.key_for(act) or unassigned
+        act_desc = app.lang.t(f"shortcut_act_{act}")
+        lines.append(f"- **`{act}`** `[{bound}]` — {act_desc}")
+
+    lines.extend(["", f"## {app.lang.t('shortcuts_effort_heading')}", ""])
+    for act in EFFORT_NAV_ACTIONS:
+        bound = app.shortcuts.key_for(act) or unassigned
+        act_desc = app.lang.t(f"shortcut_act_{act}")
+        lines.append(f"- **`{act}`** `[{bound}]` — {act_desc}")
+
+    lines.extend(["", f"## {app.lang.t('shortcuts_action_heading')}", ""])
+    for cmd in COMMAND_BY_NAME.values():
+        if cmd.name in {"help", "shortcut"}:
+            continue
+        bound = app.shortcuts.key_for(cmd.name) or unassigned
+        desc = app.lang.cmd(cmd.name).desc
+        lines.append(f"- **`/{cmd.name}`** `[{bound}]` — {desc}")
+
+    lines.extend(["", app.lang.t("shortcuts_footer_hint")])
+    return "\n".join(lines)
+
+
+async def _h_help(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
+    if args:
+        detail = format_help_detail(app, args[0])
+        if detail is None:
+            app.notify_toast(f"Unknown action: /{args[0]}")
+            return
+        pane.ephemeral_card = EphemeralCard(
+            title=f"Help: /{args[0].lstrip('/')}", body=detail, kind="help"
+        )
+    else:
+        pane.ephemeral_card = EphemeralCard(
+            title="SiopeChat Actions (/help)", body=format_help_overview(app), kind="help"
+        )
+    app.sync_ui()
+
+
+async def _h_quit(app: SiopeApp, _pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    await app.action_quit()
+
+
+async def _h_split(app: SiopeApp, _pane: PaneState, cmd: str, args: list[str]) -> None:
+    direction = "v" if (cmd == "split-v" or (args and args[0].lower().startswith("v"))) else "h"
+    await app.split_focused(direction)
+
+
+async def _h_pane_close(app: SiopeApp, _pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    await app.close_focused_pane()
+
+
+async def _h_pane_focus(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
+    if not args:
+        app.notify_toast("Usage: /pane-focus <1..9>")
+        return
+    try:
+        idx = int(args[0])
+    except ValueError:
+        app.notify_toast("Usage: /pane-focus <1..9>")
+        return
+    if app.workspace.focus_index(idx):
+        app.sync_ui()
+    else:
+        app.notify_toast(f"Pane #{idx} does not exist.")
+
+
+async def _h_sidebar(app: SiopeApp, _pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    await app.action_toggle_sidebar()
+
+
+async def _h_thinking(app: SiopeApp, _pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    await app.action_toggle_thinking()
+
+
+async def _h_details(app: SiopeApp, _pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    await app.action_toggle_details()
+
+
+async def _h_collapse_prompts(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    pane.collapse_prompts = not pane.collapse_prompts
+    app.sync_ui()
+
+
+async def _h_chat_top(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    view = app.grid.pane_views.get(pane.pane_id)
+    if view is not None:
+        view.scroll_home(animate=False)
+
+
+async def _h_chat_bottom(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    view = app.grid.pane_views.get(pane.pane_id)
+    if view is not None:
+        view.scroll_end(animate=False)
+
+
+async def _h_chat_prev(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    view = app.grid.pane_views.get(pane.pane_id)
+    if view is not None:
+        view.scroll_to_adjacent_turn(-1, selected_turn_index=pane.selected_turn_index)
+
+
+async def _h_chat_next(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    view = app.grid.pane_views.get(pane.pane_id)
+    if view is not None:
+        view.scroll_to_adjacent_turn(1, selected_turn_index=pane.selected_turn_index)
+
+
+async def _h_settings(app: SiopeApp, _pane: PaneState, cmd: str, _args: list[str]) -> None:
+    app.open_settings_picker(general_only=(cmd == "general"))
+
+
+async def _h_theme(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
+    if args:
+        if args[0] not in THEMES:
+            app.notify_toast(f"Unknown theme: {args[0]}")
+            return
+        await app.set_theme_name(args[0])
+    else:
+        app.open_theme_picker()
+
+
+async def _h_lang(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
+    if args and args[0] in {"en", "tr", "ru"}:
+        await app.set_language(args[0])
+    else:
+        app.open_language_picker()
+
+
+async def _h_shortcut_edit(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
+    if not args:
+        app.open_shortcuts_picker()
+        return
+    action = args[0].lstrip("/").lower()
+    if not is_bindable_action(action, COMMAND_BY_NAME):
+        app.notify_toast(app.lang.t("shortcut_unknown_action", action=action))
+        return
+    if len(args) == 1:
+        app.open_shortcut_capture(action)
+        return
+    if args[1].lower() in {"clear", "none"}:
+        app.shortcuts.clear(action)
+        await app.persist_shortcuts()
+        app.notify_toast(app.lang.t("shortcut_cleared_toast", action=action))
+        return
+    nk = normalize_key(args[1])
+    if nk and nk in SYSTEM_LOCKED_KEYS:
+        app.notify_toast(app.lang.t("shortcut_reserved_toast", key=nk))
+        return
+    conflict = app.shortcuts.conflict_for(action, args[1])
+    if conflict is not None:
+        app.notify_toast(
+            app.lang.t("shortcut_conflict_toast", key=nk or args[1], existing=conflict)
+        )
+        return
+    ok, msg = app.shortcuts.assign(action, args[1])
+    if not ok:
+        app.notify_toast(msg)
+        return
+    await app.persist_shortcuts()
+    app.notify_toast(app.lang.t("shortcut_bound_toast", action=f"/{action}", key=msg))
+
+
+async def _h_shortcut_list(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    pane.ephemeral_card = EphemeralCard(
+        title=f"{app.lang.t('shortcuts_card_title')} (/shortcut-list)",
+        body=format_shortcuts_card(app),
+        kind="help",
+    )
+    app.sync_ui()
+
+
+async def _h_shortcut_reset(app: SiopeApp, _pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    app.shortcuts.reset_defaults()
+    await app.persist_shortcuts()
+    app.sync_ui()
+    app.notify_toast(app.lang.t("shortcut_reset_toast"))
+
+
+async def _h_sync(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    if not pane.account_key:
+        app.notify_toast("No active account to sync.")
+        return
+    app.run_background_sync_now(account_key=pane.account_key, chat_id=pane.chat_id, notify=True)
+    app.notify_toast("Syncing account in background…")
+
+
+async def _h_chat_sync(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    if not pane.chat_id:
+        app.notify_toast("No active chat to sync.")
+        return
+    if pane.temporary:
+        app.notify_toast("Temporary chats cannot be synced.")
+        return
+    app.run_chat_sync_now(pane.chat_id, notify=True)
+    app.notify_toast("Syncing active chat in background…")
+
+
+async def _h_update(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
+    apply_now = bool(args and args[0].strip().lower() == "apply")
+    info = await app.backend.updater.check_update("siopechat", current_version=__version__)
+    if info.error:
+        app.notify_toast(f"Update check failed: {info.error}")
+        return
+
+    release_url = info.release_url or "https://github.com/TahsinCr/siopechat/releases/latest"
+    can_auto = app.backend.updater.can_self_upgrade(info.install_method)
+
+    if apply_now:
+        if not info.update_available:
+            app.notify_toast(f"Already up to date (v{info.current_version}).")
+            return
+        if not can_auto:
+            app.notify_toast(
+                f"Auto-upgrade disabled for {info.install_method}: "
+                f"{info.upgrade_command or release_url}"
+            )
+            return
+        if info.install_method == "uv_tool":
+            argv = ["uv", "tool", "upgrade", "siopechat"]
+        elif info.install_method == "pipx":
+            argv = ["pipx", "upgrade", "siopechat"]
+        else:
+            argv = [sys.executable, "-m", "pip", "install", "-U", "siopechat"]
+        app.notify_toast(f"Upgrading siopechat via {info.install_method}…")
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *argv,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            _stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=120.0)
+            if proc.returncode == 0:
+                app.notify_toast(f"Upgraded to v{info.latest_version}. Restart siopechat to apply.")
+            else:
+                err_msg = stderr.decode("utf-8", errors="replace").strip().splitlines()
+                tail = err_msg[-1] if err_msg else f"exit {proc.returncode}"
+                app.notify_toast(f"Upgrade failed: {tail}")
+        except Exception as exc:
+            app.notify_toast(f"Upgrade failed: {exc}")
+        return
+
+    lines = [
+        f"- **Current version:** `{info.current_version}`",
+        f"- **Latest version:** `{info.latest_version or info.current_version}`",
+        f"- **Install method:** `{info.install_method}`",
+    ]
+    if info.update_available:
+        lines.append("- **Status:** Update available")
+        if info.upgrade_command:
+            lines.append(f"- **Upgrade command:** `{info.upgrade_command}`")
+        else:
+            lines.append(f"- **Download:** {release_url}")
+        if can_auto:
+            lines.append(
+                "\nRun `/update apply` to upgrade automatically, then restart `siopechat`."
+            )
+    else:
+        lines.append("- **Status:** Up to date")
+    pane.ephemeral_card = EphemeralCard(
+        title="SiopeChat Update",
+        body="\n".join(lines),
+        kind="help",
+    )
+    app.sync_ui()
+
+
+async def _h_tag_add(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
+    if len(args) < 2:
+        app.notify_toast("Usage: /tag-add <name> <value>")
+        return
+    tag = await app.backend.tags.set(args[0], " ".join(args[1:]))
+    app.completion_cache.invalidate("tags")
+    app.notify_toast(f"Saved @{tag.name}.")
+
+
+async def _h_tag_list(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    custom = await app.completion_cache.get_tags(app.backend)
+    lines = [f"- `@{t.name}` → `{t.value}`" for t in custom] or ["(no custom tags)"]
+    pane.ephemeral_card = EphemeralCard(title="Custom @ Tags", body="\n".join(lines), kind="help")
+    app.sync_ui()
+
+
+async def _h_tag_remove(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
+    if not args:
+        app.notify_toast("Usage: /tag-remove <name>")
+        return
+    await app.backend.tags.delete(args[0])
+    app.completion_cache.invalidate("tags")
+    app.notify_toast(f"Removed @{args[0].lstrip('@')}.")
+
+
+async def _h_search(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
+    if not args:
+        app.notify_toast("Usage: /search <query> [all|chats|messages|artifacts|sources]")
+        return
+    scope = "all"
+    q_words = list(args)
+    if len(q_words) >= 2 and q_words[-1].lower() in {
+        "all",
+        "chats",
+        "messages",
+        "artifacts",
+        "sources",
+    }:
+        scope = q_words.pop().lower()
+    hits = await app.backend.search.query(" ".join(q_words), scope=scope, limit=25)  # type: ignore[arg-type]
+    if not hits:
+        app.notify_toast("No search matches found.")
+        return
+    app.open_search_results_picker(" ".join(q_words), hits)
+
+
+SYSTEM_HANDLERS = {
+    "help": _h_help,
+    "quit": _h_quit,
+    "split": _h_split,
+    "split-h": _h_split,
+    "split-v": _h_split,
+    "pane-close": _h_pane_close,
+    "pane-focus": _h_pane_focus,
+    "sidebar": _h_sidebar,
+    "thinking": _h_thinking,
+    "details": _h_details,
+    "collapse-prompts": _h_collapse_prompts,
+    "chat-top": _h_chat_top,
+    "chat-bottom": _h_chat_bottom,
+    "chat-prev": _h_chat_prev,
+    "chat-next": _h_chat_next,
+    "settings": _h_settings,
+    "general": _h_settings,
+    "theme": _h_theme,
+    "lang": _h_lang,
+    "shortcut": _h_shortcut_list,
+    "shortcut-list": _h_shortcut_list,
+    "shortcut-edit": _h_shortcut_edit,
+    "shortcut-reset": _h_shortcut_reset,
+    "sync": _h_sync,
+    "chat-sync": _h_chat_sync,
+    "update": _h_update,
+    "tag": _h_tag_list,
+    "tag-list": _h_tag_list,
+    "tag-add": _h_tag_add,
+    "tag-remove": _h_tag_remove,
+    "search": _h_search,
+}
