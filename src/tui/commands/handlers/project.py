@@ -165,7 +165,6 @@ async def _h_project_chat_new(app: SiopeApp, pane: PaneState, _cmd: str, args: l
         project_name=proj.name,
     )
     app.sync_ui()
-    app.schedule_precreate_chat(pane)
 
 
 async def _h_project_create(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:

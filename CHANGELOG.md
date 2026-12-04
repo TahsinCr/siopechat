@@ -17,7 +17,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 ### Changed
 
 - Split `SiopeApp`, slash command handlers, autocomplete builders, markdown rendering, and chat pane rendering into focused domain modules (`tui.controllers`, `tui.commands.handlers`, `tui.commands.completer`, `tui.markdown`, and `tui.widgets.chat_renderer`), and centralize pane lifecycle transitions on `PaneState`.
-- Batch off-thread turn precomputation per pane, update theme/language views in place without rebuilding the workspace grid, route toast notifications through `_sync_chrome_only()`, and prefer cached model lookups when switching effort or accounts.
+- Batch off-thread turn precomputation per pane, update theme/language views in place without rebuilding the workspace grid, route toast notifications through `_sync_chrome_only()`, prefer cached model lookups when switching effort or accounts, and remove the no-op `schedule_precreate_chat()` call from `/project-chat-new`.
 
 ### Fixed
 
@@ -25,7 +25,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 - Fix windowed chat ordinal collisions on send, guard `evict()` against temporary `pane_*` keys and active pane streams, clean up unconfirmed `pending_u_` prompts on failed new-chat streams, allow double-`Esc` cancellation for all active streams, reset pane state when switching accounts, guard cold project caches in `handle_backend_event()`, reap clipboard subprocesses, and preserve `_follow_bottom` across grid rebuilds.
 - Cancel active pane streams cleanly (by both `chat_id` and `pane_id`) before starting a new send, guard `StreamManager` against stale generation updates, refresh UI on stream errors, and handle `editing_turn_index` when `editing_ai_msg_id` is `None` so editing or cancelling (`Esc`) an unanswered turn never gets stuck.
 - Clear `project_id` and `project_name` unconditionally on `/chat-new` (`Ctrl+T`) so creating a new chat after a project chat does not inherit the previous project.
-- Support `Ctrl+Backspace`, `Ctrl+H` (legacy terminal `Ctrl+Backspace`), `Alt+Backspace`, `Ctrl+Delete`, and `Alt+Delete` word deletion in the composer.
+- Support `Ctrl+Backspace` (including `\x08`, `ctrl+\x08`, `ctrl+\x7f`, and `ctrl+h` terminal sequences), `Alt+Backspace`, `Ctrl+Delete`, and `Alt+Delete` word deletion in the composer.
 - Keep auto-scrolling to the bottom during streaming (including the first prompt in a new chat and large multi-line chunks) whenever the user has not manually scrolled up (`_follow_bottom` tracking in `ChatPaneView`).
 - Rewrite `README.md`, `README-TR.md`, and `README-RU.md` for v2 split-pane features, shortcuts, `siopechat.sqlite3` paths, Homebrew/Winget/MSI/PyPI install instructions, dynamic PyPI badge, and v2 dependencies, removing the outdated v1 screenshot asset (`assets/siopechat.png`).
 - Populate `v2.0.0` SHA-256 checksums in `winget.yaml`, `siopechat.rb`, and `PKGBUILD`.
