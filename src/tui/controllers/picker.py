@@ -1,0 +1,664 @@
+"""Inline autocomplete, settings, shortcut capture, model/effort, and search pickers."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import TYPE_CHECKING, Any
+
+from ..commands.completer import (
+    build_at_picker,
+    build_slash_picker,
+    eligible_models_for_pane,
+    should_auto_execute_arg_payload,
+)
+from ..commands.handlers import confirm_and_open_url, execute_command
+from ..commands.registry import COMMAND_BY_NAME
+from ..markdown import format_preview_card_body
+from ..shortcuts import (
+    CHORD_PREFIX,
+    EXTRA_BINDABLE_ACTIONS,
+    LOCKED_KEY_DESCRIPTIONS,
+    SYSTEM_LOCKED_KEYS,
+    normalize_key,
+)
+from ..state import EphemeralCard
+from ..theme import THEMES
+from ..widgets.composer import ComposerWidget
+from ..widgets.picker import PickerModel, PickerOption
+
+if TYPE_CHECKING:
+    from ..app import SiopeApp
+
+
+class PickerController:
+    """Handles live slash/@tag pickers and modal-free inline selection pickers."""
+
+    def __init__(self, app: SiopeApp) -> None:
+        self.app = app
+
+    def cancel_picker_task(self) -> None:
+        app = self.app
+        if app._picker_task is not None and not app._picker_task.done():
+            app._picker_task.cancel()
+        app._picker_task = None
+
+    async def on_composer_input_changed(self, event: ComposerWidget.InputChanged) -> None:
+        app = self.app
+        app._input_seq += 1
+        seq = app._input_seq
+        self.cancel_picker_task()
+
+        if not event.text.strip():
+            app._dismissed_ac_text = None
+            if app.picker.model is not None and app.picker.model.mode.startswith("ac_"):
+                app.picker.show_model(None)
+            return
+        if app._dismissed_ac_text is not None:
+            if event.text == app._dismissed_ac_text:
+                return
+            app._dismissed_ac_text = None
+
+        app._picker_task = app._spawn_bg(
+            self.refresh_picker_for_input(seq, event.text, event.cursor_index)
+        )
+
+    async def refresh_picker_for_input(self, seq: int, text: str, cursor_index: int) -> None:
+        app = self.app
+        try:
+            if not text.startswith("/") and not text[:cursor_index].endswith((" ", ":", "@", "/")):
+                await asyncio.sleep(0.045)
+            if seq != app._input_seq or app.composer.text != text or not app.composer.text.strip():
+                return
+            slash_model = await build_slash_picker(app, text, cursor_index)
+            if seq != app._input_seq or app.composer.text != text or not app.composer.text.strip():
+                return
+            if slash_model is not None:
+                app.picker.show_model(slash_model)
+                return
+            at_model = await build_at_picker(app, text, cursor_index)
+            if seq != app._input_seq or app.composer.text != text or not app.composer.text.strip():
+                return
+            if at_model is not None:
+                app.picker.show_model(at_model)
+                return
+            if app.picker.model is not None and app.picker.model.mode.startswith("ac_"):
+                app.picker.show_model(None)
+        except asyncio.CancelledError:
+            return
+
+    async def refresh_open_ac_picker(self) -> None:
+        app = self.app
+        if app.picker.model is None or app.picker.model.mode != "ac_arg":
+            return
+        text = app.composer.text
+        if not text.strip():
+            return
+        slash_model = await build_slash_picker(app, text, app.composer.cursor_index())
+        if (
+            slash_model is not None
+            and app.picker.model is not None
+            and app.picker.model.mode == "ac_arg"
+        ):
+            app.picker.show_model(slash_model)
+
+    def clear_composer_after_command_accept(self) -> None:
+        app = self.app
+        app._input_seq += 1
+        self.cancel_picker_task()
+        app._dismissed_ac_text = None
+        app.composer.load_text("")
+        app.composer.accepted_tag_raws.clear()
+        app.composer.styles.height = 1
+        app.picker.show_model(None)
+
+    def handle_picker_key(self, key: str) -> bool:
+        app = self.app
+        model = app.picker.model
+        if model is None:
+            return False
+        if key == "escape":
+            app._input_seq += 1
+            self.cancel_picker_task()
+            if model.mode.startswith("ac_"):
+                app._dismissed_ac_text = app.composer.text
+            app.picker.show_model(None)
+            return True
+        if key == "up":
+            app.picker.move(-1)
+            return True
+        if key == "down":
+            app.picker.move(1)
+            return True
+        if key in {"tab", "enter"}:
+            if key == "enter" and model.mode.startswith("ac_") and not model.user_navigated:
+                app.picker.show_model(None)
+                return False
+            opt = app.picker.current()
+            if opt is None:
+                return False
+            if opt.disabled:
+                app.notify_toast(app.lang.t("shortcut_locked_toast"))
+                return True
+            if model.on_accept is not None:
+                res = model.on_accept(opt)
+                if asyncio.iscoroutine(res):
+                    app._spawn_bg(res)
+                return True
+            if model.replace_span is not None and opt.payload is not None:
+                start, end = model.replace_span
+                raw_payload = str(opt.payload)
+
+                if key == "enter" and model.mode == "ac_slash" and raw_payload.startswith("/"):
+                    cmd_name = raw_payload[1:].split()[0].lower()
+                    cmd_def = COMMAND_BY_NAME.get(cmd_name)
+                    if cmd_def is not None and not cmd_def.requires_args:
+                        app.composer.record_history(f"/{cmd_def.name}")
+                        self.clear_composer_after_command_accept()
+                        app._spawn_bg(execute_command(app, f"/{cmd_def.name}"))
+                        return True
+                    app.composer.accept_completion(start, end, f"{raw_payload} ", is_tag=False)
+                    app.picker.show_model(None)
+                    return True
+
+                if (
+                    key == "enter"
+                    and model.mode == "ac_arg"
+                    and should_auto_execute_arg_payload(raw_payload, opt_id=opt.id)
+                ):
+                    app.composer.record_history(raw_payload)
+                    self.clear_composer_after_command_accept()
+                    app._spawn_bg(execute_command(app, raw_payload))
+                    return True
+
+                insertion = raw_payload
+                should_add_space = (
+                    not insertion.endswith((":", "@", "/"))
+                    and not model.is_tag
+                    and opt.id != "__default_browser__"
+                )
+                if should_add_space:
+                    insertion += " "
+                app.composer.accept_completion(
+                    start,
+                    end,
+                    insertion,
+                    is_tag=model.is_tag,
+                    tag_raw=raw_payload
+                    if model.is_tag and not raw_payload.endswith((":", "@"))
+                    else None,
+                )
+                return True
+        return False
+
+    async def open_account_picker(self) -> None:
+        app = self.app
+        accounts = await app.backend.accounts.list()
+        if not accounts:
+            app.notify_toast(app.lang.t("no_accounts_hint"))
+            return
+        pane = app.workspace.focused
+        app.picker.show_model(
+            PickerModel(
+                mode="account",
+                title="Select Account (/account-add or /account-list)",
+                items=[
+                    PickerOption(
+                        id=a.key,
+                        label=a.label or a.key,
+                        detail=f"{a.key} · {'enabled' if a.enabled else 'disabled'} · {a.session_state}",
+                        provider=a.provider,
+                        active=(a.key == pane.account_key),
+                        payload=a,
+                    )
+                    for a in accounts
+                ],
+                on_accept=self.apply_account_option,
+            )
+        )
+
+    async def apply_account_option(self, opt: PickerOption) -> None:
+        app = self.app
+        pane = app.workspace.focused
+        acc = opt.payload
+        app.picker.show_model(None)
+        if acc.key != pane.account_key:
+            old_chat_id = pane.chat_id
+            pane.reset_conversation(
+                account_key=acc.key,
+                provider=acc.provider,
+                model=acc.default_model,
+                effort=acc.default_effort,
+            )
+            if (
+                old_chat_id
+                and not old_chat_id.startswith("pane_")
+                and not app.streams.is_streaming(old_chat_id)
+            ):
+                app._spawn_bg(app.backend.chats.evict(old_chat_id))
+        else:
+            pane.account_key = acc.key
+            pane.provider = acc.provider
+            pane.model = acc.default_model
+            pane.effort = acc.default_effort
+        if pane.model is None and acc.enabled:
+            models = await app.completion_cache.get_models(app.backend, acc.key, prefer_cache=True)
+            if models:
+                pane.model = models[0].id
+                pane.effort = models[0].default_effort
+        await app.backend.settings.update(default_account_key=acc.key)
+        app.sync_ui()
+        app.notify_toast(f"Account: {acc.key}")
+
+    def open_theme_picker(self) -> None:
+        app = self.app
+        app.picker.show_model(
+            PickerModel(
+                mode="settings_theme",
+                title="Theme",
+                items=[
+                    PickerOption(
+                        id=name,
+                        label=t.label,
+                        active=(name == app.app_theme.name),
+                        payload=name,
+                    )
+                    for name, t in THEMES.items()
+                ],
+                on_accept=lambda opt: app.set_theme_name(str(opt.payload)),
+            )
+        )
+
+    def open_language_picker(self) -> None:
+        app = self.app
+        app.picker.show_model(
+            PickerModel(
+                mode="settings_lang",
+                title="Language",
+                items=[
+                    PickerOption(id=c, label=n, active=(c == app.lang.locale), payload=c)
+                    for c, n in (("en", "English"), ("tr", "Türkçe"), ("ru", "Русский"))
+                ],
+                on_accept=lambda opt: app.set_language(str(opt.payload)),
+            )
+        )
+
+    def open_settings_picker(self, *, general_only: bool = False) -> None:
+        app = self.app
+        opts = [
+            PickerOption(
+                id="theme",
+                label=app.lang.t("settings_theme"),
+                detail=app.app_theme.name,
+                payload="theme",
+            ),
+            PickerOption(
+                id="lang",
+                label=app.lang.t("settings_language"),
+                detail=app.lang.locale,
+                payload="lang",
+            ),
+            PickerOption(
+                id="thinking",
+                label=app.lang.t("settings_thinking"),
+                detail="on" if app.show_thinking else "off",
+                payload="thinking",
+            ),
+        ]
+        if not general_only:
+            opts.append(
+                PickerOption(
+                    id="accounts",
+                    label=app.lang.t("settings_accounts"),
+                    detail=app.lang.t("settings_accounts_detail"),
+                    payload="account-list",
+                )
+            )
+            opts.append(
+                PickerOption(
+                    id="shortcut-edit",
+                    label=app.lang.t("settings_shortcuts"),
+                    detail=app.lang.t("settings_shortcuts_detail"),
+                    payload="shortcut-edit",
+                )
+            )
+        app.picker.show_model(
+            PickerModel(
+                mode="settings_menu",
+                title=(
+                    app.lang.t("settings_general_title")
+                    if general_only
+                    else app.lang.t("settings_title")
+                ),
+                items=opts,
+                on_accept=lambda opt: self.on_settings_option(str(opt.payload)),
+            )
+        )
+
+    async def on_settings_option(self, payload: str) -> None:
+        self.app.picker.show_model(None)
+        await execute_command(self.app, f"/{payload}")
+
+    def open_shortcuts_picker(self) -> None:
+        app = self.app
+        all_bindable = sorted(
+            (set(COMMAND_BY_NAME.keys()) - {"help", "shortcut"}) | set(EXTRA_BINDABLE_ACTIONS)
+        )
+        assigned = [a for a in all_bindable if app.shortcuts.key_for(a)]
+        unassigned = [a for a in all_bindable if not app.shortcuts.key_for(a)]
+        unassigned_lbl = app.lang.t("shortcut_unassigned")
+        items = [
+            PickerOption(
+                id=act,
+                label=act if ":" in act or act.startswith("pane_") else f"/{act}",
+                detail=(
+                    app.lang.cmd(act).desc
+                    if act in COMMAND_BY_NAME
+                    else app.lang.t(f"shortcut_act_{act}")
+                ),
+                right_hint=app.shortcuts.key_for(act) or unassigned_lbl,
+                active=bool(app.shortcuts.key_for(act)),
+                payload=act,
+            )
+            for act in [*assigned, *unassigned]
+        ]
+        items.extend(
+            PickerOption(
+                id=f"locked:{key_label}",
+                label=key_label,
+                detail=(
+                    app.lang.t(f"shortcut_key_{key_label}")
+                    if app.lang.t(f"shortcut_key_{key_label}") != f"shortcut_key_{key_label}"
+                    else desc
+                ),
+                right_hint=key_label,
+                disabled=True,
+            )
+            for key_label, desc in LOCKED_KEY_DESCRIPTIONS.items()
+        )
+        app.picker.show_model(
+            PickerModel(
+                mode="settings_shortcuts",
+                title=app.lang.t("shortcut_picker_title"),
+                items=items,
+                on_accept=self._on_shortcut_action_selected,
+            )
+        )
+
+    def _on_shortcut_action_selected(self, opt: PickerOption) -> None:
+        self.open_shortcut_capture(str(opt.payload))
+
+    def open_shortcut_capture(self, action: str) -> None:
+        app = self.app
+        app._capture_chord_pending = False
+        app._shortcut_capture = {"action": action, "candidate": None}
+        self._refresh_shortcut_capture_picker()
+
+    def _refresh_shortcut_capture_picker(self) -> None:
+        app = self.app
+        if app._shortcut_capture is None:
+            return
+        act = str(app._shortcut_capture["action"])
+        cand = app._shortcut_capture.get("candidate")
+        label = act if act in EXTRA_BINDABLE_ACTIONS else f"/{act}"
+        cur = app.shortcuts.key_for(act) or app.lang.t("shortcut_unassigned")
+        if cand:
+            q = app.lang.t("shortcut_capture_prompt_cand", label=label, cand=cand)
+            opts = [
+                PickerOption(
+                    id="confirm",
+                    label=app.lang.t("shortcut_confirm", cand=cand),
+                    kind="yes",
+                    payload=cand,
+                ),
+                PickerOption(
+                    id="retry",
+                    label=app.lang.t("shortcut_retry"),
+                    kind="no",
+                    payload=None,
+                ),
+            ]
+        else:
+            q = app.lang.t("shortcut_capture_prompt_wait", label=label, cur=cur)
+            opts = [
+                PickerOption(
+                    id="clear",
+                    label=app.lang.t("shortcut_clear_existing"),
+                    payload="clear",
+                ),
+            ]
+        app.picker.show_model(
+            PickerModel(
+                mode="shortcut_capture",
+                title=app.lang.t("shortcut_capture_title", label=label),
+                question=q,
+                items=opts,
+                on_accept=lambda opt: self._finish_shortcut_capture(opt),
+            )
+        )
+
+    async def _finish_shortcut_capture(self, opt: PickerOption) -> None:
+        app = self.app
+        if app._shortcut_capture is None:
+            return
+        act = str(app._shortcut_capture["action"])
+        if opt.id == "clear":
+            app._shortcut_capture = None
+            app.picker.show_model(None)
+            app.shortcuts.clear(act)
+            await app.persist_shortcuts()
+            app.notify_toast(app.lang.t("shortcut_cleared_toast", action=act))
+            return
+        if opt.id == "retry":
+            app._shortcut_capture["candidate"] = None
+            self._refresh_shortcut_capture_picker()
+            return
+        cand = app._shortcut_capture.get("candidate")
+        if not cand:
+            return
+        ok, msg = app.shortcuts.assign(act, cand)
+        app._shortcut_capture = None
+        app.picker.show_model(None)
+        if not ok:
+            app.notify_toast(msg)
+            return
+        await app.persist_shortcuts()
+        app.notify_toast(app.lang.t("shortcut_bound_toast", action=act, key=msg))
+
+    def handle_shortcut_capture_key(self, raw_key: str) -> bool:
+        app = self.app
+        if (
+            app._shortcut_capture is None
+            or app.picker.model is None
+            or app.picker.model.mode != "shortcut_capture"
+        ):
+            return False
+        nk = normalize_key(raw_key)
+        if not nk:
+            return True
+        if nk == "escape":
+            app._capture_chord_pending = False
+            if app._shortcut_capture.get("candidate"):
+                app._shortcut_capture["candidate"] = None
+                self._refresh_shortcut_capture_picker()
+            else:
+                app._shortcut_capture = None
+                app.picker.show_model(None)
+            return True
+        if app._capture_chord_pending:
+            app._capture_chord_pending = False
+            combo = normalize_key(f"{CHORD_PREFIX} {nk}")
+            if not combo:
+                app.notify_toast(f"Invalid combo: {CHORD_PREFIX} {nk}")
+                return True
+            if combo in SYSTEM_LOCKED_KEYS:
+                app.notify_toast(app.lang.t("shortcut_reserved_toast", key=combo))
+                return True
+            conflict = app.shortcuts.conflict_for(str(app._shortcut_capture["action"]), combo)
+            if conflict is not None:
+                app.notify_toast(
+                    app.lang.t("shortcut_conflict_toast", key=combo, existing=conflict)
+                )
+                return True
+            app._shortcut_capture["candidate"] = combo
+            self._refresh_shortcut_capture_picker()
+            return True
+        if nk == CHORD_PREFIX and not app._shortcut_capture.get("candidate"):
+            app._capture_chord_pending = True
+            app.notify_toast(f"{CHORD_PREFIX} → …")
+            return True
+        if nk == "enter":
+            cand = app._shortcut_capture.get("candidate")
+            if cand:
+                app._spawn_bg(
+                    self._finish_shortcut_capture(
+                        PickerOption(id="confirm", label="Confirm", payload=cand)
+                    )
+                )
+            return True
+        if nk in {"backspace", "delete"} and not app._shortcut_capture.get("candidate"):
+            app._spawn_bg(self._finish_shortcut_capture(PickerOption(id="clear", label="Clear")))
+            return True
+        if nk in {"up", "down", "tab"}:
+            return True
+        if nk in SYSTEM_LOCKED_KEYS:
+            app.notify_toast(app.lang.t("shortcut_reserved_toast", key=nk))
+            return True
+        conflict = app.shortcuts.conflict_for(str(app._shortcut_capture["action"]), nk)
+        if conflict is not None:
+            app.notify_toast(app.lang.t("shortcut_conflict_toast", key=nk, existing=conflict))
+            return True
+        app._shortcut_capture["candidate"] = nk
+        self._refresh_shortcut_capture_picker()
+        return True
+
+    async def open_model_picker(self) -> None:
+        app = self.app
+        pane = app.workspace.focused
+        pairs = await eligible_models_for_pane(app, pane, prefer_cache=False)
+        if not pairs:
+            app.notify_toast("Add or enable an account first (/auth or /account-add).")
+            return
+        multi_acc = len({a.key for a, _ in pairs}) > 1
+        app.picker.show_model(
+            PickerModel(
+                mode="model",
+                title="Select Model" if not pane.messages else f"Select Model ({pane.provider})",
+                items=[
+                    PickerOption(
+                        id=f"{acc.key}:{m.id}",
+                        label=m.title,
+                        detail=f"{m.id} · {acc.label or acc.provider}" if multi_acc else m.id,
+                        provider=m.provider,
+                        active=(acc.key == pane.account_key and m.id == pane.model),
+                        payload=(acc, m),
+                    )
+                    for acc, m in pairs
+                ],
+                on_accept=self._apply_model_option,
+            )
+        )
+
+    async def _apply_model_option(self, opt: PickerOption) -> None:
+        app = self.app
+        pane = app.workspace.focused
+        acc, m = opt.payload
+        if pane.account_key != acc.key:
+            if pane.chat_id and not pane.messages:
+                pane.chat_id = None
+                pane.chat_title = ""
+            pane.account_key = acc.key
+            pane.provider = acc.provider
+        pane.model = m.id
+        pane.effort = m.default_effort
+        app.picker.show_model(None)
+        await app.backend.accounts.set_preferences(
+            acc.key, default_model=m.id, default_effort=m.default_effort
+        )
+        app.sync_ui()
+
+    async def open_effort_picker(self) -> None:
+        app = self.app
+        pane = app.workspace.focused
+        if not pane.account_key:
+            return
+        models = await app.completion_cache.get_models(
+            app.backend, pane.account_key, prefer_cache=True
+        )
+        current = next((m for m in models if m.id == pane.model), models[0] if models else None)
+        if current is None or not current.efforts:
+            app.notify_toast("Active model has no effort levels.")
+            return
+        app.picker.show_model(
+            PickerModel(
+                mode="effort",
+                title=f"Effort ({current.id})",
+                items=[
+                    PickerOption(
+                        id=e.id,
+                        label=e.name,
+                        detail=e.id,
+                        active=(e.id == pane.effort),
+                        payload=e.id,
+                    )
+                    for e in current.efforts
+                ],
+                on_accept=self._apply_effort_option,
+            )
+        )
+
+    async def _apply_effort_option(self, opt: PickerOption) -> None:
+        app = self.app
+        pane = app.workspace.focused
+        pane.effort = str(opt.payload)
+        app.picker.show_model(None)
+        if pane.account_key:
+            await app.backend.accounts.set_preferences(pane.account_key, default_effort=pane.effort)
+        app.sync_ui()
+
+    def open_search_results_picker(self, query: str, hits: tuple[Any, ...]) -> None:
+        app = self.app
+        app.picker.show_model(
+            PickerModel(
+                mode="search_results",
+                title=f"Search: {query}",
+                items=[
+                    PickerOption(
+                        id=f"{h.kind}:{h.id}",
+                        label=f"[{h.kind}] {h.title}",
+                        detail=h.snippet,
+                        payload=h,
+                    )
+                    for h in hits
+                ],
+                on_accept=lambda opt: self._activate_search_hit(opt.payload),
+            )
+        )
+
+    async def _activate_search_hit(self, hit: Any) -> None:
+        app = self.app
+        app.picker.show_model(None)
+        pane = app.workspace.focused
+        if hit.kind == "source" and hit.url:
+            await confirm_and_open_url(app, hit.url)
+            return
+        if hit.kind == "artifact":
+            if hit.chat_id and hit.chat_id != pane.chat_id:
+                await app.load_chat_into_pane(pane.pane_id, hit.chat_id)
+            if hit.local_path:
+                prev = await app.backend.downloads.read_preview(hit.local_path)
+                card_title, card_body, lang_name = format_preview_card_body(prev)
+                pane.ephemeral_card = EphemeralCard(
+                    title=card_title, body=card_body, kind="preview", language=lang_name
+                )
+                app.sync_ui()
+                return
+            await execute_command(app, f"/artifact-open {hit.title}")
+            return
+        if hit.chat_id:
+            await app.load_chat_into_pane(pane.pane_id, hit.chat_id)
+            if hit.kind == "message" and hit.message_id:
+                for idx, (u, ais) in enumerate(pane.turns()):
+                    if (u and u.id == hit.message_id) or any(a.id == hit.message_id for a in ais):
+                        pane.selected_turn_index = idx
+                        break
+            app.sync_ui()

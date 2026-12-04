@@ -16,6 +16,7 @@ MAX_PANES = 9
 MIN_PANE_WIDTH = 34
 MIN_PANE_HEIGHT = 10
 SIDEBAR_TARGET_WIDTH = 38
+_UNSET: Any = object()
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,6 +145,71 @@ class PaneState:
         self.project_id = summary.project_id
         self.project_name = project_name
         self.temporary = summary.temporary
+
+    def begin_edit(self, turn_index: int, ai_msg_id: str | None = None) -> None:
+        """Enter prompt-edit mode for a specific turn index (and optional assistant message)."""
+        self.editing_turn_index = turn_index
+        self.editing_ai_msg_id = ai_msg_id
+
+    def cancel_edit(self) -> bool:
+        """Exit prompt-edit mode if active; returns True if an active edit was cleared."""
+        if self.editing_turn_index is None and self.editing_ai_msg_id is None:
+            return False
+        self.editing_turn_index = None
+        self.editing_ai_msg_id = None
+        return True
+
+    def cancel_background_tasks(self) -> None:
+        """Cancel any pending background create or load tasks owned by this pane."""
+        if self.pending_create_task is not None and not self.pending_create_task.done():
+            self.pending_create_task.cancel()
+        self.pending_create_task = None
+        if self.loading_task is not None and not self.loading_task.done():
+            self.loading_task.cancel()
+        self.loading_task = None
+        self.loading_source = None
+
+    def reset_conversation(
+        self,
+        *,
+        account_key: str | None = None,
+        provider: str | None = None,
+        model: Any = _UNSET,
+        effort: Any = _UNSET,
+        project_id: str | None = None,
+        project_name: str | None = None,
+        temporary: bool = False,
+        chat_title: str = "",
+    ) -> None:
+        """Reset all conversation/turn/edit/stream transient state in one deterministic transition."""
+        self.cancel_background_tasks()
+        if account_key is not None:
+            self.account_key = account_key
+        if provider is not None:
+            self.provider = provider
+        if model is not _UNSET:
+            self.model = model
+        if effort is not _UNSET:
+            self.effort = effort
+        self.chat_id = None
+        self.chat_title = chat_title
+        self.temporary = temporary
+        self.project_id = project_id
+        self.project_name = project_name
+        self.messages.clear()
+        self.clear_live_stream()
+        self.streaming = False
+        self.live_tok_s = 0.0
+        self.live_duration = 0.0
+        self.live_spark.clear()
+        self.has_older = False
+        self.oldest_ordinal = None
+        self.selected_turn_index = None
+        self.pending_action = None
+        self.pending_action_arg = ""
+        self.editing_ai_msg_id = None
+        self.editing_turn_index = None
+        self.ephemeral_card = None
 
 
 @dataclass(slots=True)
@@ -454,6 +520,9 @@ class StreamManager:
     def is_streaming(self, chat_id: str | None) -> bool:
         return bool(chat_id and chat_id in self._active_chat_ids)
 
+    def is_pane_streaming(self, pane: PaneState) -> bool:
+        return self.is_streaming(pane.chat_id) or self.is_streaming(pane.pane_id)
+
     def start_stream(
         self,
         chat_id: str,
@@ -468,15 +537,24 @@ class StreamManager:
             return
         self._gen_seq += 1
         gen = self._gen_seq
+        prev_task = self._tasks.get(chat_id)
         self._active_gen[chat_id] = gen
         self._active_chat_ids.add(chat_id)
 
         async def _runner() -> None:
             try:
+                if prev_task is not None and not prev_task.done():
+                    with contextlib.suppress(BaseException):
+                        await prev_task
                 async for upd in coro_factory():
                     await on_update(chat_id, upd)
                     if isinstance(upd, StreamUpdate) and upd.kind == "generation_end":
-                        await on_done(chat_id, upd, provisional=True)
+                        await on_done(
+                            chat_id,
+                            upd,
+                            provisional=True,
+                            has_queued=self._active_gen.get(chat_id) != gen,
+                        )
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
