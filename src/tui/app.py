@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
 import shutil
 import sys
 from bisect import bisect_right
@@ -153,9 +154,12 @@ class SiopeApp(App[None]):
             and getattr(self, "_driver", None) is not None
         ):
             with contextlib.suppress(Exception):
-                # Pop Textual's >25u flags and match v1.6.2-beta's >4;2m + >1u mode
-                self._driver.write("\x1b[<u\x1b[>4;2m\x1b[>1u")
-                self._driver.flush()
+                fileno = getattr(self._driver, "fileno", None)
+                if isinstance(fileno, int) and os.isatty(fileno):
+                    os.write(fileno, b"\x1b[>4;2m\x1b[>1u")
+                else:
+                    self._driver.write("\x1b[>4;2m\x1b[>1u")
+                    self._driver.flush()
         self._apply_stylesheet()
         await self.session.refresh_accounts_cache()
         restored = await self.session.restore_session_layout()
@@ -722,8 +726,12 @@ class SiopeApp(App[None]):
             and getattr(self, "_driver", None) is not None
         ):
             with contextlib.suppress(Exception):
-                self._driver.write("\x1b[<u\x1b[>4;0m")
-                self._driver.flush()
+                fileno = getattr(self._driver, "fileno", None)
+                if isinstance(fileno, int) and os.isatty(fileno):
+                    os.write(fileno, b"\x1b[<u\x1b[>4;0m")
+                else:
+                    self._driver.write("\x1b[<u\x1b[>4;0m")
+                    self._driver.flush()
         await self._shutdown_runtime()
 
     async def action_quit(self) -> None:
