@@ -30,6 +30,7 @@ jobs:
       contents: read
     outputs:
       version: ${{ steps.meta.outputs.version }}
+      already_published: ${{ steps.meta.outputs.already_published }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -52,6 +53,8 @@ jobs:
           import os
           import re
           from pathlib import Path
+          from urllib.error import HTTPError
+          from urllib.request import urlopen
 
           from packaging.utils import canonicalize_name, parse_sdist_filename, parse_wheel_filename
           from packaging.version import Version
@@ -91,10 +94,19 @@ jobs:
                   f"Expected exactly 1 wheel and 1 sdist; got {wheels} wheels, {sdists} sdists"
               )
 
+          try:
+              with urlopen(f"https://pypi.org/pypi/siopechat/{expected}/json", timeout=15):
+                  already_published = True
+          except HTTPError as exc:
+              if exc.code != 404:
+                  raise
+              already_published = False
+
           gh_out = os.environ.get("GITHUB_OUTPUT")
           if gh_out:
               with open(gh_out, "a", encoding="utf-8") as fh:
                   fh.write(f"version={expected}\n")
+                  fh.write(f"already_published={str(already_published).lower()}\n")
           PY
 
       - name: Check distribution metadata
@@ -177,6 +189,7 @@ jobs:
   publish:
     name: Publish to PyPI
     needs: [verify, windows-msi]
+    if: needs.verify.outputs.already_published == 'false'
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
