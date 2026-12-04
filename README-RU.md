@@ -1,6 +1,5 @@
 [![CI][ci-shield]][ci-url]
 [![PyPI][pypi-shield]][pypi-url]
-[![Выпуск][release-shield]][releases]
 [![Python 3.10+][python-shield]][python-url]
 [![GPL-3.0-only][license-shield]][license]
 
@@ -110,7 +109,6 @@ SiopeChat хранит историю и сведения об источник�
 [ci-url]: https://github.com/TahsinCr/siopechat/actions/workflows/ci.yml?query=branch%3Amain
 [pypi-shield]: https://img.shields.io/pypi/v/siopechat?style=for-the-badge&logo=pypi&logoColor=white
 [pypi-url]: https://pypi.org/project/siopechat/
-[release-shield]: https://img.shields.io/github/v/release/TahsinCr/siopechat?style=for-the-badge&label=Release
 [python-shield]: https://img.shields.io/badge/Python-3.10%2B-3776AB.svg?style=for-the-badge&logo=python&logoColor=white
 [python-url]: https://www.python.org/downloads/
 [license-shield]: https://img.shields.io/badge/license-GPL--3.0--only-blue.svg?style=for-the-badge
