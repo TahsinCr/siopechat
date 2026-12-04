@@ -1035,9 +1035,8 @@ async def _h_chat_new(app: SiopeApp, pane: PaneState, cmd: str, args: list[str])
     pane.chat_id = None
     pane.chat_title = " ".join(args) if args else ""
     pane.temporary = is_temp
-    if is_temp:
-        pane.project_id = None
-        pane.project_name = None
+    pane.project_id = None
+    pane.project_name = None
     pane.messages.clear()
     pane.has_older = False
     pane.oldest_ordinal = None
