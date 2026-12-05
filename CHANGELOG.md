@@ -13,6 +13,14 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 - Keep Textual's extended keyboard input enabled on Linux so Shift+Enter inserts a newline in Konsole and other terminals that report it separately. Keep Enter for submission and Ctrl+J as the default newline fallback. Restore Ctrl shortcuts and macOS Command aliases across legacy and extended input encodings.
 - Enable Textual's extended keyboard input when launching from a source checkout as well as from the installed command.
 - Send system clipboard writes off the UI loop so copying long responses does not block input.
+- Bind active streams in `StreamController` and `SiopeApp._pane_for_chat()` to their originating `chat_id` so switching a pane to another chat prevents old stream updates from rendering into the wrong chat.
+- Clear live streamed text on empty `text_replace=""` updates instead of skipping empty strings.
+- Use `asyncio.gather(asyncio.shield(prev_task), return_exceptions=True)` in `StreamManager.start_stream()` so cancelling a queued send aborts before invoking its stream factory.
+- Respect `settings.auto_sync_chats` and `settings.check_updates_on_start` during `SessionController.startup_catalogs_and_sync()`.
+- Set `SIOPECHAT_PORTABLE_ROOT` to the repository root in `siopechat.sh`, `siopechat.ps1`, and `siopechat.py` when `SIOPECHAT_PORTABLE` is enabled so portable data resolves under `.siopechat` regardless of working directory.
+- Pass `highlight_cursor_line=False` to `TextArea.__init__()` in `ComposerWidget` only when supported by the installed Textual version.
+- Kill and reap timed-out upgrade subprocesses on `TimeoutError` in `/update apply`.
+- Allow the `github-release` workflow job to run when `publish` is skipped (`already_published == 'true'`) so release re-runs can still attach assets.
 
 ### Removed
 
