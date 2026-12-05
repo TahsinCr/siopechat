@@ -5,8 +5,6 @@ from __future__ import annotations
 import asyncio
 import inspect
 import os
-import pty
-import select
 import subprocess
 import tempfile
 import time
@@ -265,6 +263,11 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIn("timed out", str(app.status_bar._toast))
 
     def test_siopechat_sh_pty_enables_kitty_and_sets_portable_root(self) -> None:
+        if os.name != "posix":
+            self.skipTest("POSIX PTY only")
+        import pty
+        import select
+
         repo_root = Path(__file__).resolve().parent.parent
         sh_path = repo_root / "siopechat.sh"
         with tempfile.TemporaryDirectory() as tmp:
@@ -328,7 +331,7 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
                 env=probe_env,
                 text=True,
             ).strip()
-            self.assertEqual(resolved, str(repo_root / ".siopechat" / "data"))
+            self.assertEqual(resolved, str(repo_root.resolve() / ".siopechat" / "data"))
 
     async def test_auth_emits_sequential_localized_toasts_and_completion(self) -> None:
         from tui.lang import load_language

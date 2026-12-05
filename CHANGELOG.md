@@ -8,6 +8,12 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-05
+
+### Changed
+
+- Require `siopechat-backend>=1.2.0,<2` (bringing portable `.siopechat` path resolution, atomic downloads, Turkish/literal search, edit/retry turn ordering, project ownership validation, and sync failure propagation).
+
 ### Added
 
 - Store built-in themes as extensible hex JSON packs (`#rrggbb`) under `src/tui/themes/*.json` (including `extra` metadata support for future theme pack sections and `config_dir/themes` user overrides).
