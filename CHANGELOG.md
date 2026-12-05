@@ -22,6 +22,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Fixed
 
+- Resolve provider icon and color in `StatusBarWidget` and `StreamingBarWidget` from `account_key` (`<provider>:<label>`) whenever `pane.provider` is unset, and populate `pane.provider` in `SessionController.load_models_catalog()`, so the provider icon (e.g. ChatGPT `◎`) appears immediately instead of the fallback purple dot `●`.
 - Stop pinning empty `()` model lists inside `CompletionCache.get_models()`, raise first-fetch model timeout from 6s to 15s, and trigger background model/chat-list sync automatically after `/auth`, `/auth login`, and `/account-add` so models are immediately available without restarting the app.
 
 ## [2.2.0] - 2026-12-05

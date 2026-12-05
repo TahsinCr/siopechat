@@ -13,6 +13,14 @@ from ..state import PaneState
 from ..theme import PROVIDERS, Theme, rich_style, sparkline
 
 
+def _resolve_provider_key(state: PaneState) -> str:
+    if state.provider:
+        return state.provider.strip().lower()
+    if state.account_key and ":" in state.account_key:
+        return state.account_key.split(":", 1)[0].strip().lower()
+    return ""
+
+
 class StreamingBarWidget(Static):
     """1-line live throughput bar shown directly above the composer hairline while streaming."""
 
@@ -43,8 +51,9 @@ class StreamingBarWidget(Static):
         theme = self._app_theme
         lang = self._lang
         line = Text("  ")
-        if state.provider:
-            p_icon, p_rgb = PROVIDERS.get(state.provider, ("●", theme.accent))
+        provider_key = _resolve_provider_key(state)
+        if provider_key:
+            p_icon, p_rgb = PROVIDERS.get(provider_key, ("●", theme.accent))
             line.append(f"{p_icon} ", style=rich_style(p_rgb))
         line.append(f"{spinner} ", style=rich_style(theme.accent_bright))
         if state.live_thinking and not state.live_text:
@@ -103,9 +112,10 @@ class StatusBarWidget(Static):
         lang = self._lang
         bar = Text("  ")
 
-        label = state.model or state.provider
+        provider_key = _resolve_provider_key(state)
+        label = state.model or provider_key
         if state.account_key and label:
-            icon, p_rgb = PROVIDERS.get(state.provider, ("●", theme.accent))
+            icon, p_rgb = PROVIDERS.get(provider_key, ("●", theme.accent))
             bar.append(f"{icon} ", style=rich_style(p_rgb))
             bar.append(label, style=rich_style(theme.text_dim))
             if state.effort:

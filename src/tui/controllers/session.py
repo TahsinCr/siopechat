@@ -53,6 +53,8 @@ class SessionController:
         for pane in pending:
             if pane.account_key == account_key and pane.model is None:
                 pane.model, pane.effort = selection
+                if account is not None and not pane.provider:
+                    pane.provider = account.provider
                 updated = True
         return updated
 
