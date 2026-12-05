@@ -8,8 +8,14 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+### Added
+
+- Store built-in themes as extensible hex JSON packs (`#rrggbb`) under `src/tui/themes/*.json` (including `extra` metadata support for future theme pack sections and `config_dir/themes` user overrides).
+- Support lazy dynamic discovery of custom themes (`config_dir/themes`) and language packs (`config_dir/lang`) via `available_theme_names()` and `available_locales()` without eagerly reading JSON contents.
+
 ### Fixed
 
+- Complete missing UI and command-help keys in partial language packs from the English fallback bundle without failing, while validating JSON/schema format and displaying a toast notification (`lang_format_error` / `theme_format_error`) when a locale or theme pack is malformed.
 - Keep Textual's extended keyboard input enabled on Linux so Shift+Enter inserts a newline in Konsole and other terminals that report it separately. Keep Enter for submission and Ctrl+J as the default newline fallback. Restore Ctrl shortcuts and macOS Command aliases across legacy and extended input encodings.
 - Enable Textual's extended keyboard input when launching from a source checkout as well as from the installed command.
 - Send system clipboard writes off the UI loop so copying long responses does not block input.
