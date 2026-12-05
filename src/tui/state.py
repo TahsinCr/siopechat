@@ -544,8 +544,7 @@ class StreamManager:
         async def _runner() -> None:
             try:
                 if prev_task is not None and not prev_task.done():
-                    with contextlib.suppress(BaseException):
-                        await prev_task
+                    await asyncio.gather(asyncio.shield(prev_task), return_exceptions=True)
                 async for upd in coro_factory():
                     await on_update(chat_id, upd)
                     if isinstance(upd, StreamUpdate) and upd.kind == "generation_end":

@@ -183,29 +183,48 @@ class StreamController:
         )
         pane.messages.append(user_msg)
 
+        target_chat_id = pane.chat_id
+        account_key = pane.account_key or ""
+        project_id = pane.project_id
+        project_name = pane.project_name
+        temporary = pane.temporary
+        model = pane.model
+        effort = pane.effort
+        active_tool = pane.active_tool
+        initial_title = pane.chat_title
+        pending_create = pane.pending_create_task
+
         async def _stream_send() -> Any:
-            if pane.chat_id is None:
-                pending = pane.pending_create_task
-                if pending is not None and not pending.done():
+            nonlocal target_chat_id
+            if target_chat_id is None:
+                if pending_create is not None and not pending_create.done():
                     with contextlib.suppress(Exception):
-                        await pending
-                if pane.chat_id is None:
-                    title = pane.chat_title.strip() or prompt.strip()[:40] or "New Chat"
+                        await pending_create
+                if pane.chat_id is not None and any(m.id == user_msg.id for m in pane.messages):
+                    target_chat_id = pane.chat_id
+                else:
+                    title = initial_title.strip() or prompt.strip()[:40] or "New Chat"
                     summary = await app.backend.chats.create(
-                        pane.account_key or "",
+                        account_key,
                         title=title,
-                        project_id=pane.project_id,
-                        temporary=pane.temporary,
+                        project_id=project_id,
+                        temporary=temporary,
                     )
-                    pane.apply_summary(summary, project_name=pane.project_name)
-                    app.sync_ui(pane_id=pane.pane_id)
+                    target_chat_id = summary.id
+                    if (
+                        pane.pane_id in app.workspace.panes
+                        and pane.chat_id is None
+                        and any(m.id == user_msg.id for m in pane.messages)
+                    ):
+                        pane.apply_summary(summary, project_name=project_name)
+                        app.sync_ui(pane_id=pane.pane_id)
             async for upd in app.backend.messages.send(
-                pane.chat_id or "",
+                target_chat_id,
                 prompt,
-                model=pane.model,
-                effort=pane.effort,
+                model=model,
+                effort=effort,
                 attachments=attachments or None,
-                tool=pane.active_tool,
+                tool=active_tool,
             ):
                 yield upd
 
@@ -221,12 +240,25 @@ class StreamController:
         pane.live_spark = []
         app.sync_ui()
 
+        bound_chat_id: list[str | None] = [pane.chat_id]
         seen_tool_lines: dict[str, str] = {}
         last_ui_sync = 0.0
 
+        def _resolve_target(cid: str, upd: StreamUpdate | None = None) -> PaneState | None:
+            upd_cid = upd.chat_id if upd is not None and upd.chat_id else None
+            if upd_cid and bound_chat_id[0] is None:
+                bound_chat_id[0] = upd_cid
+            effective_cid = bound_chat_id[0]
+            if effective_cid is not None:
+                return app._pane_for_chat(effective_cid)
+            live_pane = app.workspace.panes.get(pane.pane_id)
+            if live_pane is not None and live_pane.chat_id is None:
+                return live_pane
+            return app._pane_for_chat(cid)
+
         async def _on_update(cid: str, upd: StreamUpdate) -> None:
             nonlocal last_ui_sync
-            target = app._pane_for_chat(cid)
+            target = _resolve_target(cid, upd)
             if target is None or app.streams.is_closed:
                 return
             immediate = False
@@ -243,7 +275,12 @@ class StreamController:
                 immediate = True
             elif upd.kind == "text_delta":
                 target.pending_live_text += upd.delta
-            elif upd.kind in {"text_replace", "text_end"}:
+            elif upd.kind == "text_replace":
+                target.pending_live_text = ""
+                if upd.text is not None:
+                    target.live_text = upd.text
+                immediate = True
+            elif upd.kind == "text_end":
                 target.pending_live_text = ""
                 if upd.text:
                     target.live_text = upd.text
@@ -287,7 +324,8 @@ class StreamController:
             provisional: bool,
             has_queued: bool = False,
         ) -> None:
-            target = app._pane_for_chat(cid)
+            target = _resolve_target(cid, upd)
+            effective_cid = bound_chat_id[0] or cid
             if provisional and upd is not None and upd.message is not None and target is not None:
                 target.flush_pending_stream()
                 if has_queued:
@@ -304,16 +342,16 @@ class StreamController:
                     target.streaming = False
                     target.clear_live_stream()
                     app.sync_ui(pane_id=target.pane_id)
-                    if not target.temporary and (target.chat_id or cid):
-                        sync_cid = target.chat_id or cid
+                    if not target.temporary and (target.chat_id or effective_cid):
+                        sync_cid = target.chat_id or effective_cid
                         app._spawn_bg(self.safe_sync_chat(sync_cid))
                         if len(target.messages) <= 2:
                             app._spawn_bg(self.delayed_title_sync(sync_cid))
-                elif cid and not cid.startswith("pane_"):
-                    await app.backend.chats.evict(cid)
+                elif effective_cid and not effective_cid.startswith("pane_"):
+                    await app.backend.chats.evict(effective_cid)
 
         async def _on_error(cid: str, exc: Exception) -> None:
-            target = app._pane_for_chat(cid)
+            target = _resolve_target(cid)
             if target is not None:
                 target.streaming = False
                 target.clear_live_stream()

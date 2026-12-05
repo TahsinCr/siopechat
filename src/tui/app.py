@@ -356,10 +356,13 @@ class SiopeApp(App[None]):
         self._sync_chrome_only()
 
     def _pane_for_chat(self, chat_id: str) -> PaneState | None:
-        if chat_id in self.workspace.panes:
-            return self.workspace.panes[chat_id]
         pid = self.workspace.find_pane_for_chat(chat_id)
-        return self.workspace.panes.get(pid) if pid else None
+        if pid:
+            return self.workspace.panes.get(pid)
+        pane = self.workspace.panes.get(chat_id)
+        if pane is not None and pane.chat_id is None:
+            return pane
+        return None
 
     async def _precompute_pane_turns_offthread(
         self,
