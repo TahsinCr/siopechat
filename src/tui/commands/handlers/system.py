@@ -8,6 +8,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from ... import __version__
+from ...lang import available_locales
 from ...shortcuts import (
     EFFORT_NAV_ACTIONS,
     LOCKED_KEY_DESCRIPTIONS,
@@ -17,7 +18,7 @@ from ...shortcuts import (
     normalize_key,
 )
 from ...state import EphemeralCard, PaneState
-from ...theme import THEMES
+from ...theme import available_theme_names
 from ..registry import COMMAND_BY_NAME, parent_commands
 
 if TYPE_CHECKING:
@@ -209,8 +210,8 @@ async def _h_settings(app: SiopeApp, _pane: PaneState, cmd: str, _args: list[str
 
 async def _h_theme(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
     if args:
-        if args[0] not in THEMES:
-            app.notify_toast(f"Unknown theme: {args[0]}")
+        if args[0] not in available_theme_names(extra_dirs=app._theme_dirs):
+            app.notify_toast(app.lang.t("unknown_theme", theme=args[0]))
             return
         await app.set_theme_name(args[0])
     else:
@@ -218,7 +219,10 @@ async def _h_theme(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) 
 
 
 async def _h_lang(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
-    if args and args[0] in {"en", "tr", "ru"}:
+    if args:
+        if args[0] not in available_locales(extra_dirs=app._lang_dirs):
+            app.notify_toast(app.lang.t("unknown_lang", locale=args[0]))
+            return
         await app.set_language(args[0])
     else:
         app.open_language_picker()

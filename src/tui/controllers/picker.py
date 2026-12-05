@@ -13,6 +13,7 @@ from ..commands.completer import (
 )
 from ..commands.handlers import confirm_and_open_url, execute_command
 from ..commands.registry import COMMAND_BY_NAME
+from ..lang import available_locales, locale_label
 from ..markdown import format_preview_card_body
 from ..shortcuts import (
     CHORD_KEYS,
@@ -23,7 +24,7 @@ from ..shortcuts import (
     normalize_key,
 )
 from ..state import EphemeralCard
-from ..theme import THEMES
+from ..theme import available_theme_names, theme_label
 from ..widgets.composer import ComposerWidget
 from ..widgets.picker import PickerModel, PickerOption
 
@@ -259,11 +260,11 @@ class PickerController:
                 items=[
                     PickerOption(
                         id=name,
-                        label=t.label,
+                        label=theme_label(name),
                         active=(name == app.app_theme.name),
                         payload=name,
                     )
-                    for name, t in THEMES.items()
+                    for name in available_theme_names(extra_dirs=app._theme_dirs)
                 ],
                 on_accept=lambda opt: app.set_theme_name(str(opt.payload)),
             )
@@ -276,8 +277,13 @@ class PickerController:
                 mode="settings_lang",
                 title="Language",
                 items=[
-                    PickerOption(id=c, label=n, active=(c == app.lang.locale), payload=c)
-                    for c, n in (("en", "English"), ("tr", "Türkçe"), ("ru", "Русский"))
+                    PickerOption(
+                        id=c,
+                        label=locale_label(c),
+                        active=(c == app.lang.locale),
+                        payload=c,
+                    )
+                    for c in available_locales(extra_dirs=app._lang_dirs)
                 ],
                 on_accept=lambda opt: app.set_language(str(opt.payload)),
             )

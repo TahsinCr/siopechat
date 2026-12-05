@@ -22,7 +22,7 @@ from .controllers import (
     SessionController,
     StreamController,
 )
-from .lang import LanguageBundle, load_language
+from .lang import LanguageBundle, load_language_checked
 from .mascot import MascotRenderer
 from .shortcuts import ShortcutManager
 from .state import (
@@ -32,7 +32,7 @@ from .state import (
     StreamManager,
     WorkspaceManager,
 )
-from .theme import DEFAULT_THEME, Theme, build_tcss, get_theme
+from .theme import DEFAULT_THEME, Theme, build_tcss, load_theme
 from .widgets.chat_pane import ChatPaneView, build_turn_cache_key, precompute_turns_for_pane
 from .widgets.composer import ComposerWidget
 from .widgets.picker import InlinePicker
@@ -51,10 +51,23 @@ class SiopeApp(App[None]):
     def __init__(self, backend: SiopeBackend) -> None:
         App.__init__(self, ansi_color=True)
         self.backend = backend
+        self._theme_dirs = (backend.paths.config_dir / "themes",)
+        self._lang_dirs = (backend.paths.config_dir / "lang",)
         cfg = backend.settings.get()
         theme_name = str(cfg.extra.get("theme", DEFAULT_THEME))
-        self.app_theme: Theme = get_theme(theme_name)
-        self.lang: LanguageBundle = load_language(cfg.language)
+        loaded_theme, theme_err = load_theme(theme_name, extra_dirs=self._theme_dirs)
+        loaded_lang, lang_err = load_language_checked(cfg.language, extra_dirs=self._lang_dirs)
+        self.app_theme: Theme = loaded_theme
+        self.lang: LanguageBundle = loaded_lang
+        self._startup_toasts: list[str] = []
+        if theme_err:
+            self._startup_toasts.append(
+                self.lang.t("theme_format_error", theme=theme_name, error=theme_err)
+            )
+        if lang_err:
+            self._startup_toasts.append(
+                self.lang.t("lang_format_error", locale=cfg.language, error=lang_err)
+            )
         self.show_thinking: bool = bool(cfg.extra.get("show_thinking", False))
         self.shortcuts = ShortcutManager.from_settings_extra(cfg.extra)
         self.mascot = MascotRenderer()
@@ -157,6 +170,9 @@ class SiopeApp(App[None]):
             await self.session.init_default_pane()
         await self._rebuild_workspace_grid()
         self.sync_ui()
+        for toast in self._startup_toasts:
+            self.notify_toast(toast)
+        self._startup_toasts.clear()
         self.composer.focus()
         self._tick_timer = self.set_interval(0.06, self._on_animation_tick)
         self._event_sub = await self.backend.events.subscribe(self.session.handle_backend_event)
@@ -661,7 +677,13 @@ class SiopeApp(App[None]):
         await self._apply_show_thinking(new_show)
 
     async def set_theme_name(self, name: str) -> None:
-        self.app_theme = get_theme(name)
+        theme, err = load_theme(name, extra_dirs=self._theme_dirs)
+        if err:
+            self.picker.show_model(None)
+            self.notify_toast(self.lang.t("theme_format_error", theme=name, error=err))
+            self.sync_ui()
+            return
+        self.app_theme = theme
         self._apply_stylesheet()
         self.composer.apply_app_theme(self.app_theme)
         self.sidebar.apply_theme_and_lang(self.app_theme, self.lang)
@@ -677,7 +699,13 @@ class SiopeApp(App[None]):
         self.sync_ui()
 
     async def set_language(self, locale: str) -> None:
-        self.lang = load_language(locale)
+        bundle, err = load_language_checked(locale, extra_dirs=self._lang_dirs)
+        if err:
+            self.picker.show_model(None)
+            self.notify_toast(self.lang.t("lang_format_error", locale=locale, error=err))
+            self.sync_ui()
+            return
+        self.lang = bundle
         self.composer.placeholder = self.lang.t("composer_placeholder")
         self.sidebar.apply_theme_and_lang(self.app_theme, self.lang)
         self.streaming_bar.apply_theme_and_lang(self.app_theme, self.lang)

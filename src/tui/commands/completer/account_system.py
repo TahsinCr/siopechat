@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from ...lang import available_locales, locale_label
 from ...shortcuts import EXTRA_BINDABLE_ACTIONS
-from ...theme import THEMES
+from ...theme import available_theme_names, theme_label
 from ...widgets.picker import PickerModel, PickerOption
 from ..registry import available_commands
 from .core import (
@@ -251,34 +252,38 @@ async def _complete_effort(ctx: ArgCtx) -> PickerModel | None:
 async def _complete_theme(ctx: ArgCtx) -> PickerModel | None:
     if ctx.arg_index != 0:
         return None
-    items = [
-        PickerOption(
-            id=name,
-            label=name,
-            detail=t.label,
-            active=(name == ctx.app.app_theme.name),
-            payload=ctx.payload(name),
-        )
-        for name, t in THEMES.items()
-        if not ctx.q or ctx.q in name.lower() or ctx.q in t.label.lower()
-    ]
+    items = []
+    for name in available_theme_names(extra_dirs=ctx.app._theme_dirs):
+        label = theme_label(name)
+        if not ctx.q or ctx.q in name.lower() or ctx.q in label.lower():
+            items.append(
+                PickerOption(
+                    id=name,
+                    label=name,
+                    detail=label,
+                    active=(name == ctx.app.app_theme.name),
+                    payload=ctx.payload(name),
+                )
+            )
     return ctx.make_picker("/theme options", items)
 
 
 async def _complete_lang(ctx: ArgCtx) -> PickerModel | None:
     if ctx.arg_index != 0:
         return None
-    items = [
-        PickerOption(
-            id=c,
-            label=c,
-            detail=n,
-            active=(c == ctx.app.lang.locale),
-            payload=ctx.payload(c),
-        )
-        for c, n in (("en", "English"), ("tr", "Türkçe"), ("ru", "Русский"))
-        if not ctx.q or c.startswith(ctx.q) or ctx.q in n.lower()
-    ]
+    items = []
+    for c in available_locales(extra_dirs=ctx.app._lang_dirs):
+        label = locale_label(c)
+        if not ctx.q or c.startswith(ctx.q) or ctx.q in label.lower():
+            items.append(
+                PickerOption(
+                    id=c,
+                    label=c,
+                    detail=label,
+                    active=(c == ctx.app.lang.locale),
+                    payload=ctx.payload(c),
+                )
+            )
     return ctx.make_picker("/lang options", items)
 
 
