@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 from siopechat_backend import SiopeBackend, WebAIProviderType
 
@@ -440,17 +441,24 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(normalize_key("cmd+x h"), "ctrl+x h")
         self.assertEqual(normalize_key("command+shift+c"), "shift+super+c")
 
-    def test_cli_startup_preserves_extended_key_parsing(self) -> None:
+    def test_source_launcher_preserves_extended_key_parsing(self) -> None:
         env = os.environ.copy()
         env.pop("TEXTUAL_DISABLE_KITTY_KEY", None)
+        launcher = Path(__file__).resolve().parents[1] / "siopechat.py"
         subprocess.run(
             [
                 sys.executable,
                 "-c",
-                "import bootstrap\n"
-                "from textual._xterm_parser import XTermParser\n"
-                "event, = XTermParser().feed('\\x1b[13;2;13u')\n"
-                "assert event.key == 'shift+enter'\n",
+                "import runpy, sys, types\n"
+                "def main():\n"
+                "    from textual._xterm_parser import XTermParser\n"
+                "    event, = XTermParser().feed('\\x1b[13;2;13u')\n"
+                "    assert event.key == 'shift+enter'\n"
+                "bootstrap = types.ModuleType('bootstrap')\n"
+                "bootstrap.main = main\n"
+                "sys.modules['bootstrap'] = bootstrap\n"
+                "runpy.run_path(sys.argv[1], run_name='__main__')\n",
+                str(launcher),
             ],
             env=env,
             check=True,
