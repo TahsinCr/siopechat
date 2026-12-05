@@ -571,6 +571,29 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
         )
         run_sync.assert_called_once_with(account_key="chatgpt:main", chat_id=None, notify=True)
 
+    async def test_completion_cache_does_not_pin_empty_model_list(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+
+        from tui.commands.completer.core import CompletionCache
+
+        cache = CompletionCache()
+        calls = 0
+
+        async def _fake_list(_account_key: str):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return ()
+            return (SimpleNamespace(id="gpt-5", title="GPT-5", default_effort="medium"),)
+
+        backend = SimpleNamespace(models=SimpleNamespace(list=AsyncMock(side_effect=_fake_list)))
+        first = await cache.get_models(backend, "chatgpt:chatgpt", prefer_cache=False)
+        self.assertEqual(first, ())
+        second = await cache.get_models(backend, "chatgpt:chatgpt", prefer_cache=False)
+        self.assertEqual(len(second), 1)
+        self.assertEqual(second[0].id, "gpt-5")
+
 
 if __name__ == "__main__":
     unittest.main()

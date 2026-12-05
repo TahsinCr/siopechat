@@ -95,12 +95,13 @@ class CompletionCache:
             return cached
         if prefer_cache and self._models:
             return ()
-        timeout_s = 2.5 if prefer_cache else 6.0
+        timeout_s = 2.5 if prefer_cache else 15.0
         try:
             models = tuple(
                 await asyncio.wait_for(backend.models.list(account_key), timeout=timeout_s)
             )
-            self._models[account_key] = models
+            if models:
+                self._models[account_key] = models
             return models
         except Exception:
             return ()

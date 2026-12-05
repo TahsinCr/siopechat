@@ -274,6 +274,9 @@ async def _h_auth(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) ->
     await app._refresh_accounts_cache()
     if not pane.account_key and added:
         await bind_pane_to_account(app, pane, added[0])
+    if not app.is_headless and hasattr(app, "run_background_sync_now"):
+        for acc in (*added, *updated):
+            app.run_background_sync_now(account_key=acc.key, chat_id=None, notify=False)
     connected_labels = list(
         dict.fromkeys(
             _PROVIDER_LABELS.get(getattr(a, "provider", ""), getattr(a, "provider", ""))

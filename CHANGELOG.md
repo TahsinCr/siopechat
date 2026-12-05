@@ -20,6 +20,10 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 - Update `siopechat.rb`, `PKGBUILD`, and `winget.yaml` package manifests to `2.2.0` with verified PyPI sdist and Windows MSI SHA-256 checksums, and point `winget.yaml`'s `$schema` comment to the working Microsoft `winget-cli` raw schema URL.
 - Update the welcome screen's no-accounts prompt (`no_accounts_hint` in `en.json`, `tr.json`, and `ru.json`) to recommend `/auth` first for automatic default-browser import while briefly showing optional `/auth [provider] [browser] [profile]` parameters.
 
+### Fixed
+
+- Stop pinning empty `()` model lists inside `CompletionCache.get_models()`, raise first-fetch model timeout from 6s to 15s, and trigger background model/chat-list sync automatically after `/auth`, `/auth login`, and `/account-add` so models are immediately available without restarting the app.
+
 ## [2.2.0] - 2026-12-05
 
 ### Changed

@@ -109,5 +109,7 @@ async def after_account_added(app: SiopeApp, pane: PaneState, info: Any) -> None
     if models:
         pane.model = models[0].id
         pane.effort = models[0].default_effort
+    if not app.is_headless and hasattr(app, "run_background_sync_now"):
+        app.run_background_sync_now(account_key=info.key, chat_id=None, notify=False)
     app.notify_toast(f"Added account {info.key}.")
     app.sync_ui()
