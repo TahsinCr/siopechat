@@ -10,7 +10,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Fixed
 
-- Keep Enter for submission and Shift+Enter for a newline on terminals that report the modifiers. Restore Ctrl shortcuts and macOS Command aliases across legacy and extended input encodings. Use Ctrl+J as the default newline fallback.
+- Keep Textual's extended keyboard input enabled on Linux so Shift+Enter inserts a newline in Konsole and other terminals that report it separately. Keep Enter for submission and Ctrl+J as the default newline fallback. Restore Ctrl shortcuts and macOS Command aliases across legacy and extended input encodings.
 - Preserve Windows console key repeats and UTF-16 input split across reads.
 - Send system clipboard writes off the UI loop so copying long responses does not block input.
 

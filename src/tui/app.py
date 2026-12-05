@@ -51,7 +51,14 @@ class SiopeApp(App[None]):
 
     def get_driver_class(self) -> type[Driver]:
         driver = super().get_driver_class()
-        if sys.platform != "win32":
+        if sys.platform == "win32":
+            from textual.drivers.windows_driver import WindowsDriver
+
+            if driver is WindowsDriver:
+                from ._win32_keys import install_win32_vt_escape_fix
+
+                install_win32_vt_escape_fix()
+        else:
             from textual.drivers.linux_driver import LinuxDriver
 
             if driver is LinuxDriver:

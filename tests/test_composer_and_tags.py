@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -466,6 +469,23 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
         ctrl_x_rec.dwControlKeyState |= 0x0001
         self.assertEqual(_extract_win32_char(ctrl_x_rec), "")
 
+    def test_cli_startup_preserves_extended_key_parsing(self) -> None:
+        env = os.environ.copy()
+        env.pop("TEXTUAL_DISABLE_KITTY_KEY", None)
+        subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import bootstrap\n"
+                "from textual._xterm_parser import XTermParser\n"
+                "event, = XTermParser().feed('\\x1b[13;2;13u')\n"
+                "assert event.key == 'shift+enter'\n",
+            ],
+            env=env,
+            check=True,
+            timeout=10,
+        )
+
     async def test_terminal_input_reaches_composer_and_shortcut_router(self) -> None:
         from unittest.mock import patch
 
@@ -481,6 +501,7 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
                     with patch.object(app.stream, "submit_composer") as submit:
                         for parts in (
                             ("\x1b[13;", "2u"),  # Kitty / Windows; sequence split across reads
+                            ("\x1b[57441;2u\x1b[13;2;13u",),  # Konsole with associated text
                             ("\x1b[27;2;13~",),  # xterm modifyOtherKeys
                             ("\x1b[13;9u",),  # Command+Enter
                             ("\n",),  # legacy terminal fallback

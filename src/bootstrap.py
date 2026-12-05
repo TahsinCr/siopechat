@@ -9,7 +9,6 @@ from collections.abc import Sequence
 
 from siopechat_backend import SiopeBackend
 
-from tui._win32_keys import install_win32_vt_escape_fix
 from tui.app import SiopeApp
 
 
@@ -28,7 +27,6 @@ def build_parser() -> argparse.ArgumentParser:
 
 async def run_tui(root: str | None = None, *, prepare_accounts: bool = False) -> int:
     """Open SiopeBackend cleanly and run the Textual application."""
-    install_win32_vt_escape_fix()
     async with SiopeBackend.open(root=root, prepare_accounts=prepare_accounts) as backend:
         app = SiopeApp(backend)
         await app.run_async()

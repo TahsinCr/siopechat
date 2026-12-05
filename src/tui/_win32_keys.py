@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sys
 from codecs import getincrementaldecoder
 
 
@@ -29,9 +28,6 @@ def _extract_win32_char(ke: object) -> str:
 
 def install_win32_vt_escape_fix() -> None:
     """Prevent Textual's win32 EventMonitor from dropping/splitting ESC, Ctrl+*, and CSI-u keys."""
-    if sys.platform != "win32":
-        return
-
     from ctypes import byref, wintypes
 
     from textual import constants
