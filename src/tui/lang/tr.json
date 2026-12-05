@@ -104,7 +104,11 @@
     "auth_provider_updated": "{provider} oturumu güncellendi ({account}).",
     "auth_none_found": "Oturumu açık bir tarayıcı hesabı bulunamadı.",
     "auth_failed": "Kimlik doğrulama başarısız: {error}",
-    "auth_completed": "Tamamlandı: {providers} bağlandı — {count} hesap ({accounts})."
+    "auth_completed": "Tamamlandı: {providers} bağlandı — {count} hesap ({accounts}).",
+    "theme_format_error": "Tema paketi '{theme}' yüklenemedi ({error}); varsayılan tema kullanılıyor.",
+    "lang_format_error": "Dil paketi '{locale}' biçimi hatalı ({error}); varsayılan dil kullanılıyor.",
+    "unknown_theme": "Bilinmeyen tema: {theme}",
+    "unknown_lang": "Bilinmeyen dil: {locale}"
   },
   "commands": {
     "help": {"desc": "Ebeveyn aksiyonları veya tek bir aksiyonun ayrıntılı kullanımını gösterir", "args": "[aksiyon]", "usage": ["/help", "/help project-list", "/help split"]},

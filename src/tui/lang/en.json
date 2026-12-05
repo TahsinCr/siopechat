@@ -104,7 +104,11 @@
     "auth_provider_updated": "{provider} session updated ({account}).",
     "auth_none_found": "No authenticated browser sessions found.",
     "auth_failed": "Authentication failed: {error}",
-    "auth_completed": "Completed: {providers} connected — {count} account(s) ({accounts})."
+    "auth_completed": "Completed: {providers} connected — {count} account(s) ({accounts}).",
+    "theme_format_error": "Failed to load theme '{theme}' ({error}); using default theme.",
+    "lang_format_error": "Language pack '{locale}' has an invalid format ({error}); using English.",
+    "unknown_theme": "Unknown theme: {theme}",
+    "unknown_lang": "Unknown language: {locale}"
   },
   "commands": {
     "help": {"desc": "Show parent commands or detailed help for an action", "args": "[action]", "usage": ["/help", "/help project-list", "/help split"]},

@@ -104,7 +104,11 @@
     "auth_provider_updated": "Сессия {provider} обновлена ({account}).",
     "auth_none_found": "Активные сессии в браузерах не найдены.",
     "auth_failed": "Ошибка аутентификации: {error}",
-    "auth_completed": "Готово: {providers} подключены — {count} акк. ({accounts})."
+    "auth_completed": "Готово: {providers} подключены — {count} акк. ({accounts}).",
+    "theme_format_error": "Не удалось загрузить тему '{theme}' ({error}); используется тема по умолчанию.",
+    "lang_format_error": "Неверный формат языкового пакета '{locale}' ({error}); используется английский.",
+    "unknown_theme": "Неизвестная тема: {theme}",
+    "unknown_lang": "Неизвестный язык: {locale}"
   },
   "commands": {
     "help": {"desc": "Показать родительские команды или подробную справку по действию", "args": "[action]", "usage": ["/help", "/help project-list", "/help split"]},

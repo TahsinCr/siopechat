@@ -1,8 +1,8 @@
-"""Localization bundles and English-command/localized-help catalog for SiopeChat v2."""
+"""Localization bundles and dynamic lazy locale discovery for SiopeChat v2."""
 
 from __future__ import annotations
 
-import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -10,6 +10,12 @@ from typing import Any
 import orjson
 
 _LANG_DIR = Path(__file__).resolve().parent
+_KNOWN_LOCALE_LABELS: dict[str, str] = {
+    "en": "English",
+    "tr": "Türkçe",
+    "ru": "Русский",
+}
+_LANG_CACHE: dict[Path, tuple[int, dict[str, Any]]] = {}
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,19 +67,120 @@ class LanguageBundle:
         return self._commands.get(name, CommandDoc(desc=name))
 
 
-def available_locales() -> tuple[str, ...]:
-    """List bundled locale codes sorted alphabetically."""
-    return tuple(sorted(p.stem for p in _LANG_DIR.glob("*.json")))
+def _is_safe_locale(code: str) -> bool:
+    return bool(code) and "/" not in code and "\\" not in code and ".." not in code
 
 
-def load_language(locale: str) -> LanguageBundle:
-    """Load `locale` merged over `en.json` fallback."""
-    en_path = _LANG_DIR / "en.json"
-    fallback = orjson.loads(en_path.read_bytes()) if en_path.exists() else {}
+def locale_label(locale: str) -> str:
+    """Return display label for a locale code without reading JSON files."""
+    norm = locale.strip().lower()
+    return _KNOWN_LOCALE_LABELS.get(norm) or locale.upper()
+
+
+def available_locales(*, extra_dirs: Sequence[Path] = ()) -> tuple[str, ...]:
+    """List locale stems discovered across search dirs without reading JSON contents."""
+    codes: set[str] = set()
+    for directory in (*extra_dirs, _LANG_DIR):
+        if not directory.is_dir():
+            continue
+        for entry in directory.glob("*.json"):
+            if entry.is_file() and _is_safe_locale(entry.stem):
+                codes.add(entry.stem)
+    if not codes:
+        return ("en",)
+    ordered = sorted(codes)
+    if "en" in ordered:
+        ordered.remove("en")
+        ordered.insert(0, "en")
+    return tuple(ordered)
+
+
+def _resolve_locale_path(locale: str, extra_dirs: Sequence[Path]) -> Path | None:
+    if not _is_safe_locale(locale):
+        return None
+    filename = f"{locale}.json"
+    for directory in (*extra_dirs, _LANG_DIR):
+        candidate = directory / filename
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _validate_locale_payload(raw: Any) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        raise ValueError("Language pack root must be a JSON object")
+
+    ui = raw.get("ui")
+    if ui is not None:
+        if not isinstance(ui, dict):
+            raise ValueError("'ui' section must be an object")
+        for key, value in ui.items():
+            if not isinstance(key, str) or not isinstance(value, str):
+                raise ValueError(f"UI entry {key!r} must map string to string")
+
+    commands = raw.get("commands")
+    if commands is not None:
+        if not isinstance(commands, dict):
+            raise ValueError("'commands' section must be an object")
+        for cmd_name, cmd_doc in commands.items():
+            if not isinstance(cmd_name, str) or not isinstance(cmd_doc, dict):
+                raise ValueError(f"Command entry {cmd_name!r} must be an object")
+            for str_field in ("desc", "args"):
+                if str_field in cmd_doc and not isinstance(cmd_doc[str_field], str):
+                    raise ValueError(f"Command '{cmd_name}.{str_field}' must be a string")
+            if "usage" in cmd_doc:
+                usage = cmd_doc["usage"]
+                if not isinstance(usage, str) and not (
+                    isinstance(usage, list) and all(isinstance(item, str) for item in usage)
+                ):
+                    raise ValueError(
+                        f"Command '{cmd_name}.usage' must be a string or list of strings"
+                    )
+    return raw
+
+
+def _read_locale_file(path: Path) -> dict[str, Any]:
+    mtime_ns = path.stat().st_mtime_ns
+    cached = _LANG_CACHE.get(path)
+    if cached is not None and cached[0] == mtime_ns:
+        return cached[1]
+    raw = orjson.loads(path.read_bytes())
+    validated = _validate_locale_payload(raw)
+    _LANG_CACHE[path] = (mtime_ns, validated)
+    return validated
+
+
+def load_language_checked(
+    locale: str, *, extra_dirs: Sequence[Path] = ()
+) -> tuple[LanguageBundle, str | None]:
+    """Lazily load and validate `locale.json` merged over `en.json`, returning `(bundle, error)`."""
+    fallback: dict[str, Any] = {}
+    en_path = _resolve_locale_path("en", extra_dirs)
+    en_error: str | None = None
+    if en_path is not None:
+        try:
+            fallback = _read_locale_file(en_path)
+        except Exception as exc:
+            en_error = str(exc)
+
     norm = locale.strip().lower().split("-")[0] or "en"
-    target_path = _LANG_DIR / f"{norm}.json"
-    if target_path.exists() and target_path != en_path:
-        data = json.loads(target_path.read_text(encoding="utf-8"))
-    else:
-        data = {}
-    return LanguageBundle(norm, data, fallback)
+    if not _is_safe_locale(norm):
+        return LanguageBundle("en", {}, fallback), f"Invalid locale name: {locale!r}"
+
+    if norm == "en":
+        return LanguageBundle("en", {}, fallback), en_error
+
+    target_path = _resolve_locale_path(norm, extra_dirs)
+    if target_path is None:
+        return LanguageBundle("en", {}, fallback), f"Language file not found: {norm}.json"
+
+    try:
+        data = _read_locale_file(target_path)
+    except Exception as exc:
+        return LanguageBundle("en", {}, fallback), str(exc)
+    return LanguageBundle(norm, data, fallback), None
+
+
+def load_language(locale: str, *, extra_dirs: Sequence[Path] = ()) -> LanguageBundle:
+    """Load `locale` merged over `en.json` fallback."""
+    return load_language_checked(locale, extra_dirs=extra_dirs)[0]
