@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "name": "serika",
+  "label": "Serika Dark (TapType Amber)",
+  "colors": {
+    "bg_base": null,
+    "bg_user": "#26272c",
+    "bg_code": "#202126",
+    "bg_picker": "#232429",
+    "bg_select": "#403822",
+    "border": "#3c3e46",
+    "border_focus": "#e2b714",
+    "text": "#ebe8e0",
+    "text_dim": "#a4a096",
+    "text_muted": "#6c6962",
+    "accent": "#e2b714",
+    "accent_bright": "#f5d45c",
+    "accent_dim": "#8a6d18",
+    "ok": "#86d49b",
+    "warn": "#f59e0b",
+    "err": "#e06c75",
+    "tag": "#82c3ff",
+    "link": "#93c5fd"
+  },
+  "mascot": {
+    "primary": "#e2b714",
+    "dim": "#8a6d18",
+    "white": "#ebe8e0",
+    "gray": "#949086"
+  }
+}

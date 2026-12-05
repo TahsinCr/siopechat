@@ -2,14 +2,69 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, field
 from functools import lru_cache
+from pathlib import Path
+from typing import Any
 
+import orjson
 from rich.style import Style
 
 RGB = tuple[int, int, int]
 
 _SPARK_BLOCKS = "▁▂▃▄▅▆▇█"
+_THEMES_DIR = Path(__file__).resolve().parent / "themes"
+_KNOWN_THEME_LABELS: dict[str, str] = {
+    "amethyst": "Amethyst (Eflatun Native)",
+    "amethyst-obsidian": "Amethyst Obsidian (Deep Purple)",
+    "amethyst-clear": "Amethyst Clear (Transparent)",
+    "original": "Original (SiopeChat Mint)",
+    "neon": "Neon (Electric Mint)",
+    "cyber": "Cyber (Electric Blue)",
+    "sunset": "Sunset (Rose Plum)",
+    "serika": "Serika Dark (TapType Amber)",
+    "amber": "Amber (Yellow-Orange Native)",
+}
+_COLOR_FIELDS = (
+    "bg_base",
+    "bg_user",
+    "bg_code",
+    "bg_picker",
+    "bg_select",
+    "border",
+    "border_focus",
+    "text",
+    "text_dim",
+    "text_muted",
+    "accent",
+    "accent_bright",
+    "accent_dim",
+    "ok",
+    "warn",
+    "err",
+    "tag",
+    "link",
+)
+_CORE_JSON_KEYS = frozenset({"schema_version", "name", "label", "colors", "mascot"})
+
+
+def hex_to_rgb(value: str) -> RGB:
+    """Parse a `#rrggbb` or `#rgb` hex color string into an `(r, g, b)` tuple."""
+    if not isinstance(value, str):
+        raise ValueError(f"Expected hex color string, got {type(value).__name__}")
+    raw = value.strip()
+    if not raw.startswith("#"):
+        raise ValueError(f"Invalid hex color (missing '#'): {value!r}")
+    digits = raw[1:]
+    if len(digits) == 3:
+        digits = "".join(ch * 2 for ch in digits)
+    if len(digits) != 6:
+        raise ValueError(f"Invalid hex color length: {value!r}")
+    try:
+        return (int(digits[0:2], 16), int(digits[2:4], 16), int(digits[4:6], 16))
+    except ValueError as exc:
+        raise ValueError(f"Invalid hex digits in color: {value!r}") from exc
 
 
 @lru_cache(maxsize=256)
@@ -84,6 +139,7 @@ class Theme:
     tag: RGB
     link: RGB
     mascot: dict[str, RGB]
+    extra: dict[str, Any] = field(default_factory=dict)
 
 
 _AMETHYST_MASCOT: dict[str, RGB] = {
@@ -93,245 +149,29 @@ _AMETHYST_MASCOT: dict[str, RGB] = {
     "gray": (158, 158, 158),
 }
 
-THEMES: dict[str, Theme] = {
-    "amethyst": Theme(
-        name="amethyst",
-        label="Amethyst (Eflatun Native)",
-        bg_base=None,
-        bg_user=(48, 48, 48),
-        bg_code=(38, 38, 38),
-        bg_picker=(48, 48, 48),
-        bg_select=(95, 95, 135),
-        border=(68, 68, 68),
-        border_focus=(175, 135, 255),
-        text=(218, 218, 218),
-        text_dim=(138, 138, 138),
-        text_muted=(108, 108, 108),
-        accent=(175, 135, 255),
-        accent_bright=(215, 175, 255),
-        accent_dim=(135, 95, 175),
-        ok=(135, 215, 135),
-        warn=(215, 175, 95),
-        err=(255, 135, 175),
-        tag=(130, 215, 255),
-        link=(120, 195, 255),
-        mascot=_AMETHYST_MASCOT,
-    ),
-    "amethyst-obsidian": Theme(
-        name="amethyst-obsidian",
-        label="Amethyst Obsidian (Deep Purple)",
-        bg_base=None,
-        bg_user=(24, 20, 38),
-        bg_code=(20, 17, 32),
-        bg_picker=(22, 18, 35),
-        bg_select=(43, 33, 72),
-        border=(52, 43, 79),
-        border_focus=(183, 148, 244),
-        text=(236, 234, 244),
-        text_dim=(154, 143, 184),
-        text_muted=(104, 94, 134),
-        accent=(192, 132, 252),
-        accent_bright=(216, 180, 254),
-        accent_dim=(107, 82, 153),
-        ok=(134, 212, 155),
-        warn=(234, 179, 8),
-        err=(244, 114, 142),
-        tag=(125, 211, 252),
-        link=(147, 197, 253),
-        mascot=_AMETHYST_MASCOT,
-    ),
-    "amethyst-clear": Theme(
-        name="amethyst-clear",
-        label="Amethyst Clear (Transparent)",
-        bg_base=None,
-        bg_user=(48, 48, 48),
-        bg_code=(38, 38, 38),
-        bg_picker=(48, 48, 48),
-        bg_select=(95, 95, 135),
-        border=(68, 68, 68),
-        border_focus=(175, 135, 255),
-        text=(218, 218, 218),
-        text_dim=(138, 138, 138),
-        text_muted=(108, 108, 108),
-        accent=(175, 135, 255),
-        accent_bright=(215, 175, 255),
-        accent_dim=(135, 95, 175),
-        ok=(135, 215, 135),
-        warn=(215, 175, 95),
-        err=(255, 135, 175),
-        tag=(130, 215, 255),
-        link=(120, 195, 255),
-        mascot=_AMETHYST_MASCOT,
-    ),
-    "original": Theme(
-        name="original",
-        label="Original (SiopeChat Mint)",
-        bg_base=None,
-        bg_user=(23, 28, 34),
-        bg_code=(19, 23, 29),
-        bg_picker=(21, 26, 32),
-        bg_select=(29, 52, 49),
-        border=(42, 50, 60),
-        border_focus=(61, 235, 175),
-        text=(235, 241, 239),
-        text_dim=(155, 168, 168),
-        text_muted=(98, 112, 114),
-        accent=(61, 235, 175),
-        accent_bright=(134, 245, 206),
-        accent_dim=(26, 121, 97),
-        ok=(110, 231, 183),
-        warn=(245, 189, 65),
-        err=(248, 113, 113),
-        tag=(96, 196, 255),
-        link=(125, 211, 252),
-        mascot={
-            "primary": (61, 235, 175),
-            "dim": (26, 121, 97),
-            "white": (248, 251, 249),
-            "gray": (155, 168, 168),
-        },
-    ),
-    "neon": Theme(
-        name="neon",
-        label="Neon (Electric Mint)",
-        bg_base=None,
-        bg_user=(18, 24, 34),
-        bg_code=(15, 20, 29),
-        bg_picker=(16, 22, 32),
-        bg_select=(21, 56, 54),
-        border=(36, 48, 66),
-        border_focus=(74, 255, 194),
-        text=(240, 246, 252),
-        text_dim=(164, 174, 196),
-        text_muted=(98, 108, 130),
-        accent=(74, 255, 194),
-        accent_bright=(156, 255, 222),
-        accent_dim=(18, 138, 128),
-        ok=(74, 255, 194),
-        warn=(250, 204, 21),
-        err=(255, 107, 139),
-        tag=(99, 202, 255),
-        link=(125, 211, 252),
-        mascot={
-            "primary": (74, 255, 194),
-            "dim": (18, 138, 128),
-            "white": (255, 255, 255),
-            "gray": (182, 188, 208),
-        },
-    ),
-    "cyber": Theme(
-        name="cyber",
-        label="Cyber (Electric Blue)",
-        bg_base=None,
-        bg_user=(21, 26, 42),
-        bg_code=(17, 21, 35),
-        bg_picker=(19, 24, 39),
-        bg_select=(29, 46, 82),
-        border=(44, 54, 84),
-        border_focus=(88, 207, 255),
-        text=(235, 244, 255),
-        text_dim=(156, 166, 204),
-        text_muted=(98, 108, 144),
-        accent=(88, 207, 255),
-        accent_bright=(162, 228, 255),
-        accent_dim=(31, 103, 191),
-        ok=(110, 231, 183),
-        warn=(251, 191, 36),
-        err=(248, 113, 133),
-        tag=(192, 132, 252),
-        link=(162, 228, 255),
-        mascot={
-            "primary": (88, 207, 255),
-            "dim": (31, 103, 191),
-            "white": (241, 250, 255),
-            "gray": (176, 160, 225),
-        },
-    ),
-    "sunset": Theme(
-        name="sunset",
-        label="Sunset (Rose Plum)",
-        bg_base=None,
-        bg_user=(34, 22, 34),
-        bg_code=(28, 19, 28),
-        bg_picker=(31, 20, 31),
-        bg_select=(68, 32, 56),
-        border=(68, 44, 64),
-        border_focus=(255, 118, 164),
-        text=(248, 236, 240),
-        text_dim=(194, 152, 170),
-        text_muted=(128, 94, 112),
-        accent=(255, 118, 164),
-        accent_bright=(255, 176, 204),
-        accent_dim=(158, 57, 120),
-        ok=(134, 212, 155),
-        warn=(251, 191, 96),
-        err=(255, 107, 129),
-        tag=(251, 191, 96),
-        link=(147, 197, 253),
-        mascot={
-            "primary": (255, 118, 164),
-            "dim": (158, 57, 120),
-            "white": (255, 240, 229),
-            "gray": (217, 160, 176),
-        },
-    ),
-    "serika": Theme(
-        name="serika",
-        label="Serika Dark (TapType Amber)",
-        bg_base=None,
-        bg_user=(38, 39, 44),
-        bg_code=(32, 33, 38),
-        bg_picker=(35, 36, 41),
-        bg_select=(64, 56, 34),
-        border=(60, 62, 70),
-        border_focus=(226, 183, 20),
-        text=(235, 232, 224),
-        text_dim=(164, 160, 150),
-        text_muted=(108, 105, 98),
-        accent=(226, 183, 20),
-        accent_bright=(245, 212, 92),
-        accent_dim=(138, 109, 24),
-        ok=(134, 212, 155),
-        warn=(245, 158, 11),
-        err=(224, 108, 117),
-        tag=(130, 195, 255),
-        link=(147, 197, 253),
-        mascot={
-            "primary": (226, 183, 20),
-            "dim": (138, 109, 24),
-            "white": (235, 232, 224),
-            "gray": (148, 144, 134),
-        },
-    ),
-    "amber": Theme(
-        name="amber",
-        label="Amber (Yellow-Orange Native)",
-        bg_base=None,
-        bg_user=(48, 42, 34),
-        bg_code=(38, 34, 28),
-        bg_picker=(44, 39, 32),
-        bg_select=(115, 80, 35),
-        border=(76, 64, 48),
-        border_focus=(255, 175, 65),
-        text=(235, 226, 210),
-        text_dim=(170, 152, 126),
-        text_muted=(120, 106, 86),
-        accent=(255, 165, 55),
-        accent_bright=(255, 210, 95),
-        accent_dim=(175, 105, 35),
-        ok=(135, 215, 135),
-        warn=(255, 210, 80),
-        err=(255, 120, 110),
-        tag=(255, 195, 90),
-        link=(130, 200, 255),
-        mascot={
-            "primary": (255, 165, 55),
-            "dim": (175, 105, 35),
-            "white": (248, 240, 224),
-            "gray": (168, 152, 128),
-        },
-    ),
-}
+_FALLBACK_THEME = Theme(
+    name="amethyst",
+    label="Amethyst (Eflatun Native)",
+    bg_base=None,
+    bg_user=(48, 48, 48),
+    bg_code=(38, 38, 38),
+    bg_picker=(48, 48, 48),
+    bg_select=(95, 95, 135),
+    border=(68, 68, 68),
+    border_focus=(175, 135, 255),
+    text=(218, 218, 218),
+    text_dim=(138, 138, 138),
+    text_muted=(108, 108, 108),
+    accent=(175, 135, 255),
+    accent_bright=(215, 175, 255),
+    accent_dim=(135, 95, 175),
+    ok=(135, 215, 135),
+    warn=(215, 175, 95),
+    err=(255, 135, 175),
+    tag=(130, 215, 255),
+    link=(120, 195, 255),
+    mascot=dict(_AMETHYST_MASCOT),
+)
 
 DEFAULT_THEME: str = "amethyst"
 
@@ -342,12 +182,167 @@ PROVIDERS: dict[str, tuple[str, RGB]] = {
     "grok": ("𝕏", (196, 181, 253)),
 }
 
+_THEME_CACHE: dict[Path, tuple[int, Theme]] = {}
+_LOADED_THEME_LABELS: dict[str, str] = {}
 
-def get_theme(name: str | None) -> Theme:
+
+def _is_safe_pack_name(name: str) -> bool:
+    return bool(name) and "/" not in name and "\\" not in name and ".." not in name
+
+
+def _resolve_theme_path(name: str, extra_dirs: Sequence[Path]) -> Path | None:
+    if not _is_safe_pack_name(name):
+        return None
+    filename = f"{name}.json"
+    for directory in (*extra_dirs, _THEMES_DIR):
+        candidate = directory / filename
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def available_theme_names(*, extra_dirs: Sequence[Path] = ()) -> tuple[str, ...]:
+    """Discover available theme stems across search dirs without reading JSON contents."""
+    names: set[str] = set()
+    for directory in (*extra_dirs, _THEMES_DIR):
+        if not directory.is_dir():
+            continue
+        for entry in directory.glob("*.json"):
+            if entry.is_file() and _is_safe_pack_name(entry.stem):
+                names.add(entry.stem)
+    if not names:
+        return (DEFAULT_THEME,)
+    ordered = sorted(names)
+    if DEFAULT_THEME in ordered:
+        ordered.remove(DEFAULT_THEME)
+        ordered.insert(0, DEFAULT_THEME)
+    return tuple(ordered)
+
+
+def theme_label(name: str) -> str:
+    """Return display label for a theme without eagerly reading its JSON file."""
+    return (
+        _LOADED_THEME_LABELS.get(name)
+        or _KNOWN_THEME_LABELS.get(name)
+        or name.replace("-", " ").title()
+    )
+
+
+def _parse_theme_payload(raw: Any, requested_name: str, base: Theme) -> Theme:
+    if not isinstance(raw, dict):
+        raise ValueError("Theme JSON root must be an object")
+
+    schema_version = raw.get("schema_version", 1)
+    if isinstance(schema_version, bool) or not isinstance(schema_version, int):
+        raise ValueError("'schema_version' must be an integer")
+
+    raw_label = raw.get("label")
+    if raw_label is not None and not isinstance(raw_label, str):
+        raise ValueError("'label' must be a string")
+    label = (
+        raw_label.strip()
+        if isinstance(raw_label, str) and raw_label.strip()
+        else theme_label(requested_name)
+    )
+
+    colors_raw = raw.get("colors", {})
+    if not isinstance(colors_raw, dict):
+        raise ValueError("'colors' must be an object")
+
+    parsed_colors: dict[str, RGB | None] = {}
+    for field_name in _COLOR_FIELDS:
+        if field_name not in colors_raw:
+            parsed_colors[field_name] = getattr(base, field_name)
+            continue
+        val = colors_raw[field_name]
+        if field_name == "bg_base" and val is None:
+            parsed_colors[field_name] = None
+        else:
+            parsed_colors[field_name] = hex_to_rgb(val)
+
+    mascot_raw = raw.get("mascot", {})
+    if not isinstance(mascot_raw, dict):
+        raise ValueError("'mascot' must be an object")
+    parsed_mascot = dict(base.mascot)
+    for key, val in mascot_raw.items():
+        if not isinstance(key, str):
+            raise ValueError("Mascot color keys must be strings")
+        parsed_mascot[key] = hex_to_rgb(val)
+
+    extra_sections = {k: v for k, v in raw.items() if k not in _CORE_JSON_KEYS}
+    extra_colors = {k: v for k, v in colors_raw.items() if k not in _COLOR_FIELDS}
+    if extra_colors:
+        extra_sections["extra_colors"] = extra_colors
+
+    return Theme(
+        name=requested_name,
+        label=label,
+        bg_base=parsed_colors["bg_base"],
+        bg_user=parsed_colors["bg_user"],  # type: ignore[arg-type]
+        bg_code=parsed_colors["bg_code"],  # type: ignore[arg-type]
+        bg_picker=parsed_colors["bg_picker"],  # type: ignore[arg-type]
+        bg_select=parsed_colors["bg_select"],  # type: ignore[arg-type]
+        border=parsed_colors["border"],  # type: ignore[arg-type]
+        border_focus=parsed_colors["border_focus"],  # type: ignore[arg-type]
+        text=parsed_colors["text"],  # type: ignore[arg-type]
+        text_dim=parsed_colors["text_dim"],  # type: ignore[arg-type]
+        text_muted=parsed_colors["text_muted"],  # type: ignore[arg-type]
+        accent=parsed_colors["accent"],  # type: ignore[arg-type]
+        accent_bright=parsed_colors["accent_bright"],  # type: ignore[arg-type]
+        accent_dim=parsed_colors["accent_dim"],  # type: ignore[arg-type]
+        ok=parsed_colors["ok"],  # type: ignore[arg-type]
+        warn=parsed_colors["warn"],  # type: ignore[arg-type]
+        err=parsed_colors["err"],  # type: ignore[arg-type]
+        tag=parsed_colors["tag"],  # type: ignore[arg-type]
+        link=parsed_colors["link"],  # type: ignore[arg-type]
+        mascot=parsed_mascot,
+        extra=extra_sections,
+    )
+
+
+def _load_theme_file(path: Path, requested_name: str, base: Theme) -> Theme:
+    mtime_ns = path.stat().st_mtime_ns
+    cached = _THEME_CACHE.get(path)
+    if cached is not None and cached[0] == mtime_ns and cached[1].name == requested_name:
+        return cached[1]
+    raw = orjson.loads(path.read_bytes())
+    theme = _parse_theme_payload(raw, requested_name, base)
+    _THEME_CACHE[path] = (mtime_ns, theme)
+    _LOADED_THEME_LABELS[theme.name] = theme.label
+    return theme
+
+
+def load_theme(name: str | None, *, extra_dirs: Sequence[Path] = ()) -> tuple[Theme, str | None]:
+    """Lazily load and validate `name.json`, falling back safely on missing keys or errors."""
+    norm = (name or DEFAULT_THEME).strip() or DEFAULT_THEME
+    if not _is_safe_pack_name(norm):
+        return _FALLBACK_THEME, f"Invalid theme name: {norm!r}"
+
+    base_theme = _FALLBACK_THEME
+    default_path = _resolve_theme_path(DEFAULT_THEME, extra_dirs)
+    default_err: str | None = None
+    if default_path is not None:
+        try:
+            base_theme = _load_theme_file(default_path, DEFAULT_THEME, _FALLBACK_THEME)
+        except Exception as exc:
+            default_err = str(exc)
+
+    if norm == DEFAULT_THEME:
+        return base_theme, default_err
+
+    target_path = _resolve_theme_path(norm, extra_dirs)
+    if target_path is None:
+        return base_theme, f"Theme file not found: {norm}.json"
+
+    try:
+        return _load_theme_file(target_path, norm, base_theme), None
+    except Exception as exc:
+        return base_theme, str(exc)
+
+
+def get_theme(name: str | None, *, extra_dirs: Sequence[Path] = ()) -> Theme:
     """Resolve a named theme or fall back cleanly to DEFAULT_THEME."""
-    if name and name in THEMES:
-        return THEMES[name]
-    return THEMES[DEFAULT_THEME]
+    return load_theme(name, extra_dirs=extra_dirs)[0]
 
 
 def build_tcss(theme: Theme) -> str:

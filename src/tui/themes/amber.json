@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "name": "amber",
+  "label": "Amber (Yellow-Orange Native)",
+  "colors": {
+    "bg_base": null,
+    "bg_user": "#302a22",
+    "bg_code": "#26221c",
+    "bg_picker": "#2c2720",
+    "bg_select": "#735023",
+    "border": "#4c4030",
+    "border_focus": "#ffaf41",
+    "text": "#ebe2d2",
+    "text_dim": "#aa987e",
+    "text_muted": "#786a56",
+    "accent": "#ffa537",
+    "accent_bright": "#ffd25f",
+    "accent_dim": "#af6923",
+    "ok": "#87d787",
+    "warn": "#ffd250",
+    "err": "#ff786e",
+    "tag": "#ffc35a",
+    "link": "#82c8ff"
+  },
+  "mascot": {
+    "primary": "#ffa537",
+    "dim": "#af6923",
+    "white": "#f8f0e0",
+    "gray": "#a89880"
+  }
+}

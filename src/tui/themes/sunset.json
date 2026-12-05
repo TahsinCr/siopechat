@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "name": "sunset",
+  "label": "Sunset (Rose Plum)",
+  "colors": {
+    "bg_base": null,
+    "bg_user": "#221622",
+    "bg_code": "#1c131c",
+    "bg_picker": "#1f141f",
+    "bg_select": "#442038",
+    "border": "#442c40",
+    "border_focus": "#ff76a4",
+    "text": "#f8ecf0",
+    "text_dim": "#c298aa",
+    "text_muted": "#805e70",
+    "accent": "#ff76a4",
+    "accent_bright": "#ffb0cc",
+    "accent_dim": "#9e3978",
+    "ok": "#86d49b",
+    "warn": "#fbbf60",
+    "err": "#ff6b81",
+    "tag": "#fbbf60",
+    "link": "#93c5fd"
+  },
+  "mascot": {
+    "primary": "#ff76a4",
+    "dim": "#9e3978",
+    "white": "#fff0e5",
+    "gray": "#d9a0b0"
+  }
+}

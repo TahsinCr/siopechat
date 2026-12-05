@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "name": "neon",
+  "label": "Neon (Electric Mint)",
+  "colors": {
+    "bg_base": null,
+    "bg_user": "#121822",
+    "bg_code": "#0f141d",
+    "bg_picker": "#101620",
+    "bg_select": "#153836",
+    "border": "#243042",
+    "border_focus": "#4affc2",
+    "text": "#f0f6fc",
+    "text_dim": "#a4aec4",
+    "text_muted": "#626c82",
+    "accent": "#4affc2",
+    "accent_bright": "#9cffde",
+    "accent_dim": "#128a80",
+    "ok": "#4affc2",
+    "warn": "#facc15",
+    "err": "#ff6b8b",
+    "tag": "#63caff",
+    "link": "#7dd3fc"
+  },
+  "mascot": {
+    "primary": "#4affc2",
+    "dim": "#128a80",
+    "white": "#ffffff",
+    "gray": "#b6bcd0"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "name": "original",
+  "label": "Original (SiopeChat Mint)",
+  "colors": {
+    "bg_base": null,
+    "bg_user": "#171c22",
+    "bg_code": "#13171d",
+    "bg_picker": "#151a20",
+    "bg_select": "#1d3431",
+    "border": "#2a323c",
+    "border_focus": "#3debaf",
+    "text": "#ebf1ef",
+    "text_dim": "#9ba8a8",
+    "text_muted": "#627072",
+    "accent": "#3debaf",
+    "accent_bright": "#86f5ce",
+    "accent_dim": "#1a7961",
+    "ok": "#6ee7b7",
+    "warn": "#f5bd41",
+    "err": "#f87171",
+    "tag": "#60c4ff",
+    "link": "#7dd3fc"
+  },
+  "mascot": {
+    "primary": "#3debaf",
+    "dim": "#1a7961",
+    "white": "#f8fbf9",
+    "gray": "#9ba8a8"
+  }
+}

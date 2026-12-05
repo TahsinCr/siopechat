@@ -57,11 +57,13 @@ packages = [
     "tui.controllers",
     "tui.lang",
     "tui.markdown",
+    "tui.themes",
     "tui.widgets",
 ]
 
 [tool.setuptools.package-data]
 "tui.lang" = ["*.json"]
+"tui.themes" = ["*.json"]
 "tui.assets" = ["*.bin", "*.json"]
 
 [tool.setuptools.dynamic]

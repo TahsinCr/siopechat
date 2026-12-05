@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "name": "amethyst",
+  "label": "Amethyst (Eflatun Native)",
+  "colors": {
+    "bg_base": null,
+    "bg_user": "#303030",
+    "bg_code": "#262626",
+    "bg_picker": "#303030",
+    "bg_select": "#5f5f87",
+    "border": "#444444",
+    "border_focus": "#af87ff",
+    "text": "#dadada",
+    "text_dim": "#8a8a8a",
+    "text_muted": "#6c6c6c",
+    "accent": "#af87ff",
+    "accent_bright": "#d7afff",
+    "accent_dim": "#875faf",
+    "ok": "#87d787",
+    "warn": "#d7af5f",
+    "err": "#ff87af",
+    "tag": "#82d7ff",
+    "link": "#78c3ff"
+  },
+  "mascot": {
+    "primary": "#d787ff",
+    "dim": "#875faf",
+    "white": "#eeeeee",
+    "gray": "#9e9e9e"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "name": "cyber",
+  "label": "Cyber (Electric Blue)",
+  "colors": {
+    "bg_base": null,
+    "bg_user": "#151a2a",
+    "bg_code": "#111523",
+    "bg_picker": "#131827",
+    "bg_select": "#1d2e52",
+    "border": "#2c3654",
+    "border_focus": "#58cfff",
+    "text": "#ebf4ff",
+    "text_dim": "#9ca6cc",
+    "text_muted": "#626c90",
+    "accent": "#58cfff",
+    "accent_bright": "#a2e4ff",
+    "accent_dim": "#1f67bf",
+    "ok": "#6ee7b7",
+    "warn": "#fbbf24",
+    "err": "#f87185",
+    "tag": "#c084fc",
+    "link": "#a2e4ff"
+  },
+  "mascot": {
+    "primary": "#58cfff",
+    "dim": "#1f67bf",
+    "white": "#f1faff",
+    "gray": "#b0a0e1"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "name": "amethyst-obsidian",
+  "label": "Amethyst Obsidian (Deep Purple)",
+  "colors": {
+    "bg_base": null,
+    "bg_user": "#181426",
+    "bg_code": "#141120",
+    "bg_picker": "#161223",
+    "bg_select": "#2b2148",
+    "border": "#342b4f",
+    "border_focus": "#b794f4",
+    "text": "#eceaf4",
+    "text_dim": "#9a8fb8",
+    "text_muted": "#685e86",
+    "accent": "#c084fc",
+    "accent_bright": "#d8b4fe",
+    "accent_dim": "#6b5299",
+    "ok": "#86d49b",
+    "warn": "#eab308",
+    "err": "#f4728e",
+    "tag": "#7dd3fc",
+    "link": "#93c5fd"
+  },
+  "mascot": {
+    "primary": "#d787ff",
+    "dim": "#875faf",
+    "white": "#eeeeee",
+    "gray": "#9e9e9e"
+  }
+}
