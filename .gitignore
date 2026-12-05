@@ -11,7 +11,7 @@ dist/
 .ruff_cache/
 data/
 python/
-MEMORY.md
+.siopechat/
 /config.json
 
 /downloads/
