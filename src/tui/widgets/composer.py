@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import re
 from collections.abc import Callable
 from typing import Any
@@ -79,16 +80,16 @@ class ComposerWidget(TextArea):
         chord_active_fn: Callable[[], bool] | None = None,
         placeholder: str = "",
     ) -> None:
-        TextArea.__init__(
-            self,
-            "",
-            soft_wrap=True,
-            tab_behavior="indent",
-            show_line_numbers=False,
-            highlight_cursor_line=False,
-            placeholder=placeholder,
-            id="composer",
-        )
+        init_kwargs: dict[str, Any] = {
+            "soft_wrap": True,
+            "tab_behavior": "indent",
+            "show_line_numbers": False,
+            "placeholder": placeholder,
+            "id": "composer",
+        }
+        if "highlight_cursor_line" in inspect.signature(TextArea.__init__).parameters:
+            init_kwargs["highlight_cursor_line"] = False
+        TextArea.__init__(self, "", **init_kwargs)
         self._app_theme = theme
         self._capabilities_fn = capabilities_fn
         self._picker_open_fn = picker_open_fn

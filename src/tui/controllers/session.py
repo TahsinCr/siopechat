@@ -100,8 +100,16 @@ class SessionController:
             *(self.refresh_local_catalog_for(a.key) for a in enabled),
             return_exceptions=True,
         )
-        app._spawn_bg(self.check_update_on_startup())
-        await self.run_background_sync(account_key=None, notify=False)
+        auto_sync_chats = True
+        check_updates = True
+        with contextlib.suppress(Exception):
+            settings = app.backend.settings.get()
+            auto_sync_chats = bool(settings.auto_sync_chats)
+            check_updates = bool(settings.check_updates_on_start)
+        if check_updates:
+            app._spawn_bg(self.check_update_on_startup())
+        if auto_sync_chats:
+            await self.run_background_sync(account_key=None, notify=False)
 
     async def check_update_on_startup(self) -> None:
         app = self.app
