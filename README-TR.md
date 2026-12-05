@@ -65,8 +65,8 @@ Uygulama içinden güncelleme kontrolü için `/update` (otomatik yükseltme des
 ## Hesap bağlama
 
 1. Varsayılan tarayıcınızda en son kullandığınız profilden sağlayıcı hesabınıza giriş yapın.
-2. SiopeChat’te `/account-add` (veya `/auth`) ile tarayıcı oturumunu içe aktarın ya da `/account-cookies` ile JSON çerez yükleyin.
-3. Tarayıcı oturumu sona erdiğinde tarayıcıdan tekrar giriş yapıp `/account-auth` çalıştırın.
+2. SiopeChat’te `/auth` ile varsayılan tarayıcı oturumunu otomatik içe aktarın, `/auth login <sağlayıcı>` ile geçici tarayıcı penceresinden giriş yapın ya da `/account-add <ad> <sağlayıcı> <çerez_yolu>` ile JSON çerez yükleyin.
+3. Oturumun tazeliğini doğrulamak veya otomatik yenilemek için `/account-verify <hesap>` çalıştırın.
 
 ## Özellikler
 

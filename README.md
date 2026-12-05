@@ -65,8 +65,8 @@ To check for updates inside the app, run `/update` (or `/update apply` for `uv t
 ## Connect an account
 
 1. Sign in to the provider in the profile you last used in your default browser.
-2. In SiopeChat, run `/account-add` (or `/auth`) to import and verify the browser session, or `/account-cookies` to import JSON cookies.
-3. Run `/account-auth` whenever a session expires after signing in again in your browser.
+2. In SiopeChat, run `/auth` to auto-import your default browser session, `/auth login <provider>` to sign in via a temporary browser window, or `/account-add <name> <provider> <cookies_path>` to import JSON cookies.
+3. Run `/account-verify <account>` whenever a session needs freshness verification or automatic refresh.
 
 ## Features
 

@@ -8,6 +8,8 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-05
+
 ### Added
 
 - Add `/auth login <provider> [browser]` command flow opening a temporary Chromium profile via CDP (`webai-provider`) to bypass offline `v20` / App-Bound cookie encryption.
@@ -16,6 +18,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Changed
 
+- Require `siopechat-backend>=1.3.0,<2` (bringing `auth_with_login()`, `rename()`, `verify()`, SQLite schema v5 auth provenance, `webai-provider>=2.2.0,<3`, and pure-Python Firefox LZ4 decoding).
 - Separate `/auth` and `/account-*` boundaries cleanly: rename `/account-auth` to `/account-verify` (checking session freshness and auto-refreshing via each account's stored method/browser/profile provenance) and `/account-remove` to `/account-delete`, narrow `/account-add` to manual JSON cookie import (removing `/account-cookies` and `/account-logout`), repurpose `/account-update <account> <new_name>` to account renaming, and require an explicit `<account>` argument for `/account-sync` (model/chat-list sync only, without syncing chat contents).
 - Update `siopechat.rb`, `PKGBUILD`, and `winget.yaml` package manifests to `2.2.0` with verified PyPI sdist and Windows MSI SHA-256 checksums, and point `winget.yaml`'s `$schema` comment to the working Microsoft `winget-cli` raw schema URL.
 - Update the welcome screen's no-accounts prompt (`no_accounts_hint` in `en.json`, `tr.json`, and `ru.json`) to recommend `/auth` first for automatic default-browser import while briefly showing optional `/auth [provider] [browser] [profile]` parameters.
