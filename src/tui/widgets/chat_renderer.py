@@ -175,7 +175,7 @@ def build_welcome_lines(
 
     meta_lines: list[Text] = []
     if not has_accounts:
-        for ln in textwrap.wrap(lang.t("no_accounts_hint"), width=38):
+        for ln in textwrap.wrap(lang.t("no_accounts_hint"), width=44):
             meta_lines.append(Text(ln, style=rich_style(theme.warn)))
     else:
         if state.account_key:

@@ -397,6 +397,29 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
         rendered = mock_update.call_args.args[0].plain
         self.assertNotIn("●", rendered)
 
+    def test_welcome_screen_encourages_auth_with_optional_parameters(self) -> None:
+        from tui.lang import load_language
+        from tui.mascot import MascotRenderer
+        from tui.state import PaneState
+        from tui.theme import DEFAULT_THEME, get_theme
+        from tui.widgets.chat_renderer import build_welcome_lines
+
+        for loc in ("en", "tr", "ru"):
+            lang = load_language(loc)
+            lines = build_welcome_lines(
+                PaneState(pane_id="p1", created_seq=1),
+                theme=get_theme(DEFAULT_THEME),
+                lang=lang,
+                mascot=MascotRenderer(),
+                width=100,
+                height=30,
+                has_accounts=False,
+                frame_idx=0,
+            )
+            joined = "\n".join(ln.plain for ln in lines)
+            self.assertIn("/auth", joined)
+            self.assertIn("[", joined)
+
 
 if __name__ == "__main__":
     unittest.main()

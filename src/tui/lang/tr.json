@@ -2,7 +2,7 @@
   "ui": {
     "welcome_title": "SiopeChat v2",
     "welcome_subtitle": "siopechat-backend destekli bölünmüş Textual çalışma alanı",
-    "no_accounts_hint": "Henüz hesap yok — başlamak için /account-add <ad> <sağlayıcı> [tarayıcı] çalıştırın.",
+    "no_accounts_hint": "Henüz hesap yok — varsayılan tarayıcınızı bağlamak için /auth yazın (veya: /auth [sağlayıcı] [tarayıcı] [profil]).",
     "composer_placeholder": "Bir şey sor, aksiyonlar için /, bağlam etiketleri için @ yaz…",
     "streaming": "Yanıtlanıyor",
     "thinking": "Düşünüyor",

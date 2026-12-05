@@ -2,7 +2,7 @@
   "ui": {
     "welcome_title": "SiopeChat v2",
     "welcome_subtitle": "Split-pane Textual workspace powered by siopechat-backend",
-    "no_accounts_hint": "No accounts yet — run /account-add <name> <provider> [browser] to get started.",
+    "no_accounts_hint": "No accounts yet — run /auth to connect your default browser (or: /auth [provider] [browser] [profile]).",
     "composer_placeholder": "Ask anything, / for commands, @ for context tags…",
     "streaming": "Generating",
     "thinking": "Thinking",

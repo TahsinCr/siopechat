@@ -2,7 +2,7 @@
   "ui": {
     "welcome_title": "SiopeChat v2",
     "welcome_subtitle": "Многопанельный Textual-интерфейс на базе siopechat-backend",
-    "no_accounts_hint": "Аккаунты не найдены — выполните /account-add <name> <provider> [browser].",
+    "no_accounts_hint": "Аккаунты не найдены — введите /auth для входа из браузера по умолчанию (или: /auth [provider] [browser] [profile]).",
     "composer_placeholder": "Введите запрос, / для команд, @ для тегов…",
     "streaming": "Генерация",
     "thinking": "Размышление",
