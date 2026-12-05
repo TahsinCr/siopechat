@@ -338,15 +338,17 @@ class SessionController:
         fallback = next((a for a in accounts if a.key == cfg.default_account_key), None)
         if fallback is None and accounts:
             fallback = accounts[0]
-        valid_keys = {a.key for a in accounts}
+        acc_map = {a.key: a for a in accounts}
         for p in app.workspace.panes.values():
-            if p.account_key and p.account_key not in valid_keys:
+            if p.account_key and p.account_key not in acc_map:
                 p.reset_conversation(
                     account_key=fallback.key if fallback else None,
                     provider=fallback.provider if fallback else "",
                     model=fallback.default_model if fallback else None,
                     effort=fallback.default_effort if fallback else None,
                 )
+            elif p.account_key in acc_map and not p.provider:
+                p.provider = acc_map[p.account_key].provider
 
     async def refresh_accounts_cache(self) -> None:
         accounts = await self.app.backend.accounts.list()

@@ -103,10 +103,11 @@ class StatusBarWidget(Static):
         lang = self._lang
         bar = Text("  ")
 
-        if state.account_key:
+        label = state.model or state.provider
+        if state.account_key and label:
             icon, p_rgb = PROVIDERS.get(state.provider, ("●", theme.accent))
             bar.append(f"{icon} ", style=rich_style(p_rgb))
-            bar.append(state.model or state.provider, style=rich_style(theme.text_dim))
+            bar.append(label, style=rich_style(theme.text_dim))
             if state.effort:
                 bar.append(f" ({state.effort})", style=rich_style(theme.text_muted))
 

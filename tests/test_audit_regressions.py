@@ -379,6 +379,21 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
                         "Tamamlandı: ChatGPT, Gemini bağlandı — 2 hesap (chatgpt:personal, gemini:work).",
                     )
 
+    def test_status_bar_omits_orphan_provider_dot_without_label(self) -> None:
+        from tui.lang import load_language
+        from tui.state import PaneState
+        from tui.theme import DEFAULT_THEME, get_theme
+        from tui.widgets.status_bar import StatusBarWidget
+
+        bar = StatusBarWidget(theme=get_theme(DEFAULT_THEME), lang=load_language("en"))
+        pane = PaneState(
+            pane_id="p1", created_seq=1, account_key="stale_key", provider="", model=None
+        )
+        with patch.object(bar, "update") as mock_update:
+            bar.sync_status(pane, pane_count=1, focused_idx=1, width=80)
+        rendered = mock_update.call_args.args[0].plain
+        self.assertNotIn("●", rendered)
+
 
 if __name__ == "__main__":
     unittest.main()
