@@ -15,17 +15,6 @@ RGB = tuple[int, int, int]
 
 _SPARK_BLOCKS = "▁▂▃▄▅▆▇█"
 _THEMES_DIR = Path(__file__).resolve().parent / "themes"
-_KNOWN_THEME_LABELS: dict[str, str] = {
-    "amethyst": "Amethyst (Eflatun Native)",
-    "amethyst-obsidian": "Amethyst Obsidian (Deep Purple)",
-    "amethyst-clear": "Amethyst Clear (Transparent)",
-    "original": "Original (SiopeChat Mint)",
-    "neon": "Neon (Electric Mint)",
-    "cyber": "Cyber (Electric Blue)",
-    "sunset": "Sunset (Rose Plum)",
-    "serika": "Serika Dark (TapType Amber)",
-    "amber": "Amber (Yellow-Orange Native)",
-}
 _COLOR_FIELDS = (
     "bg_base",
     "bg_user",
@@ -188,13 +177,15 @@ def available_theme_names(*, extra_dirs: Sequence[Path] = ()) -> tuple[str, ...]
     return tuple(ordered)
 
 
-def theme_label(name: str) -> str:
-    """Return display label for a theme without eagerly reading its JSON file."""
-    return (
-        _LOADED_THEME_LABELS.get(name)
-        or _KNOWN_THEME_LABELS.get(name)
-        or name.replace("-", " ").title()
-    )
+def theme_label(name: str, *, extra_dirs: Sequence[Path] = ()) -> str:
+    """Return display label for a theme by reading/caching its JSON metadata dynamically."""
+    cached = _LOADED_THEME_LABELS.get(name)
+    if cached:
+        return cached
+    theme, err = load_theme(name, extra_dirs=extra_dirs)
+    if err is None:
+        return theme.label
+    return name.replace("-", " ").title()
 
 
 def _parse_theme_payload(raw: Any, requested_name: str, base: Theme | None) -> Theme:
@@ -211,7 +202,7 @@ def _parse_theme_payload(raw: Any, requested_name: str, base: Theme | None) -> T
     label = (
         raw_label.strip()
         if isinstance(raw_label, str) and raw_label.strip()
-        else theme_label(requested_name)
+        else requested_name.replace("-", " ").title()
     )
 
     colors_raw = raw.get("colors", {})

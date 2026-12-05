@@ -18,6 +18,7 @@ from tui.theme import (
     hex_to_rgb,
     load_theme,
     rgb_hex,
+    theme_label,
 )
 
 
@@ -43,16 +44,19 @@ class ThemeAndLangPacksTests(unittest.IsolatedAsyncioTestCase):
             theme, err = load_theme(name)
             self.assertIsNone(err, msg=f"Theme {name} returned error: {err}")
             self.assertEqual(theme.name, name)
+            self.assertEqual(theme_label(name), theme.label)
             self.assertTrue(rgb_hex(theme.accent).startswith("#"))
             self.assertEqual(hex_to_rgb("#fff"), (255, 255, 255))
 
-    def test_dynamic_discovery_is_lazy_and_does_not_read_json_files(self) -> None:
+    def test_dynamic_discovery_is_lazy_and_reads_theme_labels_from_json(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             themes_dir = Path(tmp) / "themes"
             lang_dir = Path(tmp) / "lang"
             themes_dir.mkdir()
             lang_dir.mkdir()
-            (themes_dir / "ocean.json").write_text('{"label": "Ocean"}\n', encoding="utf-8")
+            (themes_dir / "ocean.json").write_text(
+                '{"label": "Ocean Deep Custom"}\n', encoding="utf-8"
+            )
             (lang_dir / "fr.json").write_text('{"ui": {}}\n', encoding="utf-8")
 
             with patch.object(
@@ -64,6 +68,7 @@ class ThemeAndLangPacksTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("ocean", themes)
             self.assertIn("fr", locales)
             self.assertEqual(locales[0], "en")
+            self.assertEqual(theme_label("ocean", extra_dirs=(themes_dir,)), "Ocean Deep Custom")
 
     def test_partial_lang_pack_falls_back_to_english_without_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

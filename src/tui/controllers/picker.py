@@ -260,7 +260,7 @@ class PickerController:
                 items=[
                     PickerOption(
                         id=name,
-                        label=theme_label(name),
+                        label=theme_label(name, extra_dirs=app._theme_dirs),
                         active=(name == app.app_theme.name),
                         payload=name,
                     )

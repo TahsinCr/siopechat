@@ -31,7 +31,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Removed
 
-- Remove hardcoded `_FALLBACK_THEME` and `_AMETHYST_MASCOT` dictionaries from `src/tui/theme.py` in favor of `src/tui/themes/amethyst.json`.
+- Remove hardcoded `_FALLBACK_THEME`, `_AMETHYST_MASCOT`, and `_KNOWN_THEME_LABELS` dictionaries from `src/tui/theme.py`; theme labels and defaults are read dynamically from JSON theme packs.
 - Remove the custom POSIX keyboard mode and Windows input monitor patches. Use Textual's terminal drivers on all platforms.
 
 ## [2.1.4] - 2026-12-04

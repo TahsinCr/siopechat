@@ -254,7 +254,7 @@ async def _complete_theme(ctx: ArgCtx) -> PickerModel | None:
         return None
     items = []
     for name in available_theme_names(extra_dirs=ctx.app._theme_dirs):
-        label = theme_label(name)
+        label = theme_label(name, extra_dirs=ctx.app._theme_dirs)
         if not ctx.q or ctx.q in name.lower() or ctx.q in label.lower():
             items.append(
                 PickerOption(
