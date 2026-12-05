@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from siopechat_backend import DuplicateSessionError
 
@@ -36,32 +36,8 @@ async def _h_account_list(app: SiopeApp, pane: PaneState, _cmd: str, _args: list
 
 
 async def _h_account_add(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    if len(args) < 2:
-        app.notify_toast("Usage: /account-add <name> <provider> [browser] [profile]")
-        return
-    name, prov_name = args[0], args[1]
-    browser = args[2] if len(args) >= 3 else None
-    if browser and browser.strip().lower() in ("default", "auto"):
-        browser = None
-    profile = " ".join(args[3:]).strip() or None if len(args) >= 4 else None
-    try:
-        kwargs: dict[str, Any] = {"label": name, "browser": browser}
-        if profile is not None:
-            kwargs["profile"] = profile
-        info = await app.backend.accounts.add_from_browser(prov_name, **kwargs)
-    except DuplicateSessionError as dup:
-        app.notify_toast(app.lang.t("toast_duplicate_session", existing=dup.existing_account_key))
-        return
-    except Exception as exc:
-        locked = _format_browser_auth_error(app, exc)
-        app.notify_toast(locked or f"Account add failed: {exc}")
-        return
-    await after_account_added(app, pane, info)
-
-
-async def _h_account_cookies(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
     if len(args) < 3:
-        app.notify_toast("Usage: /account-cookies <name> <provider> <cookies_path>")
+        app.notify_toast("Usage: /account-add <name> <provider> <cookies_path>")
         return
     name, prov_name, path_arg = args[0], args[1], " ".join(args[2:])
     cookie_path = Path(path_arg).expanduser()
@@ -71,27 +47,27 @@ async def _h_account_cookies(app: SiopeApp, pane: PaneState, _cmd: str, args: li
         app.notify_toast(app.lang.t("toast_duplicate_session", existing=dup.existing_account_key))
         return
     except Exception as exc:
-        app.notify_toast(f"Cookie import failed: {exc}")
+        app.notify_toast(f"Account add failed: {exc}")
         return
     await after_account_added(app, pane, info)
 
 
 async def _h_account_update(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
-    if not args:
-        app.notify_toast("Usage: /account-update <account> [browser]")
+    if len(args) < 2:
+        app.notify_toast("Usage: /account-update <account> <new_name>")
         return
     target_key = await resolve_account_key(app, args[0])
-    browser = args[1] if len(args) >= 2 else None
+    new_name = " ".join(args[1:]).strip()
+    if not new_name:
+        app.notify_toast("Usage: /account-update <account> <new_name>")
+        return
     try:
-        updated = await app.backend.accounts.update_credentials(target_key, browser=browser)
+        updated = await app.backend.accounts.rename(target_key, new_name)
         app.completion_cache.invalidate("accounts")
         await app._refresh_accounts_cache()
-        app.notify_toast(f"Updated session for {updated.key}.")
-    except DuplicateSessionError as dup:
-        app.notify_toast(app.lang.t("toast_duplicate_session", existing=dup.existing_account_key))
+        app.notify_toast(app.lang.t("account_renamed", account=updated.key, name=updated.label))
     except Exception as exc:
-        locked = _format_browser_auth_error(app, exc)
-        app.notify_toast(locked or f"Update failed: {exc}")
+        app.notify_toast(f"Rename failed: {exc}")
 
 
 async def _h_account_toggle(app: SiopeApp, _pane: PaneState, cmd: str, args: list[str]) -> None:
@@ -106,9 +82,9 @@ async def _h_account_toggle(app: SiopeApp, _pane: PaneState, cmd: str, args: lis
     app.notify_toast(f"{'Enabled' if enabled else 'Disabled'} {target_key}.")
 
 
-async def _h_account_remove(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
+async def _h_account_delete(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
     if not args:
-        app.notify_toast("Usage: /account-remove <account>")
+        app.notify_toast("Usage: /account-delete <account>")
         return
     target_key = await resolve_account_key(app, args[0])
     await app.backend.accounts.remove(target_key)
@@ -124,30 +100,34 @@ async def _h_account_remove(app: SiopeApp, _pane: PaneState, _cmd: str, args: li
                 model=fallback.default_model if fallback else None,
                 effort=fallback.default_effort if fallback else None,
             )
-    app.notify_toast(f"Removed {target_key}.")
+    app.notify_toast(f"Deleted {target_key}.")
     app.sync_ui()
 
 
-async def _h_account_auth(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
+async def _h_account_verify(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
     if not args:
-        app.notify_toast("Usage: /account-auth <account>")
+        app.notify_toast("Usage: /account-verify <account>")
         return
     target_key = await resolve_account_key(app, args[0])
-    status_acc = await app.backend.accounts.authenticate(target_key)
-    app.completion_cache.invalidate("accounts")
-    await app._refresh_accounts_cache()
-    app.notify_toast(f"Auth status for {status_acc.key}: {status_acc.session_state}")
-
-
-async def _h_account_logout(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
-    if not args:
-        app.notify_toast("Usage: /account-logout <account>")
+    try:
+        res = await app.backend.accounts.verify(target_key)
+    except Exception as exc:
+        guided = _format_browser_auth_error(app, exc)
+        app.notify_toast(guided or app.lang.t("auth_failed", error=exc))
         return
-    target_key = await resolve_account_key(app, args[0])
-    updated = await app.backend.accounts.forget_session(target_key)
     app.completion_cache.invalidate("accounts")
     await app._refresh_accounts_cache()
-    app.notify_toast(f"Cleared session for {updated.key} ({updated.session_state}).")
+    acc = res["account"]
+    if res.get("refreshed"):
+        app.notify_toast(
+            app.lang.t(
+                "account_verify_refreshed", account=acc.key, method=res.get("method") or "cookies"
+            )
+        )
+    elif res.get("method") == "manual":
+        app.notify_toast(app.lang.t("account_verify_manual", account=acc.key))
+    else:
+        app.notify_toast(app.lang.t("account_verify_ok", account=acc.key, state=acc.session_state))
     app.sync_ui()
 
 
@@ -165,17 +145,13 @@ async def _h_account_status(app: SiopeApp, pane: PaneState, _cmd: str, args: lis
     )
 
 
-async def _h_account_sync(app: SiopeApp, _pane: PaneState, _cmd: str, _args: list[str]) -> None:
-    profiles = await app.completion_cache.refresh_browser_profiles(app.backend)
-    accounts = await app.completion_cache.get_accounts(app.backend)
-    enabled_accs = [a for a in accounts if a.enabled]
-    if not enabled_accs:
-        app.notify_toast(f"Synced {len(profiles)} browser profile(s) (no enabled accounts).")
+async def _h_account_sync(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
+    if not args:
+        app.notify_toast("Usage: /account-sync <account>")
         return
-    app.run_background_sync_now(account_key=None, notify=True)
-    app.notify_toast(
-        f"Syncing {len(enabled_accs)} account(s) and {len(profiles)} browser profile(s)…"
-    )
+    target_key = await resolve_account_key(app, args[0])
+    app.run_background_sync_now(account_key=target_key, chat_id=None, notify=True)
+    app.notify_toast(app.lang.t("account_syncing", account=target_key))
 
 
 _PROVIDER_LABELS: dict[str, str] = {
@@ -187,10 +163,9 @@ _PROVIDER_LABELS: dict[str, str] = {
 
 
 def _format_browser_auth_error(app: SiopeApp, error: object) -> str | None:
-    if type(error).__name__ == "ProfilePermissionError":
-        return app.lang.t("auth_profile_locked")
+    err_type = type(error).__name__
     text = str(error).lower()
-    if any(
+    if err_type == "ProfilePermissionError" or any(
         token in text
         for token in (
             "profile file was denied",
@@ -200,36 +175,70 @@ def _format_browser_auth_error(app: SiopeApp, error: object) -> str | None:
         )
     ):
         return app.lang.t("auth_profile_locked")
+    if err_type == "ProfileDecryptionError" or any(
+        token in text
+        for token in (
+            "could not decrypt",
+            "decrypt",
+            "dpapi",
+            "app-bound",
+            "keyring",
+        )
+    ):
+        return app.lang.t("auth_v20_decrypt_failed")
     return None
 
 
 async def _h_auth(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    prov_arg = args[0].strip().lower() if args else "all"
-    if prov_arg != "all" and prov_arg not in PROVIDERS:
-        app.notify_toast(app.lang.t("auth_unknown_provider", provider=prov_arg))
-        return
-    browser_arg = args[1].strip().lower() if len(args) >= 2 else None
-    if browser_arg in ("", "default", "auto"):
-        browser_arg = None
-    profile_arg = " ".join(args[2:]).strip() or None if len(args) >= 3 else None
-
-    if prov_arg == "all":
-        app.notify_toast(app.lang.t("auth_scanning"))
-    else:
+    if args and args[0].strip().lower() == "login":
+        if len(args) < 2:
+            app.notify_toast(app.lang.t("auth_login_usage"))
+            return
+        prov_arg = args[1].strip().lower()
+        if prov_arg == "all" or prov_arg not in PROVIDERS:
+            app.notify_toast(app.lang.t("auth_login_usage"))
+            return
+        browser_arg = args[2].strip().lower() if len(args) >= 3 else None
+        if browser_arg in ("", "default", "auto"):
+            browser_arg = None
         app.notify_toast(
-            app.lang.t("auth_scanning_provider", provider=_PROVIDER_LABELS.get(prov_arg, prov_arg))
+            app.lang.t("auth_login_opening", provider=_PROVIDER_LABELS.get(prov_arg, prov_arg))
         )
+        try:
+            res = await app.backend.accounts.auth_with_login(prov_arg, browser=browser_arg)
+        except Exception as exc:
+            guided = _format_browser_auth_error(app, exc)
+            app.notify_toast(guided or app.lang.t("auth_failed", error=exc))
+            return
+    else:
+        prov_arg = args[0].strip().lower() if args else "all"
+        if prov_arg != "all" and prov_arg not in PROVIDERS:
+            app.notify_toast(app.lang.t("auth_unknown_provider", provider=prov_arg))
+            return
+        browser_arg = args[1].strip().lower() if len(args) >= 2 else None
+        if browser_arg in ("", "default", "auto"):
+            browser_arg = None
+        profile_arg = " ".join(args[2:]).strip() or None if len(args) >= 3 else None
 
-    try:
-        res = await app.backend.accounts.auth_from_browser(
-            prov_arg,
-            browser=browser_arg,
-            profile=profile_arg,
-        )
-    except Exception as exc:
-        locked = _format_browser_auth_error(app, exc)
-        app.notify_toast(locked or app.lang.t("auth_failed", error=exc))
-        return
+        if prov_arg == "all":
+            app.notify_toast(app.lang.t("auth_scanning"))
+        else:
+            app.notify_toast(
+                app.lang.t(
+                    "auth_scanning_provider", provider=_PROVIDER_LABELS.get(prov_arg, prov_arg)
+                )
+            )
+
+        try:
+            res = await app.backend.accounts.auth_from_browser(
+                prov_arg,
+                browser=browser_arg,
+                profile=profile_arg,
+            )
+        except Exception as exc:
+            guided = _format_browser_auth_error(app, exc)
+            app.notify_toast(guided or app.lang.t("auth_failed", error=exc))
+            return
 
     added = list(res.get("added") or ())
     updated = list(res.get("updated") or ())
@@ -411,13 +420,11 @@ ACCOUNT_HANDLERS = {
     "account": _h_account,
     "account-list": _h_account_list,
     "account-add": _h_account_add,
-    "account-cookies": _h_account_cookies,
     "account-update": _h_account_update,
     "account-disable": _h_account_toggle,
     "account-enable": _h_account_toggle,
-    "account-remove": _h_account_remove,
-    "account-auth": _h_account_auth,
-    "account-logout": _h_account_logout,
+    "account-delete": _h_account_delete,
+    "account-verify": _h_account_verify,
     "account-status": _h_account_status,
     "account-sync": _h_account_sync,
     "auth": _h_auth,

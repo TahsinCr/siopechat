@@ -142,12 +142,12 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
 
                     with patch.object(
                         backend.accounts,
-                        "add_from_browser",
+                        "add_from_cookies",
                         side_effect=DuplicateSessionError(
                             "dup", existing_account_key="chatgpt:personal"
                         ),
                     ):
-                        await execute_command(app, "/account-add work chatgpt")
+                        await execute_command(app, "/account-add work chatgpt ./cookies.json")
                         self.assertIn("chatgpt:personal", app.status_bar._toast)
 
                     # Up/Down arrow navigation in response selection mode while composer has focus
@@ -247,9 +247,9 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused.account_key, acc2.key)
 
-                    # /account-sync syncs all enabled accounts
-                    await execute_command(app, "/account-sync")
-                    self.assertIn("2", app.status_bar._toast)
+                    # /account-sync requires account name and syncs that account
+                    await execute_command(app, "/account-sync personal")
+                    self.assertIn(acc.key, app.status_bar._toast)
 
                     # /auth updates existing providers and adds missing authenticated providers
                     from siopechat_backend import AccountInfo
@@ -438,11 +438,13 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await execute_command(app, "/tool none")
                     self.assertIsNone(app.workspace.focused.active_tool)
 
-                    # /account-status & /account-logout
+                    # /account-status, /account-verify & /account-update
                     await execute_command(app, "/account-status main")
                     self.assertIn(acc.key, app.status_bar._toast)
-                    await execute_command(app, "/account-logout main")
+                    await execute_command(app, "/account-verify main")
                     self.assertIn(acc.key, app.status_bar._toast)
+                    await execute_command(app, '/account-update main "Primary GPT"')
+                    self.assertIn("Primary GPT", app.status_bar._toast)
 
                     # /project-files & /project-detach
                     await execute_command(app, "/project-files DocsProj")

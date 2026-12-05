@@ -121,26 +121,32 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
                     comp.load_text(two_text)
                     self.assertEqual(len(comp.current_atoms()), 1)
 
-                    # Async slash arg completions: Tab chains /account-add provider -> browser list;
+                    # Async slash arg completions: Tab chains /auth provider -> browser list;
                     # Enter runs immediately with optional defaults without forcing browser entry.
-                    comp.load_text("/account-add work ")
-                    comp.set_cursor_from_offset(18)
-                    await app.on_composer_widget_input_changed(comp.InputChanged(comp.text, 18))
+                    comp.load_text("/auth chat")
+                    comp.set_cursor_from_offset(10)
+                    await app.on_composer_widget_input_changed(comp.InputChanged(comp.text, 10))
                     await pilot.pause(0.05)
                     self.assertIsNotNone(app.picker.model)
                     assert app.picker.model is not None
-                    self.assertEqual(
-                        [o.id for o in app.picker.model.items],
-                        ["chatgpt", "gemini", "claude", "grok"],
-                    )
+                    self.assertEqual([o.id for o in app.picker.model.items], ["chatgpt"])
                     await pilot.press("tab")
                     await pilot.pause()
-                    self.assertEqual(comp.text, "/account-add work chatgpt ")
+                    self.assertEqual(comp.text, "/auth chatgpt ")
                     browser_picker = await build_slash_picker(app, comp.text, len(comp.text))
                     self.assertIsNotNone(browser_picker)
                     assert browser_picker is not None
                     self.assertEqual(browser_picker.items[0].id, "__default_browser__")
                     self.assertIn("chrome", [o.id for o in browser_picker.items])
+
+                    # /auth login offers explicit providers (no 'all')
+                    login_prov_picker = await build_slash_picker(app, "/auth login ", 12)
+                    self.assertIsNotNone(login_prov_picker)
+                    assert login_prov_picker is not None
+                    self.assertEqual(
+                        [o.id for o in login_prov_picker.items],
+                        ["chatgpt", "gemini", "claude", "grok"],
+                    )
 
                     # Pressing Down+Enter on provider runs without forcing optional [browser];
                     # pressing Enter WITHOUT Tab/navigation submits typed text without forcing completion!
@@ -148,18 +154,18 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
 
                     with patch.object(
                         backend.accounts,
-                        "add_from_browser",
+                        "auth_from_browser",
                         new=AsyncMock(side_effect=RuntimeError("mocked_run")),
-                    ) as mock_add:
-                        comp.load_text("/account-add quick ")
-                        comp.set_cursor_from_offset(19)
-                        await app.on_composer_widget_input_changed(comp.InputChanged(comp.text, 19))
+                    ) as mock_auth:
+                        comp.load_text("/auth chat")
+                        comp.set_cursor_from_offset(10)
+                        await app.on_composer_widget_input_changed(comp.InputChanged(comp.text, 10))
                         await pilot.pause(0.05)
                         await pilot.press("down")
                         await pilot.press("up")
                         await pilot.press("enter")
                         await pilot.pause()
-                        mock_add.assert_awaited_once()
+                        mock_auth.assert_awaited_once()
 
                     # Typing `@` without Tab or Up/Down+Enter submits literal text without forcing tag completion
                     comp.load_text("contact @c")

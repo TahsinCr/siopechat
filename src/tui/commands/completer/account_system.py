@@ -130,39 +130,50 @@ async def _complete_account_name(ctx: ArgCtx) -> PickerModel | None:
             if not ctx.q or ctx.q in a.key.lower() or ctx.q in (a.label or "").lower()
         ]
         return ctx.make_picker(f"/{ctx.cmd_name} account", items)
-    if ctx.cmd_name == "account-update" and ctx.arg_index == 1:
-        return ctx.make_picker("/account-update browser (optional)", await _browser_options(ctx))
     return None
 
 
-async def _complete_account_add_or_cookies(ctx: ArgCtx) -> PickerModel | None:
+async def _complete_account_add(ctx: ArgCtx) -> PickerModel | None:
     if ctx.arg_index == 1:
         return ctx.make_picker(f"/{ctx.cmd_name} provider", _provider_options(ctx))
     if ctx.arg_index == 2:
-        if ctx.cmd_name == "account-cookies":
-            return path_picker(ctx, title="/account-cookies file")
-        return ctx.make_picker("/account-add browser (optional)", await _browser_options(ctx))
-    if ctx.arg_index == 3 and ctx.cmd_name == "account-add":
-        browser = ctx.prefix_tokens[2] if len(ctx.prefix_tokens) > 2 else None
-        return ctx.make_picker(
-            "/account-add profile (optional)", await _profile_options(ctx, browser)
-        )
+        return path_picker(ctx, title="/account-add cookies file")
     return None
 
 
 async def _complete_auth(ctx: ArgCtx) -> PickerModel | None:
     if ctx.arg_index == 0:
-        opts = [
-            PickerOption(
-                id="all",
-                label="all",
-                detail="scan all providers across browser profiles",
-                payload=ctx.payload("all"),
-            )
-            for _ in (0,)
-            if not ctx.q or "all".startswith(ctx.q)
-        ] + _provider_options(ctx)
-        return ctx.make_picker("/auth provider (optional)", opts)
+        opts = (
+            [
+                PickerOption(
+                    id="login",
+                    label="login",
+                    detail="open temporary browser window to log in",
+                    payload=ctx.payload("login"),
+                )
+                for _ in (0,)
+                if not ctx.q or "login".startswith(ctx.q)
+            ]
+            + [
+                PickerOption(
+                    id="all",
+                    label="all",
+                    detail="scan all providers across browser profiles",
+                    payload=ctx.payload("all"),
+                )
+                for _ in (0,)
+                if not ctx.q or "all".startswith(ctx.q)
+            ]
+            + _provider_options(ctx)
+        )
+        return ctx.make_picker("/auth provider or login (optional)", opts)
+    first = ctx.prefix_tokens[0].lower() if ctx.prefix_tokens else ""
+    if first == "login":
+        if ctx.arg_index == 1:
+            return ctx.make_picker("/auth login provider", _provider_options(ctx))
+        if ctx.arg_index == 2:
+            return ctx.make_picker("/auth login browser (optional)", await _browser_options(ctx))
+        return None
     if ctx.arg_index == 1:
         return ctx.make_picker("/auth browser (optional)", await _browser_options(ctx))
     if ctx.arg_index == 2:
@@ -354,15 +365,14 @@ async def _complete_tag_remove(ctx: ArgCtx) -> PickerModel | None:
 
 
 ACCOUNT_SYSTEM_COMPLETERS: dict[str, ArgCompleter] = {
-    "account-add": _complete_account_add_or_cookies,
-    "account-cookies": _complete_account_add_or_cookies,
+    "account-add": _complete_account_add,
     "account-update": _complete_account_name,
     "account-disable": _complete_account_name,
     "account-enable": _complete_account_name,
-    "account-remove": _complete_account_name,
-    "account-auth": _complete_account_name,
-    "account-logout": _complete_account_name,
+    "account-delete": _complete_account_name,
+    "account-verify": _complete_account_name,
     "account-status": _complete_account_name,
+    "account-sync": _complete_account_name,
     "auth": _complete_auth,
     "model": _complete_model,
     "effort": _complete_effort,

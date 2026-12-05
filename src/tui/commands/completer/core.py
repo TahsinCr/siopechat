@@ -276,7 +276,7 @@ def should_auto_execute_arg_payload(payload: str, *, opt_id: str = "") -> bool:
         return False
     cmd = tokens[0].lower()
     args = tokens[1:]
-    if cmd in {"attach", "project-attach", "account-cookies"} and payload.endswith("/"):
+    if cmd in {"attach", "project-attach", "account-add"} and payload.endswith("/"):
         return False
     cmd_def = COMMAND_BY_NAME.get(cmd)
     required = max(1, cmd_def.min_args) if cmd_def is not None else 1

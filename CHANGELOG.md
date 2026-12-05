@@ -10,10 +10,13 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Added
 
-- Add localized `auth_profile_locked` guidance in `en.json`, `tr.json`, and `ru.json` instructing users to close the browser completely (including background and system tray processes) when Windows locks browser profile cookie files during `/auth`, `/account-add`, or `/account-update`.
+- Add `/auth login <provider> [browser]` command flow opening a temporary Chromium profile via CDP (`webai-provider`) to bypass offline `v20` / App-Bound cookie encryption.
+- Add localized `auth_v20_decrypt_failed` guidance in `en.json`, `tr.json`, and `ru.json` redirecting decryption/v20 failures directly to `/auth login <provider>`, plus localized `/account-update`, `/account-verify`, `/account-delete`, and `/account-sync` messages.
+- Add localized `auth_profile_locked` guidance in `en.json`, `tr.json`, and `ru.json` instructing users to close the browser completely (including background and system tray processes) when Windows locks browser profile cookie files during `/auth` or `/account-verify`.
 
 ### Changed
 
+- Separate `/auth` and `/account-*` boundaries cleanly: rename `/account-auth` to `/account-verify` (checking session freshness and auto-refreshing via each account's stored method/browser/profile provenance) and `/account-remove` to `/account-delete`, narrow `/account-add` to manual JSON cookie import (removing `/account-cookies` and `/account-logout`), repurpose `/account-update <account> <new_name>` to account renaming, and require an explicit `<account>` argument for `/account-sync` (model/chat-list sync only, without syncing chat contents).
 - Update `siopechat.rb`, `PKGBUILD`, and `winget.yaml` package manifests to `2.2.0` with verified PyPI sdist and Windows MSI SHA-256 checksums, and point `winget.yaml`'s `$schema` comment to the working Microsoft `winget-cli` raw schema URL.
 - Update the welcome screen's no-accounts prompt (`no_accounts_hint` in `en.json`, `tr.json`, and `ru.json`) to recommend `/auth` first for automatic default-browser import while briefly showing optional `/auth [provider] [browser] [profile]` parameters.
 

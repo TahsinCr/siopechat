@@ -453,6 +453,124 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
             await _h_auth(app, PaneState(pane_id="p1", created_seq=1), "auth", [])
             self.assertEqual(toasts[-1], lang.t("auth_profile_locked"))
 
+    async def test_auth_v20_decrypt_guidance_login_and_account_commands_contract(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, MagicMock
+
+        from siopechat_backend import AccountInfo
+
+        from tui.commands.handlers.account import ACCOUNT_HANDLERS, _h_account_sync, _h_auth
+        from tui.commands.registry import COMMAND_BY_NAME
+        from tui.lang import load_language
+        from tui.state import PaneState
+
+        # Removed / renamed commands must not remain registered
+        for removed in ("account-cookies", "account-remove", "account-auth", "account-logout"):
+            self.assertNotIn(removed, COMMAND_BY_NAME)
+            self.assertNotIn(removed, ACCOUNT_HANDLERS)
+        for kept in (
+            "account-delete",
+            "account-verify",
+            "account-update",
+            "account-add",
+            "account-sync",
+        ):
+            self.assertIn(kept, COMMAND_BY_NAME)
+            self.assertIn(kept, ACCOUNT_HANDLERS)
+
+        # v20 decryption error guides user to /auth login across all locales
+        for loc in ("en", "tr", "ru"):
+            lang = load_language(loc)
+            toasts: list[str] = []
+            app = SimpleNamespace(
+                lang=lang,
+                is_headless=True,
+                notify_toast=toasts.append,
+                backend=SimpleNamespace(
+                    accounts=SimpleNamespace(
+                        auth_from_browser=AsyncMock(
+                            return_value={
+                                "added": [],
+                                "updated": [],
+                                "errors": ["chatgpt (Default): could not decrypt browser cookies"],
+                            }
+                        )
+                    )
+                ),
+            )
+            await _h_auth(app, PaneState(pane_id="p1", created_seq=1), "auth", [])
+            self.assertEqual(toasts[-1], lang.t("auth_v20_decrypt_failed"))
+            self.assertIn("/auth login", toasts[-1])
+
+        # /auth login requires explicit single provider (rejects missing and 'all')
+        lang_en = load_language("en")
+        login_toasts: list[str] = []
+        auth_with_login = AsyncMock(
+            return_value={
+                "added": [
+                    AccountInfo(
+                        key="chatgpt:chatgpt",
+                        provider="chatgpt",
+                        label="chatgpt",
+                    )
+                ],
+                "updated": [],
+                "errors": [],
+            }
+        )
+        app_login = SimpleNamespace(
+            lang=lang_en,
+            is_headless=True,
+            notify_toast=login_toasts.append,
+            completion_cache=SimpleNamespace(
+                invalidate=MagicMock(),
+                get_accounts=AsyncMock(return_value=()),
+                get_models=AsyncMock(return_value=()),
+            ),
+            _refresh_accounts_cache=AsyncMock(),
+            _refresh_header_model=MagicMock(),
+            sync_ui=MagicMock(),
+            backend=SimpleNamespace(
+                accounts=SimpleNamespace(auth_with_login=auth_with_login),
+                models=SimpleNamespace(list=AsyncMock(return_value=())),
+            ),
+        )
+        await _h_auth(app_login, PaneState(pane_id="p1", created_seq=1), "auth", ["login"])
+        self.assertEqual(login_toasts[-1], lang_en.t("auth_login_usage"))
+        await _h_auth(app_login, PaneState(pane_id="p1", created_seq=1), "auth", ["login", "all"])
+        self.assertEqual(login_toasts[-1], lang_en.t("auth_login_usage"))
+        auth_with_login.assert_not_awaited()
+
+        await _h_auth(
+            app_login, PaneState(pane_id="p1", created_seq=1), "auth", ["login", "chatgpt", "edge"]
+        )
+        auth_with_login.assert_awaited_once_with("chatgpt", browser="edge")
+
+        # /account-sync requires account and never passes chat_id
+        sync_toasts: list[str] = []
+        run_sync = MagicMock()
+        app_sync = SimpleNamespace(
+            lang=lang_en,
+            notify_toast=sync_toasts.append,
+            run_background_sync_now=run_sync,
+            backend=SimpleNamespace(),
+            completion_cache=SimpleNamespace(
+                get_accounts=AsyncMock(
+                    return_value=(
+                        SimpleNamespace(key="chatgpt:main", provider="chatgpt", label="main"),
+                    )
+                )
+            ),
+        )
+        await _h_account_sync(app_sync, PaneState(pane_id="p1", created_seq=1), "account-sync", [])
+        self.assertIn("Usage: /account-sync <account>", sync_toasts[-1])
+        run_sync.assert_not_called()
+
+        await _h_account_sync(
+            app_sync, PaneState(pane_id="p1", created_seq=1), "account-sync", ["main"]
+        )
+        run_sync.assert_called_once_with(account_key="chatgpt:main", chat_id=None, notify=True)
+
 
 if __name__ == "__main__":
     unittest.main()
