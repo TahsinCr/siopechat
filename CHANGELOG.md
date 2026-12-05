@@ -21,6 +21,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 - Pass `highlight_cursor_line=False` to `TextArea.__init__()` in `ComposerWidget` only when supported by the installed Textual version.
 - Kill and reap timed-out upgrade subprocesses on `TimeoutError` in `/update apply`.
 - Allow the `github-release` workflow job to run when `publish` is skipped (`already_published == 'true'`) so release re-runs can still attach assets.
+- Show sequential localized toast notifications in `/auth` as each provider connects or refreshes (`auth_scanning`, `auth_scanning_provider`, `auth_provider_connected`, `auth_provider_updated`, `auth_completed`, `auth_none_found`, `auth_failed`, `auth_unknown_provider` in `en.json`, `tr.json`, and `ru.json`).
 
 ### Removed
 

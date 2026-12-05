@@ -330,6 +330,55 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
             ).strip()
             self.assertEqual(resolved, str(repo_root / ".siopechat" / "data"))
 
+    async def test_auth_emits_sequential_localized_toasts_and_completion(self) -> None:
+        from tui.lang import load_language
+
+        registry = FakeProviderRegistry()
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
+                app = SiopeApp(backend)
+                async with app.run_test(size=(120, 36)) as pilot:
+                    await pilot.pause()
+                    app.lang = load_language("tr")
+                    toasts: list[str] = []
+                    orig_notify = app.notify_toast
+
+                    def _capture_toast(msg: str) -> None:
+                        toasts.append(msg)
+                        orig_notify(msg)
+
+                    async def _fake_auth(
+                        prov: str = "all", *, browser: str | None = None, profile: str | None = None
+                    ) -> dict[str, object]:
+                        del browser, profile
+                        self.assertEqual(prov, "all")
+                        return {
+                            "added": [SimpleNamespace(key="chatgpt:personal", provider="chatgpt")],
+                            "updated": [SimpleNamespace(key="gemini:work", provider="gemini")],
+                            "errors": [],
+                        }
+
+                    with (
+                        patch.object(app, "notify_toast", side_effect=_capture_toast),
+                        patch.object(backend.accounts, "auth_from_browser", side_effect=_fake_auth),
+                        patch.object(app, "_refresh_accounts_cache", new=AsyncMock()),
+                        patch(
+                            "tui.commands.handlers.account.bind_pane_to_account", new=AsyncMock()
+                        ),
+                    ):
+                        await execute_command(app, "/auth")
+
+                    self.assertIn("ChatGPT bağlandı (chatgpt:personal).", toasts)
+                    self.assertIn("Gemini oturumu güncellendi (gemini:work).", toasts)
+                    self.assertLess(
+                        toasts.index("ChatGPT bağlandı (chatgpt:personal)."),
+                        toasts.index("Gemini oturumu güncellendi (gemini:work)."),
+                    )
+                    self.assertEqual(
+                        toasts[-1],
+                        "Tamamlandı: ChatGPT, Gemini bağlandı — 2 hesap (chatgpt:personal, gemini:work).",
+                    )
+
 
 if __name__ == "__main__":
     unittest.main()

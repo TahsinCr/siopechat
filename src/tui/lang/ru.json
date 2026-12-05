@@ -96,7 +96,15 @@
     "shortcut_key_alt+down": "Фокус на нижнюю панель",
     "chat_list_project_heading": "Чаты в проектах",
     "chat_list_general_heading": "Общие чаты",
-    "chat_list_empty_section": "_(пусто)_"
+    "chat_list_empty_section": "_(пусто)_",
+    "auth_unknown_provider": "Неизвестный провайдер: {provider}. Выберите all, chatgpt, gemini, claude или grok.",
+    "auth_scanning": "Сканирование сессий браузера…",
+    "auth_scanning_provider": "Проверка сессии браузера {provider}…",
+    "auth_provider_connected": "{provider} подключён ({account}).",
+    "auth_provider_updated": "Сессия {provider} обновлена ({account}).",
+    "auth_none_found": "Активные сессии в браузерах не найдены.",
+    "auth_failed": "Ошибка аутентификации: {error}",
+    "auth_completed": "Готово: {providers} подключены — {count} акк. ({accounts})."
   },
   "commands": {
     "help": {"desc": "Показать родительские команды или подробную справку по действию", "args": "[action]", "usage": ["/help", "/help project-list", "/help split"]},

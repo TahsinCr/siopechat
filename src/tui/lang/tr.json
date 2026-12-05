@@ -96,7 +96,15 @@
     "shortcut_key_alt+down": "Alttaki panele odaklanır",
     "chat_list_project_heading": "Projeli Sohbetler",
     "chat_list_general_heading": "Genel Sohbetler",
-    "chat_list_empty_section": "_(yok)_"
+    "chat_list_empty_section": "_(yok)_",
+    "auth_unknown_provider": "Bilinmeyen sağlayıcı: {provider}. all, chatgpt, gemini, claude veya grok seçin.",
+    "auth_scanning": "Tarayıcı oturumları taranıyor…",
+    "auth_scanning_provider": "{provider} tarayıcı oturumu kontrol ediliyor…",
+    "auth_provider_connected": "{provider} bağlandı ({account}).",
+    "auth_provider_updated": "{provider} oturumu güncellendi ({account}).",
+    "auth_none_found": "Oturumu açık bir tarayıcı hesabı bulunamadı.",
+    "auth_failed": "Kimlik doğrulama başarısız: {error}",
+    "auth_completed": "Tamamlandı: {providers} bağlandı — {count} hesap ({accounts})."
   },
   "commands": {
     "help": {"desc": "Ebeveyn aksiyonları veya tek bir aksiyonun ayrıntılı kullanımını gösterir", "args": "[aksiyon]", "usage": ["/help", "/help project-list", "/help split"]},

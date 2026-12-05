@@ -96,7 +96,15 @@
     "shortcut_key_alt+down": "Focus split pane below",
     "chat_list_project_heading": "Project Chats",
     "chat_list_general_heading": "General Chats",
-    "chat_list_empty_section": "_(none)_"
+    "chat_list_empty_section": "_(none)_",
+    "auth_unknown_provider": "Unknown provider: {provider}. Choose all, chatgpt, gemini, claude, or grok.",
+    "auth_scanning": "Scanning browser sessions…",
+    "auth_scanning_provider": "Checking {provider} browser session…",
+    "auth_provider_connected": "{provider} connected ({account}).",
+    "auth_provider_updated": "{provider} session updated ({account}).",
+    "auth_none_found": "No authenticated browser sessions found.",
+    "auth_failed": "Authentication failed: {error}",
+    "auth_completed": "Completed: {providers} connected — {count} account(s) ({accounts})."
   },
   "commands": {
     "help": {"desc": "Show parent commands or detailed help for an action", "args": "[action]", "usage": ["/help", "/help project-list", "/help split"]},

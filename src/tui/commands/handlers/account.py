@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -175,17 +176,30 @@ async def _h_account_sync(app: SiopeApp, _pane: PaneState, _cmd: str, _args: lis
     )
 
 
+_PROVIDER_LABELS: dict[str, str] = {
+    "chatgpt": "ChatGPT",
+    "gemini": "Gemini",
+    "claude": "Claude",
+    "grok": "Grok",
+}
+
+
 async def _h_auth(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
     prov_arg = args[0].strip().lower() if args else "all"
     if prov_arg != "all" and prov_arg not in PROVIDERS:
-        app.notify_toast(
-            f"Unknown provider: {prov_arg}. Choose all, chatgpt, gemini, claude, or grok."
-        )
+        app.notify_toast(app.lang.t("auth_unknown_provider", provider=prov_arg))
         return
     browser_arg = args[1].strip().lower() if len(args) >= 2 else None
     if browser_arg in ("", "default", "auto"):
         browser_arg = None
     profile_arg = " ".join(args[2:]).strip() or None if len(args) >= 3 else None
+
+    if prov_arg == "all":
+        app.notify_toast(app.lang.t("auth_scanning"))
+    else:
+        app.notify_toast(
+            app.lang.t("auth_scanning_provider", provider=_PROVIDER_LABELS.get(prov_arg, prov_arg))
+        )
 
     try:
         res = await app.backend.accounts.auth_from_browser(
@@ -194,27 +208,47 @@ async def _h_auth(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) ->
             profile=profile_arg,
         )
     except Exception as exc:
-        app.notify_toast(f"Auth failed: {exc}")
+        app.notify_toast(app.lang.t("auth_failed", error=exc))
         return
 
     added = list(res.get("added") or ())
     updated = list(res.get("updated") or ())
     errors = list(res.get("errors") or ())
     if not added and not updated:
-        msg = errors[0] if errors else "No authenticated browser sessions found."
+        msg = errors[0] if errors else app.lang.t("auth_none_found")
         app.notify_toast(msg)
         return
+
+    for acc in added:
+        acc_label = _PROVIDER_LABELS.get(getattr(acc, "provider", ""), getattr(acc, "provider", ""))
+        app.notify_toast(app.lang.t("auth_provider_connected", provider=acc_label, account=acc.key))
+        if not app.is_headless:
+            await asyncio.sleep(0.45)
+    for acc in updated:
+        acc_label = _PROVIDER_LABELS.get(getattr(acc, "provider", ""), getattr(acc, "provider", ""))
+        app.notify_toast(app.lang.t("auth_provider_updated", provider=acc_label, account=acc.key))
+        if not app.is_headless:
+            await asyncio.sleep(0.45)
 
     app.completion_cache.invalidate("accounts", "models")
     await app._refresh_accounts_cache()
     if not pane.account_key and added:
         await bind_pane_to_account(app, pane, added[0])
-    parts: list[str] = []
-    if added:
-        parts.append(f"added: {', '.join(a.key for a in added)}")
-    if updated:
-        parts.append(f"updated: {', '.join(a.key for a in updated)}")
-    app.notify_toast("Auth " + " · ".join(parts))
+    connected_labels = list(
+        dict.fromkeys(
+            _PROVIDER_LABELS.get(getattr(a, "provider", ""), getattr(a, "provider", ""))
+            for a in (*added, *updated)
+        )
+    )
+    connected_keys = [a.key for a in (*added, *updated)]
+    app.notify_toast(
+        app.lang.t(
+            "auth_completed",
+            providers=", ".join(connected_labels),
+            count=len(added) + len(updated),
+            accounts=", ".join(connected_keys),
+        )
+    )
     app.sync_ui()
 
 
