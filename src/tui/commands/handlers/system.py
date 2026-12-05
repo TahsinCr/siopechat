@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import sys
 from typing import TYPE_CHECKING
 
@@ -319,6 +320,7 @@ async def _h_update(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) 
         else:
             argv = [sys.executable, "-m", "pip", "install", "-U", "siopechat"]
         app.notify_toast(f"Upgrading siopechat via {info.install_method}…")
+        proc: asyncio.subprocess.Process | None = None
         try:
             proc = await asyncio.create_subprocess_exec(
                 *argv,
@@ -333,7 +335,13 @@ async def _h_update(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) 
                 tail = err_msg[-1] if err_msg else f"exit {proc.returncode}"
                 app.notify_toast(f"Upgrade failed: {tail}")
         except Exception as exc:
-            app.notify_toast(f"Upgrade failed: {exc}")
+            if proc is not None and proc.returncode is None:
+                with contextlib.suppress(ProcessLookupError):
+                    proc.kill()
+                with contextlib.suppress(Exception):
+                    await asyncio.wait_for(proc.wait(), timeout=5.0)
+            detail = "timed out after 120s" if isinstance(exc, TimeoutError) else str(exc)
+            app.notify_toast(f"Upgrade failed: {detail}")
         return
 
     lines = [

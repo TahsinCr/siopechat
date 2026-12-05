@@ -207,6 +207,7 @@ jobs:
   github-release:
     name: Create GitHub Release
     needs: [verify, windows-msi, publish]
+    if: ${{ always() && needs.verify.result == 'success' && needs.windows-msi.result == 'success' && (needs.publish.result == 'success' || needs.publish.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
