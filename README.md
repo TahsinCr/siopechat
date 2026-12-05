@@ -110,6 +110,7 @@ SiopeChat checks for new PyPI releases in the background on startup and notifies
 
 | Shortcut | Action |
 | --- | --- |
+| **Enter / Shift+Enter** | Send / Insert a new line |
 | **Ctrl+N / Ctrl+E** | Select model or reasoning effort |
 | **Ctrl+O / Ctrl+T / Ctrl+X t / Ctrl+W** | Open, new, temporary, or close chat |
 | **Ctrl+P** | Start a new chat inside a project |
@@ -118,6 +119,8 @@ SiopeChat checks for new PyPI releases in the background on startup and notifies
 | **Ctrl+B** | Toggle right inspector sidebar |
 | **Ctrl+S / Ctrl+F** | Select turn / Search chats, messages, and sources |
 | **F1 / F2 / F3** | Open `/help`, `/shortcut`, or `/account-list` |
+
+Use **Ctrl+J** for a new line if your terminal sends **Shift+Enter** as plain **Enter**. On macOS, **Command** can replace **Ctrl** when the terminal forwards it to the app.
 
 Switch language with `/lang` (`en`, `tr`, `ru`) and customize bindings with `/shortcut-edit`.
 

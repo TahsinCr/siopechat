@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import re
-import sys
-import time
 from collections.abc import Callable
 from typing import Any
 
@@ -18,7 +16,31 @@ from textual.widgets.text_area import TextAreaTheme
 from ..commands.registry import is_valid_command_name
 from ..commands.tags import atom_at_cursor, find_urls, revalidate_atoms
 from ..markdown import _CODE_TOKEN_RE, _FENCE_RE
+from ..shortcuts import terminal_key
 from ..theme import Theme, rgb_hex
+
+_NEWLINE_KEYS = {"shift+enter", "alt+enter", "meta+enter", "super+enter", "ctrl+j"}
+_WORD_LEFT_KEYS = {"ctrl+backspace", "ctrl+h", "alt+backspace"}
+_WORD_RIGHT_KEYS = {"ctrl+delete", "alt+delete"}
+_COMPOSER_KEYS = (
+    (_NEWLINE_KEYS - {"ctrl+j"})
+    | _WORD_LEFT_KEYS
+    | _WORD_RIGHT_KEYS
+    | {
+        "enter",
+        "tab",
+        "shift+tab",
+        "up",
+        "down",
+        "left",
+        "right",
+        "backspace",
+        "delete",
+        "escape",
+        "ctrl+v",
+        "super+v",
+    }
+)
 
 _INLINE_CODE_SPAN_RE = re.compile(r"`[^`\n]+`")
 
@@ -78,7 +100,6 @@ class ComposerWidget(TextArea):
         self._on_capture_key = on_capture_key
         self._on_escape_key = on_escape_key
         self._chord_active_fn = chord_active_fn
-        self._last_esc_prefix_t = 0.0
         self._last_height = 1
         self._history: list[str] = []
         self._history_idx: int | None = None
@@ -271,8 +292,7 @@ class ComposerWidget(TextArea):
         self.refresh()
 
     async def _on_key(self, event: events.Key) -> None:
-        key = event.key
-        now = time.monotonic()
+        key = terminal_key(event.key)
 
         if self._on_capture_key is not None and self._on_capture_key(key):
             event.prevent_default()
@@ -288,34 +308,6 @@ class ComposerWidget(TextArea):
             event.prevent_default()
             event.stop()
             return
-
-        # Guard against terminals that split Alt+<key> into Escape + <key> within ~80ms
-        if (
-            self._on_shortcut_key is not None
-            and (now - self._last_esc_prefix_t) <= 0.08
-            and (
-                (len(key) == 1 and key.isalnum())
-                or key
-                in {
-                    "up",
-                    "down",
-                    "left",
-                    "right",
-                    "minus",
-                    "backslash",
-                    '"',
-                    "quotation_mark",
-                }
-            )
-        ):
-            self._last_esc_prefix_t = 0.0
-            if self._on_shortcut_key(f"alt+{key}"):
-                event.prevent_default()
-                event.stop()
-                return
-
-        if key == "escape":
-            self._last_esc_prefix_t = now
 
         # Esc while inline picker/autocomplete is open closes it cleanly before TextArea consumes it;
         # otherwise forward Esc to App's priority Esc stack (ephemeral card, pending action, selection, stop).
@@ -340,27 +332,14 @@ class ComposerWidget(TextArea):
             event.prevent_default()
             event.stop()
             return
-        if key == "super+v" and hasattr(self, "action_paste"):
+        if key in {"ctrl+v", "super+v"}:
             self.action_paste()
             self._rebuild_highlights()
             event.prevent_default()
             event.stop()
             return
 
-        # Word deletion in composer (including \x08 / ctrl+h / modifyOtherKeys sent for Ctrl+Backspace)
-        is_ctrl_backspace = key in {
-            "ctrl+backspace",
-            "ctrl+h",
-            "alt+backspace",
-            "ctrl+\x08",
-            "ctrl+\x7f",
-        } or (
-            sys.platform != "win32"
-            and not getattr(self.app, "is_headless", False)
-            and key == "backspace"
-            and event.character == "\x08"
-        )
-        if is_ctrl_backspace:
+        if key in _WORD_LEFT_KEYS:
             self.action_delete_word_left()
             self._rebuild_highlights()
             event.prevent_default()
@@ -380,65 +359,23 @@ class ComposerWidget(TextArea):
                 event.stop()
                 return
 
-        # User-customizable & pane-navigation shortcuts remain active at ALL times (even during autocomplete)
         if (
             self._on_shortcut_key is not None
-            and key
-            not in {
-                "enter",
-                "shift+enter",
-                "shift+\r",
-                "shift+\n",
-                "shift+f3",
-                "alt+enter",
-                "alt+\r",
-                "meta+enter",
-                "ctrl+j",
-                "tab",
-                "shift+tab",
-                "up",
-                "down",
-                "left",
-                "right",
-                "backspace",
-                "ctrl+backspace",
-                "ctrl+h",
-                "ctrl+\x08",
-                "ctrl+\x7f",
-                "alt+backspace",
-                "delete",
-                "ctrl+delete",
-                "alt+delete",
-                "ctrl+a",
-                "ctrl+c",
-                "ctrl+v",
-                "super+a",
-                "super+c",
-                "super+v",
-                "super+enter",
-                "escape",
-            }
+            and key not in _COMPOSER_KEYS
             and self._on_shortcut_key(key)
         ):
             event.prevent_default()
             event.stop()
             return
 
-        # Never leak normal Alt/Meta/Super keystrokes into text input (AltGr sends direct chars without alt+/meta+)
-        if key.startswith(("alt+", "meta+", "super+")) and key not in {
-            "alt+enter",
-            "meta+enter",
-            "super+enter",
-            "alt+backspace",
-            "alt+delete",
-        }:
+        if key in _WORD_RIGHT_KEYS:
+            self.action_delete_word_right()
+            self._rebuild_highlights()
             event.prevent_default()
             event.stop()
             return
 
-        if key in {"ctrl+delete", "alt+delete"}:
-            self.action_delete_word_right()
-            self._rebuild_highlights()
+        if key.startswith(("alt+", "meta+", "super+")) and key not in _NEWLINE_KEYS:
             event.prevent_default()
             event.stop()
             return
@@ -484,18 +421,7 @@ class ComposerWidget(TextArea):
             event.stop()
             return
 
-        # Newline via Shift+Enter, Alt+Enter, Command+Enter, Ctrl+J, or modifyOtherKeys (\r); plain Enter submits
-        if key in {
-            "shift+enter",
-            "shift+\r",
-            "shift+\n",
-            "shift+f3",
-            "alt+enter",
-            "alt+\r",
-            "meta+enter",
-            "super+enter",
-            "ctrl+j",
-        }:
+        if key in _NEWLINE_KEYS:
             self.insert("\n")
             self._rebuild_highlights()
             event.prevent_default()

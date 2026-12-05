@@ -6,6 +6,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
 CHORD_PREFIX: str = "ctrl+x"
+CHORD_KEYS = frozenset({CHORD_PREFIX, "super+x"})
 
 # Non-overridable system & navigation bindings
 SYSTEM_LOCKED_KEYS: dict[str, str] = {
@@ -132,9 +133,26 @@ def normalize_key(key: str) -> str:
     if len(tokens) == 2:
         p1 = _normalize_single_key(tokens[0])
         p2 = _normalize_single_key(tokens[1])
-        if p1 == CHORD_PREFIX and p2 and p2 != CHORD_PREFIX:
+        if p1 in CHORD_KEYS and p2 and p2 not in CHORD_KEYS:
             return f"{CHORD_PREFIX} {p2}"
     return ""
+
+
+def terminal_key(key: str) -> str:
+    """Normalize control bytes decoded as the last component of a modified key."""
+    modifiers, sep, value = key.rpartition("+")
+    if not sep or len(value) != 1:
+        return key
+    if value == "\r":
+        return f"{modifiers}+enter"
+    if "ctrl" in modifiers.split("+"):
+        if value in {"\x08", "\x7f"}:
+            return f"{modifiers}+backspace"
+        if "\x01" <= value <= "\x1a":
+            return f"{modifiers}+{chr(ord(value) + 96)}"
+    if value == "\n":
+        return f"{modifiers}+enter"
+    return key
 
 
 def locked_action_for_key(key: str) -> str | None:
@@ -171,7 +189,7 @@ class ShortcutManager:
                     merged.pop(action, None)
                 elif isinstance(key, str):
                     nk = normalize_key(key)
-                    if nk and nk not in SYSTEM_LOCKED_KEYS:
+                    if nk and nk not in SYSTEM_LOCKED_KEYS and nk not in CHORD_KEYS:
                         for other_act, other_key in list(merged.items()):
                             if other_key == nk and other_act != action:
                                 merged.pop(other_act, None)
@@ -215,7 +233,7 @@ class ShortcutManager:
             if len(raw_tokens) > 1:
                 return False, f"Only '{CHORD_PREFIX} <key>' combos are supported."
             return False, "Empty key combination."
-        if nk == CHORD_PREFIX:
+        if nk in CHORD_KEYS:
             return False, f"'{CHORD_PREFIX}' is reserved as the combo prefix."
         if nk in SYSTEM_LOCKED_KEYS:
             return False, f"Key '{nk}' is reserved by system shortcuts."

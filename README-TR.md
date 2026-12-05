@@ -110,6 +110,7 @@ SiopeChat açılışta arka planda PyPI üzerinden yeni sürüm kontrolü yapar 
 
 | Kısayol | İşlem |
 | --- | --- |
+| **Enter / Shift+Enter** | Gönderir / Yeni satır ekler |
 | **Ctrl+N / Ctrl+E** | Model veya düşünme eforu seçer |
 | **Ctrl+O / Ctrl+T / Ctrl+X t / Ctrl+W** | Sohbet açar, yeni/geçici açar veya kapatır |
 | **Ctrl+P** | Bir proje içinde yeni sohbet başlatır |
@@ -118,6 +119,8 @@ SiopeChat açılışta arka planda PyPI üzerinden yeni sürüm kontrolü yapar 
 | **Ctrl+B** | Sağ detay kenar çubuğunu açar/kapar |
 | **Ctrl+S / Ctrl+F** | Yanıt seçer / Sohbet, mesaj ve kaynak arar |
 | **F1 / F2 / F3** | `/help`, `/shortcut` veya `/account-list` açar |
+
+Terminaliniz **Shift+Enter** tuşlarını **Enter** olarak iletiyorsa yeni satır için **Ctrl+J** kullanın. macOS’ta terminal **Command** tuşunu uygulamaya iletiyorsa **Ctrl** yerine kullanabilirsiniz.
 
 Dili `/lang` (`en`, `tr`, `ru`) ile, kısayolları `/shortcut-edit` ile değiştirebilirsiniz.
 

@@ -15,6 +15,7 @@ from ..commands.handlers import confirm_and_open_url, execute_command
 from ..commands.registry import COMMAND_BY_NAME
 from ..markdown import format_preview_card_body
 from ..shortcuts import (
+    CHORD_KEYS,
     CHORD_PREFIX,
     EXTRA_BINDABLE_ACTIONS,
     LOCKED_KEY_DESCRIPTIONS,
@@ -502,7 +503,7 @@ class PickerController:
             app._shortcut_capture["candidate"] = combo
             self._refresh_shortcut_capture_picker()
             return True
-        if nk == CHORD_PREFIX and not app._shortcut_capture.get("candidate"):
+        if nk in CHORD_KEYS and not app._shortcut_capture.get("candidate"):
             app._capture_chord_pending = True
             app.notify_toast(f"{CHORD_PREFIX} → …")
             return True

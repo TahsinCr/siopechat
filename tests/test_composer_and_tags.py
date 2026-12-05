@@ -433,10 +433,11 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
     def test_win32_keys_and_command_shortcut_normalization(self) -> None:
         from types import SimpleNamespace
 
-        from tui._win32_keys import _extract_win32_char, _has_incomplete_escape
+        from tui._win32_keys import _extract_win32_char
         from tui.shortcuts import normalize_key
 
         self.assertEqual(normalize_key("cmd+x"), "super+x")
+        self.assertEqual(normalize_key("cmd+x h"), "ctrl+x h")
         self.assertEqual(normalize_key("command+shift+c"), "shift+super+c")
 
         esc_rec = SimpleNamespace(
@@ -457,13 +458,59 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(_extract_win32_char(esc_rec), "\x1b")
         self.assertEqual(_extract_win32_char(ctrl_x_rec), "\x18")
         self.assertEqual(_extract_win32_char(shift_enter_rec), "\x1b[13;2u")
-        self.assertTrue(_has_incomplete_escape(["\x1b", "[", "2", "7", ";", "1", "2", "9"]))
-        self.assertFalse(_has_incomplete_escape(["\x1b", "[", "2", "7", ";", "1", "2", "9", "u"]))
+        shift_enter_rec.dwControlKeyState = 0x0002
+        self.assertEqual(_extract_win32_char(shift_enter_rec), "\x1b[13;3u")
+        ctrl_x_rec.wVirtualKeyCode = 0x08
+        self.assertEqual(_extract_win32_char(ctrl_x_rec), "\x1b[127;5u")
+        ctrl_x_rec.wVirtualKeyCode = 0x58
+        ctrl_x_rec.dwControlKeyState |= 0x0001
+        self.assertEqual(_extract_win32_char(ctrl_x_rec), "")
+
+    async def test_terminal_input_reaches_composer_and_shortcut_router(self) -> None:
+        from unittest.mock import patch
 
         from textual._xterm_parser import XTermParser
 
-        parsed = list(XTermParser().feed("\x1b[27;2;13~"))
-        self.assertEqual(parsed[0].key, "shift+\r")
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp) as backend:
+                app = SiopeApp(backend)
+                async with app.run_test(size=(120, 40)) as pilot:
+                    app.composer.focus()
+                    await pilot.pause()
+                    parser = XTermParser()
+                    with patch.object(app.stream, "submit_composer") as submit:
+                        for parts in (
+                            ("\x1b[13;", "2u"),  # Kitty / Windows; sequence split across reads
+                            ("\x1b[27;2;13~",),  # xterm modifyOtherKeys
+                            ("\x1b[13;9u",),  # Command+Enter
+                            ("\n",),  # legacy terminal fallback
+                        ):
+                            with self.subTest(parts=parts):
+                                app.composer.load_text("first")
+                                app.composer.set_cursor_from_offset(5)
+                                for chunk in parts:
+                                    for event in parser.feed(chunk):
+                                        app.post_message(event)
+                                await pilot.pause()
+                                self.assertEqual(app.composer.text, "first\n")
+                                submit.assert_not_awaited()
+
+                        for event in parser.feed("\r"):
+                            app.post_message(event)
+                        await pilot.pause()
+                        submit.assert_awaited_once_with("first\n")
+
+                    for prefix in ("\x18", "\x1b[27;5;120~", "\x1b[120;5;24u", "\x1b[120;9u"):
+                        with self.subTest(prefix=prefix):
+                            for event in parser.feed(prefix):
+                                app.post_message(event)
+                            await pilot.pause()
+                            self.assertEqual(app._chord_prefix, "ctrl+x")
+                            app.composer.blur()
+                            await pilot.press("escape")
+                            self.assertIsNone(app._chord_prefix)
+                            app.composer.focus()
+                            await pilot.pause()
 
 
 if __name__ == "__main__":

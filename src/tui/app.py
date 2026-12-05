@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import os
 import shutil
 import sys
 from bisect import bisect_right
@@ -14,6 +13,7 @@ from siopechat_backend import MessageRecord, SiopeBackend
 from textual import events
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal
+from textual.driver import Driver
 from textual.widgets import Static
 
 from .commands.completer import CompletionCache
@@ -48,6 +48,17 @@ class SiopeApp(App[None]):
     """Zero-popup, Textual split-pane workspace powered cleanly by SiopeBackend."""
 
     ENABLE_COMMAND_PALETTE = False
+
+    def get_driver_class(self) -> type[Driver]:
+        driver = super().get_driver_class()
+        if sys.platform != "win32":
+            from textual.drivers.linux_driver import LinuxDriver
+
+            if driver is LinuxDriver:
+                from ._posix_driver import PosixDriver
+
+                return PosixDriver
+        return driver
 
     def __init__(self, backend: SiopeBackend) -> None:
         App.__init__(self, ansi_color=True)
@@ -106,7 +117,7 @@ class SiopeApp(App[None]):
             on_copy_key=self.actions.handle_copy_key,
             on_tab_fallback=self.actions.cycle_turn_selection_via_tab,
             on_up_down_fallback=self.actions.move_turn_selection_via_arrows,
-            on_shortcut_key=self.actions.dispatch_bound_shortcut_from_composer,
+            on_shortcut_key=self.actions.dispatch_shortcut,
             on_capture_key=self.pickers.handle_shortcut_capture_key,
             on_escape_key=self.actions.handle_escape_stack,
             chord_active_fn=lambda: self._chord_prefix is not None,
@@ -148,18 +159,6 @@ class SiopeApp(App[None]):
         return self._accounts_cache.get(account_key)
 
     async def on_mount(self) -> None:
-        if (
-            not getattr(self, "is_headless", False)
-            and sys.platform != "win32"
-            and getattr(self, "_driver", None) is not None
-        ):
-            with contextlib.suppress(Exception):
-                fileno = getattr(self._driver, "fileno", None)
-                if isinstance(fileno, int) and os.isatty(fileno):
-                    os.write(fileno, b"\x1b[>4;2m\x1b[>1u")
-                else:
-                    self._driver.write("\x1b[>4;2m\x1b[>1u")
-                    self._driver.flush()
         self._apply_stylesheet()
         await self.session.refresh_accounts_cache()
         restored = await self.session.restore_session_layout()
@@ -720,18 +719,6 @@ class SiopeApp(App[None]):
             await self.streams.cancel_all()
 
     async def on_unmount(self) -> None:
-        if (
-            not getattr(self, "is_headless", False)
-            and sys.platform != "win32"
-            and getattr(self, "_driver", None) is not None
-        ):
-            with contextlib.suppress(Exception):
-                fileno = getattr(self._driver, "fileno", None)
-                if isinstance(fileno, int) and os.isatty(fileno):
-                    os.write(fileno, b"\x1b[<u\x1b[>4;0m")
-                else:
-                    self._driver.write("\x1b[<u\x1b[>4;0m")
-                    self._driver.flush()
         await self._shutdown_runtime()
 
     async def action_quit(self) -> None:

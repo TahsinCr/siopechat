@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import os
 import shutil
 import subprocess
 import sys
-import threading
 import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING
@@ -16,7 +16,7 @@ from textual import events
 
 from ..commands.handlers import apply_turn_action, execute_command
 from ..commands.registry import COMMAND_BY_NAME
-from ..shortcuts import CHORD_PREFIX, locked_action_for_key, normalize_key
+from ..shortcuts import CHORD_KEYS, CHORD_PREFIX, locked_action_for_key, normalize_key, terminal_key
 
 if TYPE_CHECKING:
     from ..app import SiopeApp
@@ -76,7 +76,7 @@ class ActionsController:
             return
         app._spawn_bg(execute_command(app, f"/{bound}"))
 
-    def dispatch_bound_shortcut_from_composer(self, key: str) -> bool:
+    def dispatch_shortcut(self, key: str) -> bool:
         app = self.app
         nk = normalize_key(key)
         if app._chord_prefix is not None:
@@ -100,7 +100,7 @@ class ActionsController:
             app.notify_toast(f"Unbound: {prefix} {nk}")
             return True
 
-        if nk in {CHORD_PREFIX, "super+x"}:
+        if nk in CHORD_KEYS:
             app._chord_prefix = CHORD_PREFIX
             app._sync_chrome_only()
             return True
@@ -230,23 +230,21 @@ class ActionsController:
         if resolved is None:
             return
         cmd, encoding = resolved
-        with contextlib.suppress(OSError):
-            proc = subprocess.Popen(
-                cmd,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True,
-            )
-            if proc.stdin is not None:
-                proc.stdin.write(text.encode(encoding))
-                proc.stdin.close()
 
-            def _reap(p: subprocess.Popen[bytes] = proc) -> None:
-                with contextlib.suppress(Exception):
-                    p.wait(timeout=2.0)
+        async def copy() -> None:
+            with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+                await asyncio.to_thread(
+                    subprocess.run,
+                    cmd,
+                    input=text.encode(encoding),
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                    timeout=2.0,
+                    check=False,
+                )
 
-            threading.Thread(target=_reap, daemon=True).start()
+        app._spawn_bg(copy())
 
     def handle_copy_key(self) -> None:
         app = self.app
@@ -308,7 +306,7 @@ class ActionsController:
 
     async def handle_key(self, event: events.Key) -> None:
         app = self.app
-        key = normalize_key(event.key)
+        key = normalize_key(terminal_key(event.key))
         pane = app.workspace.focused
 
         if app.pickers.handle_shortcut_capture_key(key):
@@ -316,7 +314,13 @@ class ActionsController:
             event.stop()
             return
 
-        if key == "ctrl+q":
+        if app._chord_prefix is not None:
+            self.dispatch_shortcut(key)
+            event.prevent_default()
+            event.stop()
+            return
+
+        if key in {"ctrl+q", "super+q"}:
             event.prevent_default()
             event.stop()
             await app.action_quit()
@@ -360,26 +364,6 @@ class ActionsController:
                 event.stop()
                 return
 
-        nk = normalize_key(key)
-        if app._chord_prefix is not None or nk in {CHORD_PREFIX, "super+x"}:
+        if self.dispatch_shortcut(key):
             event.prevent_default()
             event.stop()
-            self.dispatch_bound_shortcut_from_composer(key)
-            return
-
-        candidates = (nk, f"ctrl+{nk[6:]}") if nk.startswith("super+") else (nk,)
-        for cand in candidates:
-            locked = locked_action_for_key(cand)
-            if locked is not None and locked not in _SYSTEM_LOCKED_ACTIONS:
-                event.prevent_default()
-                event.stop()
-                self.dispatch_bound_action(locked)
-                return
-
-        for cand in candidates:
-            bound = app.shortcuts.action_for_key(cand)
-            if bound is not None:
-                event.prevent_default()
-                event.stop()
-                self.dispatch_bound_action(bound)
-                return
