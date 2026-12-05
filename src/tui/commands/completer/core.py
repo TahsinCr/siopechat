@@ -14,6 +14,8 @@ from ...widgets.picker import PickerModel, PickerOption
 from ..registry import COMMAND_BY_NAME, quote_backtick, split_command_args
 
 if TYPE_CHECKING:
+    from siopechat_backend import BrowserProfileInfo, SiopeBackend
+
     from ...app import SiopeApp
 
 
@@ -28,7 +30,7 @@ class CompletionCache:
     _projects: dict[str, tuple[Any, ...]] = field(default_factory=dict)
     _tags: tuple[float, tuple[Any, ...]] | None = None
     _downloads: tuple[float, tuple[Any, ...]] | None = None
-    _browser_profiles: tuple[Any, ...] | None = None
+    _browser_profiles: tuple[BrowserProfileInfo, ...] | None = None
 
     def _fresh(self, ts: float) -> bool:
         return (time.monotonic() - ts) < self.ttl
@@ -196,32 +198,15 @@ class CompletionCache:
         except Exception:
             return ()
 
-    async def get_browser_profiles(
-        self, backend: Any, *, prefer_cache: bool = True
-    ) -> tuple[Any, ...]:
-        if prefer_cache and self._browser_profiles is not None:
-            return self._browser_profiles
-        try:
-            if hasattr(backend.accounts, "get_cached_browser_profiles"):
-                self._browser_profiles = tuple(await backend.accounts.get_cached_browser_profiles())
-            else:
-                self._browser_profiles = tuple(
-                    await asyncio.to_thread(backend.accounts.list_browser_profiles)
-                )
-        except Exception:
-            self._browser_profiles = ()
+    async def get_browser_profiles(self, backend: SiopeBackend) -> tuple[BrowserProfileInfo, ...]:
+        if self._browser_profiles is None:
+            self._browser_profiles = await backend.accounts.get_cached_browser_profiles()
         return self._browser_profiles
 
-    async def refresh_browser_profiles(self, backend: Any) -> tuple[Any, ...]:
-        try:
-            if hasattr(backend.accounts, "sync_browser_profiles"):
-                self._browser_profiles = tuple(await backend.accounts.sync_browser_profiles())
-            else:
-                self._browser_profiles = tuple(
-                    await asyncio.to_thread(backend.accounts.list_browser_profiles)
-                )
-        except Exception:
-            self._browser_profiles = ()
+    async def refresh_browser_profiles(
+        self, backend: SiopeBackend
+    ) -> tuple[BrowserProfileInfo, ...]:
+        self._browser_profiles = await backend.accounts.sync_browser_profiles()
         return self._browser_profiles
 
 
