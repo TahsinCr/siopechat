@@ -142,37 +142,6 @@ class Theme:
     extra: dict[str, Any] = field(default_factory=dict)
 
 
-_AMETHYST_MASCOT: dict[str, RGB] = {
-    "primary": (215, 135, 255),
-    "dim": (135, 95, 175),
-    "white": (238, 238, 238),
-    "gray": (158, 158, 158),
-}
-
-_FALLBACK_THEME = Theme(
-    name="amethyst",
-    label="Amethyst (Eflatun Native)",
-    bg_base=None,
-    bg_user=(48, 48, 48),
-    bg_code=(38, 38, 38),
-    bg_picker=(48, 48, 48),
-    bg_select=(95, 95, 135),
-    border=(68, 68, 68),
-    border_focus=(175, 135, 255),
-    text=(218, 218, 218),
-    text_dim=(138, 138, 138),
-    text_muted=(108, 108, 108),
-    accent=(175, 135, 255),
-    accent_bright=(215, 175, 255),
-    accent_dim=(135, 95, 175),
-    ok=(135, 215, 135),
-    warn=(215, 175, 95),
-    err=(255, 135, 175),
-    tag=(130, 215, 255),
-    link=(120, 195, 255),
-    mascot=dict(_AMETHYST_MASCOT),
-)
-
 DEFAULT_THEME: str = "amethyst"
 
 PROVIDERS: dict[str, tuple[str, RGB]] = {
@@ -228,7 +197,7 @@ def theme_label(name: str) -> str:
     )
 
 
-def _parse_theme_payload(raw: Any, requested_name: str, base: Theme) -> Theme:
+def _parse_theme_payload(raw: Any, requested_name: str, base: Theme | None) -> Theme:
     if not isinstance(raw, dict):
         raise ValueError("Theme JSON root must be an object")
 
@@ -252,6 +221,8 @@ def _parse_theme_payload(raw: Any, requested_name: str, base: Theme) -> Theme:
     parsed_colors: dict[str, RGB | None] = {}
     for field_name in _COLOR_FIELDS:
         if field_name not in colors_raw:
+            if base is None:
+                raise ValueError(f"Missing required color {field_name!r}")
             parsed_colors[field_name] = getattr(base, field_name)
             continue
         val = colors_raw[field_name]
@@ -263,7 +234,7 @@ def _parse_theme_payload(raw: Any, requested_name: str, base: Theme) -> Theme:
     mascot_raw = raw.get("mascot", {})
     if not isinstance(mascot_raw, dict):
         raise ValueError("'mascot' must be an object")
-    parsed_mascot = dict(base.mascot)
+    parsed_mascot = dict(base.mascot) if base is not None else {}
     for key, val in mascot_raw.items():
         if not isinstance(key, str):
             raise ValueError("Mascot color keys must be strings")
@@ -300,7 +271,7 @@ def _parse_theme_payload(raw: Any, requested_name: str, base: Theme) -> Theme:
     )
 
 
-def _load_theme_file(path: Path, requested_name: str, base: Theme) -> Theme:
+def _load_theme_file(path: Path, requested_name: str, base: Theme | None) -> Theme:
     mtime_ns = path.stat().st_mtime_ns
     cached = _THEME_CACHE.get(path)
     if cached is not None and cached[0] == mtime_ns and cached[1].name == requested_name:
@@ -312,20 +283,24 @@ def _load_theme_file(path: Path, requested_name: str, base: Theme) -> Theme:
     return theme
 
 
+def _load_default_theme(extra_dirs: Sequence[Path]) -> tuple[Theme, str | None]:
+    bundled_default = _THEMES_DIR / f"{DEFAULT_THEME}.json"
+    override_default = _resolve_theme_path(DEFAULT_THEME, extra_dirs)
+    if override_default is not None and override_default != bundled_default:
+        try:
+            bundled = _load_theme_file(bundled_default, DEFAULT_THEME, None)
+            return _load_theme_file(override_default, DEFAULT_THEME, bundled), None
+        except Exception as exc:
+            return _load_theme_file(bundled_default, DEFAULT_THEME, None), str(exc)
+    return _load_theme_file(bundled_default, DEFAULT_THEME, None), None
+
+
 def load_theme(name: str | None, *, extra_dirs: Sequence[Path] = ()) -> tuple[Theme, str | None]:
     """Lazily load and validate `name.json`, falling back safely on missing keys or errors."""
+    base_theme, default_err = _load_default_theme(extra_dirs)
     norm = (name or DEFAULT_THEME).strip() or DEFAULT_THEME
     if not _is_safe_pack_name(norm):
-        return _FALLBACK_THEME, f"Invalid theme name: {norm!r}"
-
-    base_theme = _FALLBACK_THEME
-    default_path = _resolve_theme_path(DEFAULT_THEME, extra_dirs)
-    default_err: str | None = None
-    if default_path is not None:
-        try:
-            base_theme = _load_theme_file(default_path, DEFAULT_THEME, _FALLBACK_THEME)
-        except Exception as exc:
-            default_err = str(exc)
+        return base_theme, f"Invalid theme name: {norm!r}"
 
     if norm == DEFAULT_THEME:
         return base_theme, default_err
