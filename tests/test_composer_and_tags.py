@@ -433,41 +433,12 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.pause()
                     self.assertEqual(app.composer.text, " gamma")
 
-    def test_win32_keys_and_command_shortcut_normalization(self) -> None:
-        from types import SimpleNamespace
-
-        from tui._win32_keys import _extract_win32_char
+    def test_command_shortcut_normalization(self) -> None:
         from tui.shortcuts import normalize_key
 
         self.assertEqual(normalize_key("cmd+x"), "super+x")
         self.assertEqual(normalize_key("cmd+x h"), "ctrl+x h")
         self.assertEqual(normalize_key("command+shift+c"), "shift+super+c")
-
-        esc_rec = SimpleNamespace(
-            uChar=SimpleNamespace(UnicodeChar="\x00"),
-            wVirtualKeyCode=0x1B,
-            dwControlKeyState=0x0020,
-        )
-        ctrl_x_rec = SimpleNamespace(
-            uChar=SimpleNamespace(UnicodeChar="\x00"),
-            wVirtualKeyCode=0x58,
-            dwControlKeyState=0x0008,
-        )
-        shift_enter_rec = SimpleNamespace(
-            uChar=SimpleNamespace(UnicodeChar="\r"),
-            wVirtualKeyCode=0x0D,
-            dwControlKeyState=0x0010,
-        )
-        self.assertEqual(_extract_win32_char(esc_rec), "\x1b")
-        self.assertEqual(_extract_win32_char(ctrl_x_rec), "\x18")
-        self.assertEqual(_extract_win32_char(shift_enter_rec), "\x1b[13;2u")
-        shift_enter_rec.dwControlKeyState = 0x0002
-        self.assertEqual(_extract_win32_char(shift_enter_rec), "\x1b[13;3u")
-        ctrl_x_rec.wVirtualKeyCode = 0x08
-        self.assertEqual(_extract_win32_char(ctrl_x_rec), "\x1b[127;5u")
-        ctrl_x_rec.wVirtualKeyCode = 0x58
-        ctrl_x_rec.dwControlKeyState |= 0x0001
-        self.assertEqual(_extract_win32_char(ctrl_x_rec), "")
 
     def test_cli_startup_preserves_extended_key_parsing(self) -> None:
         env = os.environ.copy()
@@ -500,7 +471,7 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
                     parser = XTermParser()
                     with patch.object(app.stream, "submit_composer") as submit:
                         for parts in (
-                            ("\x1b[13;", "2u"),  # Kitty / Windows; sequence split across reads
+                            ("\x1b[13;", "2u"),  # Kitty sequence split across reads
                             ("\x1b[57441;2u\x1b[13;2;13u",),  # Konsole with associated text
                             ("\x1b[27;2;13~",),  # xterm modifyOtherKeys
                             ("\x1b[13;9u",),  # Command+Enter

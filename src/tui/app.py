@@ -13,7 +13,6 @@ from siopechat_backend import MessageRecord, SiopeBackend
 from textual import events
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal
-from textual.driver import Driver
 from textual.widgets import Static
 
 from .commands.completer import CompletionCache
@@ -48,24 +47,6 @@ class SiopeApp(App[None]):
     """Zero-popup, Textual split-pane workspace powered cleanly by SiopeBackend."""
 
     ENABLE_COMMAND_PALETTE = False
-
-    def get_driver_class(self) -> type[Driver]:
-        driver = super().get_driver_class()
-        if sys.platform == "win32":
-            from textual.drivers.windows_driver import WindowsDriver
-
-            if driver is WindowsDriver:
-                from ._win32_keys import install_win32_vt_escape_fix
-
-                install_win32_vt_escape_fix()
-        else:
-            from textual.drivers.linux_driver import LinuxDriver
-
-            if driver is LinuxDriver:
-                from ._posix_driver import PosixDriver
-
-                return PosixDriver
-        return driver
 
     def __init__(self, backend: SiopeBackend) -> None:
         App.__init__(self, ansi_color=True)
