@@ -8,6 +8,10 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+### Added
+
+- Add localized `auth_profile_locked` guidance in `en.json`, `tr.json`, and `ru.json` instructing users to close the browser completely (including background and system tray processes) when Windows locks browser profile cookie files during `/auth`, `/account-add`, or `/account-update`.
+
 ### Changed
 
 - Update `siopechat.rb`, `PKGBUILD`, and `winget.yaml` package manifests to `2.2.0` with verified PyPI sdist and Windows MSI SHA-256 checksums, and point `winget.yaml`'s `$schema` comment to the working Microsoft `winget-cli` raw schema URL.

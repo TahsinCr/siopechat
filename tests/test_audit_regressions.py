@@ -420,6 +420,39 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("/auth", joined)
             self.assertIn("[", joined)
 
+    async def test_auth_reports_localized_locked_profile_guidance(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+
+        from tui.commands.handlers.account import _h_auth
+        from tui.lang import load_language
+        from tui.state import PaneState
+
+        for loc in ("en", "tr", "ru"):
+            lang = load_language(loc)
+            toasts: list[str] = []
+            app = SimpleNamespace(
+                lang=lang,
+                is_headless=True,
+                notify_toast=toasts.append,
+                backend=SimpleNamespace(
+                    accounts=SimpleNamespace(
+                        auth_from_browser=AsyncMock(
+                            return_value={
+                                "added": [],
+                                "updated": [],
+                                "errors": [
+                                    "chatgpt (Default): Access to profile file was denied; "
+                                    "run the application as the profile owner"
+                                ],
+                            }
+                        )
+                    )
+                ),
+            )
+            await _h_auth(app, PaneState(pane_id="p1", created_seq=1), "auth", [])
+            self.assertEqual(toasts[-1], lang.t("auth_profile_locked"))
+
 
 if __name__ == "__main__":
     unittest.main()

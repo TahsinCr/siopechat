@@ -53,7 +53,8 @@ async def _h_account_add(app: SiopeApp, pane: PaneState, _cmd: str, args: list[s
         app.notify_toast(app.lang.t("toast_duplicate_session", existing=dup.existing_account_key))
         return
     except Exception as exc:
-        app.notify_toast(f"Account add failed: {exc}")
+        locked = _format_browser_auth_error(app, exc)
+        app.notify_toast(locked or f"Account add failed: {exc}")
         return
     await after_account_added(app, pane, info)
 
@@ -89,7 +90,8 @@ async def _h_account_update(app: SiopeApp, _pane: PaneState, _cmd: str, args: li
     except DuplicateSessionError as dup:
         app.notify_toast(app.lang.t("toast_duplicate_session", existing=dup.existing_account_key))
     except Exception as exc:
-        app.notify_toast(f"Update failed: {exc}")
+        locked = _format_browser_auth_error(app, exc)
+        app.notify_toast(locked or f"Update failed: {exc}")
 
 
 async def _h_account_toggle(app: SiopeApp, _pane: PaneState, cmd: str, args: list[str]) -> None:
@@ -184,6 +186,23 @@ _PROVIDER_LABELS: dict[str, str] = {
 }
 
 
+def _format_browser_auth_error(app: SiopeApp, error: object) -> str | None:
+    if type(error).__name__ == "ProfilePermissionError":
+        return app.lang.t("auth_profile_locked")
+    text = str(error).lower()
+    if any(
+        token in text
+        for token in (
+            "profile file was denied",
+            "used by another process",
+            "profile_permission",
+            "permission denied",
+        )
+    ):
+        return app.lang.t("auth_profile_locked")
+    return None
+
+
 async def _h_auth(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
     prov_arg = args[0].strip().lower() if args else "all"
     if prov_arg != "all" and prov_arg not in PROVIDERS:
@@ -208,14 +227,26 @@ async def _h_auth(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) ->
             profile=profile_arg,
         )
     except Exception as exc:
-        app.notify_toast(app.lang.t("auth_failed", error=exc))
+        locked = _format_browser_auth_error(app, exc)
+        app.notify_toast(locked or app.lang.t("auth_failed", error=exc))
         return
 
     added = list(res.get("added") or ())
     updated = list(res.get("updated") or ())
     errors = list(res.get("errors") or ())
     if not added and not updated:
-        msg = errors[0] if errors else app.lang.t("auth_none_found")
+        if errors:
+            locked = next(
+                (
+                    localized
+                    for err in errors
+                    if (localized := _format_browser_auth_error(app, err)) is not None
+                ),
+                None,
+            )
+            msg = locked or errors[0]
+        else:
+            msg = app.lang.t("auth_none_found")
         app.notify_toast(msg)
         return
 
