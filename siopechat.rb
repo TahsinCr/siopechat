@@ -1,8 +1,8 @@
 class Siopechat < Formula
   desc "Textual split-pane terminal workspace for SiopeChat"
   homepage "https://github.com/TahsinCr/siopechat"
-  url "https://files.pythonhosted.org/packages/source/s/siopechat/siopechat-2.1.4.tar.gz"
-  sha256 "c8e846f4363cdcced95fb9ec87a1dc8766b0c1904d55db8cb5dc459d2f5835"
+  url "https://files.pythonhosted.org/packages/source/s/siopechat/siopechat-2.2.0.tar.gz"
+  sha256 "7ec02c69b765300c05cd2aaaffc74220814b382ae68d040cc58a8ec2b1971ed2"
   license "GPL-3.0-only"
 
   livecheck do
