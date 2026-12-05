@@ -4,6 +4,9 @@ $Script = Join-Path $Root 'siopechat.py'
 if ([string]::IsNullOrEmpty($env:SIOPECHAT_PORTABLE)) {
     $env:SIOPECHAT_PORTABLE = '1'
 }
+if ([string]::IsNullOrEmpty($env:SIOPECHAT_PORTABLE_ROOT)) {
+    $env:SIOPECHAT_PORTABLE_ROOT = $Root
+}
 
 function Get-PythonVersion {
     param([string]$Interpreter, [string[]]$PrefixArgs = @())
