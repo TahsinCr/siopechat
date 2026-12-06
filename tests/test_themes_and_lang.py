@@ -199,8 +199,17 @@ class ThemeAndLangPacksTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(detect_system_locale(platform="darwin"), "ru")
         with (
             patch.dict("os.environ", {}, clear=True),
+            patch("ctypes.windll", create=True) as mock_windll,
             patch("locale.getlocale", return_value=("Turkish_Turkey", "1254")),
         ):
+            mock_windll.kernel32.GetUserDefaultUILanguage.side_effect = OSError("unavailable")
+            self.assertEqual(detect_system_locale(platform="win32"), "tr")
+        with (
+            patch.dict("os.environ", {}, clear=True),
+            patch("ctypes.windll", create=True) as mock_windll,
+            patch("locale.getlocale", return_value=("English_United States", "1252")),
+        ):
+            mock_windll.kernel32.GetUserDefaultUILanguage.return_value = 1055  # tr_TR
             self.assertEqual(detect_system_locale(platform="win32"), "tr")
         with (
             patch.dict("os.environ", {"LANG": "de_DE.UTF-8"}, clear=True),
