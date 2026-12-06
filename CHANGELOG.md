@@ -10,7 +10,8 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Added
 
-- Add `new v{version}` welcome screen indicator in `theme.accent_bright` next to the current version and localized `toast_update_available` startup notifications across all 10 language packs (`check_update_on_startup` and `/update`).
+- Add `!new v{version}` welcome screen indicator in `theme.accent_bright` next to the current version and localized `toast_update_available` startup notifications across all 10 language packs (`check_update_on_startup` and `/update`).
+- Add headless screenshot generator script (`tools/generate_screenshots.py`) and terminal screenshots under `assets/` (`welcome.png`, `split-3-panes.png`, `model-picker.png`, `streaming-speed.png`).
 - Add 7 natural-language localization packs (`zh` Simplified Chinese, `es` Spanish, `de` German, `fr` French, `pt` Portuguese, `ja` Japanese, `ko` Korean) with full UI/command/placeholder parity against `en.json`, native labels in `locale_label()`, and `/lang` completions.
 - Add `-np` (projectless chats) and `-p:<provider>` filter flags with localized picker title hints (`picker_chat_open_hint`, `picker_project_chat_open_hint`) to `/chat-open` and `/project-chat-open` (`-p:<provider>`).
 - Add `/panel-move <index> [index2]` command and locked `ctrl+x s` interactive panel-swap mode (keeping the active pane highlighted until target selection or `Esc`), raise `MAX_PANES` from `9` to `10`, and switch panel indexing & `ctrl+x 0..9` focus shortcuts to 0-based numbering.
@@ -25,6 +26,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 - Unify `/copy [response|prompt|think]` into a single command (removing `/copy-response`, `/copy-message`, and `/copy-think`).
 - Unify `/sync` and `/sync [account]` into a single command (removing `/account-sync`), rename `/downloads` to `/download-list`, `/copy-chat` to `/chat-copy`, and `/split*` to `/panel-split*` (`/panel-split`, `/panel-split-h`, `/panel-split-v`), and remove the default `ctrl+x p` binding for `/project-list`.
 - Update `siopechat.rb`, `PKGBUILD`, and `winget.yaml` package manifests to `2.3.0` with verified PyPI sdist and Windows MSI SHA-256 checksums.
+- Rewrite `README.md`, `README-TR.md`, and `README-RU.md` with product-first structure, visual walkthroughs, SiopeChat ecosystem overview (`SiopeChat`, `SiopeChat Backend`, `SiopeChat MCP`), multi-account and `/tag-add` prompt template guides, and layered dependency details (`WebAI Provider` and `Flow` family).
 
 ### Fixed
 

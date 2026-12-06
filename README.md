@@ -7,51 +7,131 @@
 
 # SiopeChat
 
-[Repository][repository] · [Changelog][changelog] · [Latest release][releases] · [GPL-3.0 License][license]
+[Repository][repository] · [Changelog][changelog] · [Latest release][releases] · [SiopeChat Backend][siopechat-backend] · [SiopeChat MCP][siopechat-mcp] · [GPL-3.0 License][license]
 
-**ChatGPT, Gemini, Claude and Grok web chats in one terminal.**
+**Bring ChatGPT, Gemini, Claude, and Grok web chats together in one keyboard-first terminal workspace.**
 
-Keep your chats and projects in one place, or put two replies side by side when you want to compare them.
+Stop juggling browser tabs. Manage all of your AI accounts, projects, and chat history from a single screen, compare answers side by side across different models, jump back into past conversations instantly with a local SQLite archive, and run your entire workflow without leaving the keyboard.
 
-> SiopeChat is an independent client for web chats. It uses your existing browser session and requires no API key. It doesn’t connect to official developer APIs or run coding agents such as Codex, Claude Code or Google Antigravity CLI. Your account’s model access and usage limits still apply.
+![SiopeChat welcome screen](assets/welcome.png)
 
-[Install][install] · [Updates][updates] · [Connect an account][account] · [Compare providers][providers] · [Performance][performance] · [Dependencies][dependencies]
+> **Scope note:** SiopeChat is an independent client for web chat sessions. It uses your existing browser sessions and requires **no API keys or extra subscriptions**. It does not connect to official developer APIs and does not replace coding agents such as Codex, Claude Code, or Google Antigravity CLI. Model availability and usage limits remain governed by your provider accounts.
 
-## Install
+[Highlights][features] · [SiopeChat Ecosystem][ecosystem] · [Installation][install] · [Quick Start][account] · [Provider Capabilities][providers] · [Shortcuts][shortcuts] · [Updates][updates] · [Architecture & Performance][performance] · [Dependencies][dependencies]
 
-You’ll need Python 3.10 or later (except for the Windows `.msi` installer, which bundles Python) and a terminal with Unicode support.
+---
 
-**Recommended (Linux / macOS / Windows via PyPI)**
+## Highlights
+
+### Split-Pane Workspace (Up to 10 Panes)
+
+Don't lock yourself into a single model when working through a tough problem. Split your terminal horizontally and vertically into **up to 10 panes** (`#0`–`#9`)—discuss architecture with ChatGPT on the left while comparing alternatives from Claude and Gemini on the right.
+
+![SiopeChat 3-pane split workspace](assets/split-3-panes.png)
+
+- **Instant splitting and navigation:** Open a new pane with `Ctrl+X h` (horizontal) or `Ctrl+X v` (vertical), jump across panes with `Ctrl+X 0..9` or `Alt+Arrow`, and close the active pane with `Ctrl+X w`.
+- **Interactive pane swapping:** Swap the focused pane with any other pane in a single keystroke via `Ctrl+X s` (or `/panel-move`).
+- **Independent account and project context:** Every pane tracks its own account, model, thinking effort, and active chat, and your layout is restored on restart.
+- **Right detail sidebar (`Ctrl+B`):** Inspect projects, cited sources, uploaded attachments, and generated artifacts without crowding the active conversation.
+
+---
+
+### Multi-Account, Model Picker, Thinking Effort, and Tools
+
+You are not limited to a single account or a single provider. Connect **as many accounts as you need**—across **different providers** (ChatGPT, Gemini, Claude, Grok) or **multiple accounts on the same provider** (for example, personal + work ChatGPT accounts or separate browser profiles)—and even run two accounts from the same provider side by side in split panes.
+
+![SiopeChat model picker](assets/model-picker.png)
+
+- **Unlimited, isolated account management:** Each account has its own label (`chatgpt:personal`, `chatgpt:work`, `claude:pro`, etc.). Switch accounts per pane with `F3` (`/account-list`), rename with `/account-update`, toggle availability with `/account-disable` / `/account-enable`, or inspect session state with `/account-status`.
+- **Models and thinking effort:** Switch models with `Ctrl+N` (`/model`) and adjust thinking effort on supported models with `Ctrl+E` (`/effort`) without leaving your chat. The picker only displays models supported by the focused account.
+- **Built-in tools and Deep Research:** Select web search, image generation, or deep research via `/tool` (`none`, `web`, `research`, `image`), and manage long-running research jobs with `/research` (`start`, `pause`, `cancel`, `wait`).
+- **Smart chat filtering and syncing:** Filter `/chat-open` (`Ctrl+O`) with `-np` for projectless chats or `-p:<provider>` for a specific provider; the same `-p:<provider>` filter also works in `/project-chat-open` (`Ctrl+X o`). Refresh a single account or chat on demand with `/sync [account]` or `/chat-sync`.
+
+---
+
+### Live Streaming, Thinking Blocks, and Turn Actions
+
+Follow responses in real time with live token throughput (`tok/s`), a streaming sparkline, and visible reasoning steps—while staying free to work in other panes.
+
+![SiopeChat live streaming and token speed](assets/streaming-speed.png)
+
+- **Controlled background streaming:** Live `tok/s` speed and a sparkline appear as tokens arrive; press `Esc×2` anytime to stop generation. Active streams keep running in the background when you switch panes, and you can queue your next message while a reply is still streaming.
+- **Independent fold toggles:** Collapse or expand long user prompts with `Ctrl+R` (`/collapse-prompts`) and model thinking blocks with `Ctrl+X r` (`/thinking`) independently.
+- **Turn selection and editing (`Ctrl+S`):** Select any turn in a conversation to copy it with `/copy` (`response`, `prompt`, `think`), edit with `/edit`, regenerate with `/retry`, or fork into a side pane without interrupting your current thread via `/branch` / `/branch-split`.
+- **Clear localized error notices:** Rate limits, overly long prompts, and paused accounts surface as readable notifications in your active language.
+
+---
+
+### Projects, `@` Context Tags, Prompt Templates, and Files
+
+Manage conversations alongside the projects, files, and reusable context they depend on:
+
+- **Unified project management:** Update instructions (`/project-instructions`), attach or detach reference files (`/project-attach`, `/project-detach`), start a new project chat (`Ctrl+P`), or move an existing conversation into a project (`/chat-move`) across ChatGPT and Claude projects, Gemini notebooks, and Grok workspaces.
+- **Chainable `@` context tags and reusable prompt templates:** Reference previous chats, projects, files, artifacts, or sources inline with autocompleted, atomic `@chat`, `@project`, `@attach`, `@artifact`, and `@sources` tags. Save frequently used **prompt templates**, system instructions, or text snippets with `/tag-add <tag> <text>` (`/tag-list`, `/tag-remove`) and insert them in any chat with `@<tag>`.
+- **Search, attachments, artifact previews, and exports:** Search across chats, messages, sources, and artifacts with `Ctrl+F` (`/search`), attach files with `/attach`, preview generated artifacts directly inside the terminal with `/artifact-open`, export conversations as Markdown or JSON (`/chat-download`), and download generated files or images (`/artifact-download`, `/download-list`).
+- **Flexible chat lifecycle:** Start temporary chats that stay out of your local archive with `/chat-temp` (`Ctrl+X t`), and manage conversations with `/chat-rename`, `/chat-delete`, `/chat-copy`, and `/chat-older` without leaving the terminal.
+
+---
+
+### 9 Built-In Themes, 10 Languages, and Custom Shortcuts
+
+Tailor SiopeChat to your terminal aesthetic and muscle memory in seconds:
+
+- **9 built-in themes (`/theme`):** Ships with `amethyst` (default), `amethyst-clear` (transparent terminal background), `amethyst-obsidian`, `amber`, `cyber`, `neon`, `original`, `serika`, and `sunset`. Add your own hex JSON theme packs under `<config_dir>/themes`.
+- **10 built-in languages (`/lang`):** **English** (`en`), **Türkçe** (`tr`), **Русский** (`ru`), **简体中文** (`zh`), **Español** (`es`), **Deutsch** (`de`), **Français** (`fr`), **Português** (`pt`), **日本語** (`ja`), and **한국어** (`ko`). Detects your OS locale automatically on first launch, and supports custom JSON language packs under `<config_dir>/lang`.
+- **Customizable keybindings (`/shortcut-edit`):** Remap any non-system action to your preferred key combination and reset to defaults anytime with `/shortcut-reset`.
+
+---
+
+## The SiopeChat Ecosystem
+
+SiopeChat is more than a standalone terminal app—it is a modular family sharing the same local database, browser sessions, and project structure:
+
+| Component | Role | When to Use It |
+| --- | --- | --- |
+| **[SiopeChat][repository]** *(this repo)* | Split-pane Textual terminal workspace | Daily multi-model chatting, side-by-side comparisons, project work, and research |
+| **[SiopeChat Backend][siopechat-backend]** | UI-agnostic, pure-`asyncio` Python core library | Building your own interface, automation scripts, or bots on top of SiopeChat |
+| **[SiopeChat MCP][siopechat-mcp]** | Standard, token-efficient Model Context Protocol (MCP) server | Connecting coding agents like Antigravity, Claude Code, Cursor, Codex, or Gemini CLI directly to your local SiopeChat accounts, chat histories, projects, and Deep Research workflows |
+
+All three share the same `siopechat.sqlite3` store and session configuration—an account you connect in the terminal is immediately available to the MCP server as well.
+
+---
+
+## Installation
+
+Any modern terminal with Unicode support works. **Python 3.10+** is required for all install methods except the Windows `.msi` installer, which bundles Python.
+
+### PyPI (`uv`, `pipx`, or `pip`) — Linux / macOS / Windows
 
 ```sh
+# with uv (recommended):
 uv tool install siopechat
+
 # or with pipx:
 pipx install siopechat
-# or with pip:
+
+# or directly with pip:
 python -m pip install -U siopechat
 ```
 
-Then run:
-
-```sh
-siopechat
-```
-
-**macOS (Homebrew)**
+### Homebrew (macOS and Linux)
 
 ```sh
 brew install TahsinCr/tap/siopechat
 ```
 
-**Windows (`winget` or `.msi` — no Python required)**
+### Windows (`winget` or `.msi` — No Python Required)
 
 ```powershell
 winget install TahsinCr.SiopeChat
 ```
 
-Or download `siopechat-<version>-win-x64.msi` from [Latest release][releases], install it, and run `siopechat` in Windows Terminal.
+Alternatively, download and run `siopechat-<version>-win-x64.msi` from [Latest release][releases], then launch `siopechat` in Windows Terminal.
 
-**From source**
+<details>
+<summary><strong>Install from source or Arch Linux (PKGBUILD)</strong></summary>
+
+**From source (with `uv`):**
 
 ```sh
 git clone https://github.com/TahsinCr/siopechat.git
@@ -60,80 +140,118 @@ uv sync
 uv run siopechat
 ```
 
-To check for updates inside the app, run `/update` (or `/update apply` for `uv tool`, `pipx`, and Linux/macOS `pip`).
+The repository launchers (`siopechat.sh` / `siopechat.ps1`) default to portable mode (`SIOPECHAT_PORTABLE=1`, storing data in `.siopechat/`). Arch Linux users can build directly from the [`PKGBUILD`](PKGBUILD) in the repository root.
 
-## Connect an account
+</details>
 
-1. Sign in to the provider in the profile you last used in your default browser.
-2. In SiopeChat, run `/auth` to auto-import your default browser session, `/auth login <provider>` to sign in via a temporary browser window, or `/account-add <name> <provider> <cookies_path>` to import JSON cookies.
-3. Run `/account-verify <account>` whenever a session needs freshness verification or automatic refresh.
+Once installed, start SiopeChat:
 
-## Features
+```sh
+siopechat
+```
 
-- **Split-pane workspace.** Open up to nine horizontal or vertical panes side by side, inspect details in the collapsible right sidebar (`Ctrl+B`), and restore your layout on restart.
-- **Accounts and models.** Switch between accounts (`F3`) and models (`Ctrl+N`) per pane, and set reasoning effort (`Ctrl+E`) on supported models.
-- **Streaming, branching & actions.** Stream replies smoothly, jump to any turn (`Ctrl+S`), edit prompts, retry replies, or branch into a side-by-side pane (`/branch-split`) while another stream is running.
-- **Projects and notebooks.** Work with ChatGPT and Claude projects, Gemini notebooks, or Grok workspaces—manage instructions, attach/detach files, and move chats.
-- **Search, history & downloads.** Search across chats, messages, sources, and artifacts (`Ctrl+F`), export conversations as Markdown/JSON, and download generated files or images.
+---
 
-## Provider capabilities
+## Quick Start: Connecting Accounts
+
+Connect as many accounts as you want—across different providers or multiple accounts on the same provider:
+
+1. **Sign in through your browser:** Log in to your ChatGPT, Gemini, Claude, or Grok accounts in your default browser (or across separate browser profiles).
+2. **Import sessions into SiopeChat:** Inside the app, use one of the following:
+   - `/auth` — Automatically detects and imports sessions from your default browser. Target a specific provider, browser, or profile with `/auth [provider] [browser] [profile]` *(for example, importing a second ChatGPT account from another Chrome profile)*.
+   - `/auth login <provider>` — Opens a temporary browser window for a clean login (especially useful on Windows with `v20` / App-Bound cookie encryption or when adding extra accounts).
+   - `/account-add <name> <provider> <cookies_path>` — Manually imports an account from an exported JSON cookie file under a custom label.
+3. **Verify and manage sessions:** Run `/account-verify <account>` anytime to check session freshness or trigger an automatic refresh, and `/account-update <account> <new_name>` to rename an account label.
+
+As soon as an account connects, its model catalog and chat list sync automatically in the background—no restart needed.
+
+---
+
+## Provider Capabilities
 
 | In SiopeChat | ChatGPT | Gemini | Claude | Grok |
 | --- | --- | --- | --- | --- |
-| Streaming, chat history and model selection | Yes | Yes | Yes | Yes |
-| Reasoning effort selection | Supported models | Supported models | Supported models | — |
-| Edit messages and retry replies | Yes | Yes | Yes | Yes |
-| Branch a chat | Yes | Yes | — | — |
-| Temporary or incognito chats | Yes | Yes | Yes, outside projects | Yes, outside workspaces |
+| Live streaming, chat history, and model picker | Yes | Yes | Yes | Yes |
+| Thinking effort selection | Supported models | Supported models | Supported models | — |
+| Message editing and response regeneration | Yes | Yes | Yes | Yes |
+| Conversation branching (`/branch`, `/branch-split`) | Yes | Yes | — | — |
+| Temporary or private chat (`/chat-temp`) | Yes | Yes | Outside projects | Outside workspaces |
 | Projects | Projects | Gemini notebooks | Projects | Workspaces |
-| Project instructions and text or file sources | Yes | Yes | Yes | Yes |
-| Move an existing chat into a project | Yes | — | Yes | Yes |
-| Chat attachments | Yes | Yes | Yes | Yes |
+| Project instructions, text, and file sources | Yes | Yes | Yes | Yes |
+| Move existing chat into a project (`/chat-move`) | Yes | — | Yes | Yes |
+| File attachments in chat (`/attach`) | Yes | Yes | Yes | Yes |
 
-The table describes SiopeChat’s integration. Model access, editable messages and attachment types depend on the provider, account and conversation. A dash marks an option SiopeChat does not offer for that provider.
+> This table summarizes what each provider supports inside SiopeChat. Available models, editable messages, and accepted file types depend on the provider, account tier, and conversation. A dash (`—`) indicates the option is not exposed in SiopeChat.
 
-## Performance
+---
 
-When you open a saved chat, [SiopeChat Backend][siopechat-backend] loads the local SQLite WAL history (`siopechat.sqlite3`) immediately while running background diff-sync only for changed chats and catalogs. It keeps in-memory chat state bounded with an LRU cache and evicts inactive chats as soon as you switch or close a pane.
-
-In the Textual interface, only the visible viewport turns are rendered eagerly while off-screen turns precompute in background batches, turn caches are cleared immediately on chat switch or `/chat-close`, and bursty provider responses are smoothly paced over ~45 ms ticks while preserving real-time `tok/s` metrics.
-
-## Updates
-
-SiopeChat checks for new PyPI releases in the background on startup and notifies you when a newer version is available. Run `/update` inside the app to view your current version, latest release, detected install method (`SIOPECHAT_INSTALL_METHOD` or automatic detection), and exact upgrade instructions:
-
-- **`uv tool` / `pipx` / `pip` (Linux & macOS):** Run `/update apply` inside SiopeChat (or `uv tool upgrade siopechat` / `pipx upgrade siopechat` / `python -m pip install -U siopechat`).
-- **macOS (Homebrew):** `brew upgrade siopechat`
-- **Windows (`winget` / `.msi`):** `winget upgrade TahsinCr.SiopeChat`, or download the latest `.msi` from [Latest release][releases].
-
-## Everyday controls
+## Common Shortcuts
 
 | Shortcut | Action |
 | --- | --- |
-| **Enter / Shift+Enter** | Send / Insert a new line |
-| **Ctrl+N / Ctrl+E** | Select model or reasoning effort |
-| **Ctrl+O / Ctrl+T / Ctrl+X t / Ctrl+W** | Open, new, temporary, or close chat |
-| **Ctrl+P** | Start a new chat inside a project |
-| **Ctrl+X h / Ctrl+X v / Ctrl+X w** | Split horizontally, vertically, or close pane |
-| **Ctrl+X 1..9 / Alt+Arrow** | Focus pane by number or direction |
-| **Ctrl+B** | Toggle right inspector sidebar |
-| **Ctrl+S / Ctrl+F** | Select turn / Search chats, messages, and sources |
-| **F1 / F2 / F3** | Open `/help`, `/shortcut`, or `/account-list` |
+| **Enter** / **Shift+Enter** | Send message / Insert newline *(fallback: **Ctrl+J**)* |
+| **Ctrl+N** / **Ctrl+E** | Pick model or thinking effort |
+| **Ctrl+O** / **Ctrl+T** / **Ctrl+X t** / **Ctrl+W** | Open chat, start new/temporary chat, or close chat |
+| **Ctrl+P** / **Ctrl+X o** | Start new project chat / Open existing project chat |
+| **Ctrl+X h** / **Ctrl+X v** / **Ctrl+X w** | Split horizontally/vertically or close focused pane |
+| **Ctrl+X 0..9** / **Alt+Arrow** / **Ctrl+X s** | Focus pane by index or direction / Swap panes |
+| **Ctrl+B** | Toggle right detail sidebar |
+| **Ctrl+R** / **Ctrl+X r** | Collapse/expand user prompts / Thinking blocks |
+| **Ctrl+S** / **Ctrl+F** | Select turn (`/copy`, `/edit`, `/retry`, `/branch`) / Search archive |
+| **F1** / **F2** / **F3** | Open `/help`, `/shortcut`, or `/account-list` |
 
-Use **Ctrl+J** for a new line if your terminal sends **Shift+Enter** as plain **Enter**. On macOS, **Command** can replace **Ctrl** when the terminal forwards it to the app.
+On macOS, if your terminal forwards **Command** to the app, you can use **Command** in place of **Ctrl**. Press `F2` (`/shortcut`) to view all bindings or `/shortcut-edit` to customize them.
 
-Switch language with `/lang` (`en`, `tr`, `ru`) and customize bindings with `/shortcut-edit`.
+---
 
-## Local data
+## Updates
 
-SiopeChat stores history and metadata in `siopechat.sqlite3` under your operating system’s standard config/data/cache directories, and saves downloads to `<OS Downloads>/SiopeChat`. All paths can be overridden with `SIOPECHAT_HOME` (portable root) or `SIOPECHAT_CONFIG_DIR`, `SIOPECHAT_DATA_DIR`, `SIOPECHAT_CACHE_DIR`, `SIOPECHAT_DOWNLOADS_DIR`, `SIOPECHAT_ARTIFACTS_DIR`, and `SIOPECHAT_SESSIONS_DIR`. Repository launchers (`siopechat.sh` / `siopechat.ps1`) default to `SIOPECHAT_PORTABLE=1`. Temporary chats are excluded from the local archive where supported.
+SiopeChat checks PyPI in the background on startup. When a newer release is available:
+
+- A **`!new vX.Y.Z`** badge appears next to the version on the welcome screen.
+- A localized toast notification alerts you in your active language.
+
+Run `/update` anytime to view your installed version, latest release, detected install method (`SIOPECHAT_INSTALL_METHOD` or auto-detected), and upgrade command:
+
+- **`uv tool` / `pipx` / `pip` (Linux and macOS):** Run `/update apply` inside the app *(or `uv tool upgrade siopechat` / `pipx upgrade siopechat` / `python -m pip install -U siopechat`)*.
+- **Homebrew (macOS and Linux):** `brew upgrade siopechat`
+- **Windows (`winget` / `.msi`):** `winget upgrade TahsinCr.SiopeChat` or install the latest `.msi` from [Latest release][releases].
+
+---
+
+## Architecture and Performance
+
+### Local-First Data Flow and Memory Discipline
+
+When you open a saved conversation, [SiopeChat Backend][siopechat-backend] loads history immediately from the local SQLite `WAL` archive (`siopechat.sqlite3`) and runs incremental **diff-sync** in the background only for changed chats and catalogs.
+
+- **Bounded memory footprint:** Active chats stay in a bounded LRU cache; switching or closing a chat (`/chat-close`) promptly drops stale conversation data and render caches.
+- **Lazy, off-thread rendering:** In the Textual UI, only visible turns render immediately while remaining turns precompute off the UI thread.
+- **Smooth stream pacing:** Large response chunks from providers are paced onto the screen in ~45 ms steps without skewing real `tok/s` measurements, and clipboard writes run off the UI loop so copying long outputs never stalls input.
+
+### Local Data and Environment Variables
+
+SiopeChat stores history, settings, and metadata in `siopechat.sqlite3` inside your OS standard `config`/`data`/`cache` directories, and saves downloads and artifacts to `<OS Downloads>/SiopeChat`. Supported temporary chats are never written to the local archive.
+
+Every path can be customized via environment variables:
+
+- `SIOPECHAT_HOME` — Single portable root directory for all SiopeChat data
+- `SIOPECHAT_PORTABLE=1` — Used by repository launchers to store data under `.siopechat/`
+- `SIOPECHAT_CONFIG_DIR`, `SIOPECHAT_DATA_DIR`, `SIOPECHAT_CACHE_DIR` — Override individual OS/XDG directories
+- `SIOPECHAT_DOWNLOADS_DIR`, `SIOPECHAT_ARTIFACTS_DIR`, `SIOPECHAT_SESSIONS_DIR` — Redirect downloads, artifacts, and session files separately
+
+---
 
 ## Dependencies
 
-- [SiopeChat Backend][siopechat-backend] · Async application services, SQLite WAL archive, OS paths, and update checks
-- [Textual][textual] · Split-pane terminal interface, keyboard shortcuts, mouse selection, and Markdown rendering
-- [FlowCoord][flowcoord] · Background task scopes and lifecycle coordination
-- [orjson][orjson] · Fast JSON serialization for configuration, localization, and exports
+SiopeChat is built as a clean layered stack:
+
+- **[SiopeChat Backend][siopechat-backend]** — Async application services, SQLite `WAL` archive, OS directory layout, and install-aware update checks
+  - **[WebAI Provider][webai-provider]** — Independent Python clients for ChatGPT, Gemini, Claude, and Grok web sessions, browser cookie extraction, and CDP login flow
+  - **Flow Family** — [FlowCoord][flowcoord] *(concurrency, resilience, scheduling, and resource ownership)*, [FlowEvent][flowevent] *(in-process event delivery)*, and [FlowPipeline][flowpipeline] *(synchronous and asynchronous data/stream pipelines)*
+- **[Textual][textual]** — Split-pane terminal UI, extended keyboard protocol, mouse selection, and Markdown rendering
+- **[FlowCoord][flowcoord]** — Background task scopes and lifecycle coordination in the TUI layer
+- **[orjson][orjson]** — Fast JSON serialization for settings, theme/language packs, and exports
 
 [ci-shield]: https://img.shields.io/github/actions/workflow/status/TahsinCr/siopechat/ci.yml?branch=main&style=for-the-badge&label=CI
 [ci-url]: https://github.com/TahsinCr/siopechat/actions/workflows/ci.yml?query=branch%3Amain
@@ -149,12 +267,19 @@ SiopeChat stores history and metadata in `siopechat.sqlite3` under your operatin
 [releases]: https://github.com/TahsinCr/siopechat/releases/latest
 [license]: LICENSE
 [siopechat-backend]: https://github.com/TahsinCr/siopechat-backend
+[siopechat-mcp]: https://github.com/TahsinCr/siopechat-mcp
+[webai-provider]: https://github.com/TahsinCr/webai-provider
 [textual]: https://github.com/Textualize/textual
 [flowcoord]: https://github.com/TahsinCr/python-flowcoord
+[flowevent]: https://github.com/TahsinCr/python-flowevent
+[flowpipeline]: https://github.com/TahsinCr/python-flowpipeline
 [orjson]: https://github.com/ijl/orjson
-[install]: #install
-[account]: #connect-an-account
+[features]: #highlights
+[ecosystem]: #the-siopechat-ecosystem
+[install]: #installation
+[account]: #quick-start-connecting-accounts
 [providers]: #provider-capabilities
-[performance]: #performance
+[shortcuts]: #common-shortcuts
 [updates]: #updates
+[performance]: #architecture-and-performance
 [dependencies]: #dependencies
