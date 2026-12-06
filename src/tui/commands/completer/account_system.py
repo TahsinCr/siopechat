@@ -372,7 +372,7 @@ ACCOUNT_SYSTEM_COMPLETERS: dict[str, ArgCompleter] = {
     "account-delete": _complete_account_name,
     "account-verify": _complete_account_name,
     "account-status": _complete_account_name,
-    "account-sync": _complete_account_name,
+    "sync": _complete_account_name,
     "auth": _complete_auth,
     "model": _complete_model,
     "effort": _complete_effort,

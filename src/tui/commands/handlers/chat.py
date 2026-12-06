@@ -156,7 +156,7 @@ async def _h_chat_download(app: SiopeApp, pane: PaneState, _cmd: str, args: list
     app.notify_toast(app.lang.t("toast_saved", what=path.name))
 
 
-async def _h_copy_chat(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
+async def _h_chat_copy(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
     if not pane.chat_id:
         app.notify_toast("No open chat to copy.")
         return
@@ -184,5 +184,5 @@ CHAT_HANDLERS = {
     "chat-delete": _h_chat_delete,
     "chat-move": _h_chat_move,
     "chat-download": _h_chat_download,
-    "copy-chat": _h_copy_chat,
+    "chat-copy": _h_chat_copy,
 }

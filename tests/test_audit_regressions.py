@@ -459,7 +459,8 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
 
         from siopechat_backend import AccountInfo
 
-        from tui.commands.handlers.account import ACCOUNT_HANDLERS, _h_account_sync, _h_auth
+        from tui.commands.handlers.account import ACCOUNT_HANDLERS, _h_auth
+        from tui.commands.handlers.system import _h_sync
         from tui.commands.registry import COMMAND_BY_NAME
         from tui.lang import load_language
         from tui.state import PaneState
@@ -473,10 +474,11 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
             "account-verify",
             "account-update",
             "account-add",
-            "account-sync",
         ):
             self.assertIn(kept, COMMAND_BY_NAME)
             self.assertIn(kept, ACCOUNT_HANDLERS)
+        self.assertNotIn("account-sync", COMMAND_BY_NAME)
+        self.assertNotIn("account-sync", ACCOUNT_HANDLERS)
 
         # v20 decryption error guides user to /auth login across all locales
         for loc in ("en", "tr", "ru"):
@@ -546,7 +548,7 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
         )
         auth_with_login.assert_awaited_once_with("chatgpt", browser="edge")
 
-        # /account-sync requires account and never passes chat_id
+        # /sync works both globally (no args) and for a specific account (/sync <account>)
         sync_toasts: list[str] = []
         run_sync = MagicMock()
         app_sync = SimpleNamespace(
@@ -557,18 +559,18 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
             completion_cache=SimpleNamespace(
                 get_accounts=AsyncMock(
                     return_value=(
-                        SimpleNamespace(key="chatgpt:main", provider="chatgpt", label="main"),
+                        SimpleNamespace(
+                            key="chatgpt:main", provider="chatgpt", label="main", enabled=True
+                        ),
                     )
                 )
             ),
         )
-        await _h_account_sync(app_sync, PaneState(pane_id="p1", created_seq=1), "account-sync", [])
-        self.assertIn("Usage: /account-sync <account>", sync_toasts[-1])
-        run_sync.assert_not_called()
+        await _h_sync(app_sync, PaneState(pane_id="p1", created_seq=1), "sync", [])
+        run_sync.assert_called_once_with(account_key=None, chat_id=None, notify=True)
 
-        await _h_account_sync(
-            app_sync, PaneState(pane_id="p1", created_seq=1), "account-sync", ["main"]
-        )
+        run_sync.reset_mock()
+        await _h_sync(app_sync, PaneState(pane_id="p1", created_seq=1), "sync", ["main"])
         run_sync.assert_called_once_with(account_key="chatgpt:main", chat_id=None, notify=True)
 
     async def test_completion_cache_does_not_pin_empty_model_list(self) -> None:

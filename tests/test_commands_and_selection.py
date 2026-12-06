@@ -205,7 +205,7 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await app._refresh_accounts_cache()
 
                     # New empty pane -> /model lists ALL enabled accounts' models!
-                    await execute_command(app, "/split-h")
+                    await execute_command(app, "/panel-split-h")
                     empty_pane = app.workspace.focused
                     self.assertEqual(len(empty_pane.messages), 0)
                     await execute_command(app, "/model")
@@ -247,8 +247,8 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused.account_key, acc2.key)
 
-                    # /account-sync requires account name and syncs that account
-                    await execute_command(app, "/account-sync personal")
+                    # /sync <account> syncs that specific account
+                    await execute_command(app, "/sync personal")
                     self.assertIn(acc.key, app.status_bar._toast)
 
                     # /auth updates existing providers and adds missing authenticated providers
@@ -389,7 +389,8 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(normalize_key('ctrl+"'), "ctrl+quotation_mark")
         self.assertEqual(mgr.action_for_key("ctrl+n"), "model")
         self.assertEqual(mgr.action_for_key("ctrl+e"), "effort")
-        self.assertEqual(mgr.action_for_key("ctrl+x h"), "split-h")
+        self.assertEqual(mgr.action_for_key("ctrl+x h"), "panel-split-h")
+        self.assertIsNone(mgr.action_for_key("ctrl+x p"))
         self.assertEqual(mgr.action_for_key("ctrl+x up"), "chat-top")
         self.assertEqual(mgr.action_for_key("ctrl+x down"), "chat-bottom")
         self.assertEqual(mgr.action_for_key("ctrl+up"), "chat-prev")
@@ -455,14 +456,14 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await execute_command(app, "/project-detach DocsProj spec.md")
                     self.assertEqual(await backend.projects.list_attachments(proj.id), ())
 
-                    # /chat-download markdown -> /artifact-download -> /downloads -> /download-remove
+                    # /chat-download markdown -> /artifact-download -> /download-list -> /download-remove
                     await app.load_chat_into_pane(app.workspace.focused_id, chat.id)
                     if app.workspace.focused.loading_task is not None:
                         await app.workspace.focused.loading_task
                     await execute_command(app, "/chat-download markdown")
                     self.assertTrue((backend.paths.downloads_dir / "Paged Chat.md").exists())
                     await execute_command(app, "/artifact-download snippet.py")
-                    await execute_command(app, "/downloads")
+                    await execute_command(app, "/download-list")
                     dl_card = app.workspace.focused.ephemeral_card
                     self.assertIsNotNone(dl_card)
                     assert dl_card is not None

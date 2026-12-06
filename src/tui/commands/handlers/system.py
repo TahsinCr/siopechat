@@ -20,6 +20,7 @@ from ...shortcuts import (
 from ...state import EphemeralCard, PaneState
 from ...theme import available_theme_names
 from ..registry import COMMAND_BY_NAME, parent_commands
+from ._shared import resolve_account_key
 
 if TYPE_CHECKING:
     from ...app import SiopeApp
@@ -140,7 +141,9 @@ async def _h_quit(app: SiopeApp, _pane: PaneState, _cmd: str, _args: list[str]) 
 
 
 async def _h_split(app: SiopeApp, _pane: PaneState, cmd: str, args: list[str]) -> None:
-    direction = "v" if (cmd == "split-v" or (args and args[0].lower().startswith("v"))) else "h"
+    direction = (
+        "v" if (cmd == "panel-split-v" or (args and args[0].lower().startswith("v"))) else "h"
+    )
     await app.split_focused(direction)
 
 
@@ -278,12 +281,18 @@ async def _h_shortcut_reset(app: SiopeApp, _pane: PaneState, _cmd: str, _args: l
     app.notify_toast(app.lang.t("shortcut_reset_toast"))
 
 
-async def _h_sync(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
-    if not pane.account_key:
+async def _h_sync(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
+    if args:
+        target_key = await resolve_account_key(app, args[0])
+        app.run_background_sync_now(account_key=target_key, chat_id=None, notify=True)
+        app.notify_toast(app.lang.t("account_syncing", account=target_key))
+        return
+    accounts = [a for a in await app.completion_cache.get_accounts(app.backend) if a.enabled]
+    if not accounts and not pane.account_key:
         app.notify_toast("No active account to sync.")
         return
-    app.run_background_sync_now(account_key=pane.account_key, chat_id=pane.chat_id, notify=True)
-    app.notify_toast("Syncing account in background…")
+    app.run_background_sync_now(account_key=None, chat_id=pane.chat_id, notify=True)
+    app.notify_toast("Syncing accounts in background…")
 
 
 async def _h_chat_sync(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
@@ -422,9 +431,9 @@ async def _h_search(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str])
 SYSTEM_HANDLERS = {
     "help": _h_help,
     "quit": _h_quit,
-    "split": _h_split,
-    "split-h": _h_split,
-    "split-v": _h_split,
+    "panel-split": _h_split,
+    "panel-split-h": _h_split,
+    "panel-split-v": _h_split,
     "pane-close": _h_pane_close,
     "pane-focus": _h_pane_focus,
     "sidebar": _h_sidebar,

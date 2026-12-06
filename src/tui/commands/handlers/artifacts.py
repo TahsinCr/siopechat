@@ -130,6 +130,6 @@ ARTIFACT_HANDLERS = {
     "artifact-open": _h_artifact_open_or_dl,
     "artifact-download": _h_artifact_open_or_dl,
     "artifact-close": _h_artifact_close,
-    "downloads": _h_downloads,
+    "download-list": _h_downloads,
     "download-remove": _h_download_remove,
 }

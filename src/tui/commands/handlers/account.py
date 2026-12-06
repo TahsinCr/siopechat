@@ -145,15 +145,6 @@ async def _h_account_status(app: SiopeApp, pane: PaneState, _cmd: str, args: lis
     )
 
 
-async def _h_account_sync(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
-    if not args:
-        app.notify_toast("Usage: /account-sync <account>")
-        return
-    target_key = await resolve_account_key(app, args[0])
-    app.run_background_sync_now(account_key=target_key, chat_id=None, notify=True)
-    app.notify_toast(app.lang.t("account_syncing", account=target_key))
-
-
 _PROVIDER_LABELS: dict[str, str] = {
     "chatgpt": "ChatGPT",
     "gemini": "Gemini",
@@ -429,7 +420,6 @@ ACCOUNT_HANDLERS = {
     "account-delete": _h_account_delete,
     "account-verify": _h_account_verify,
     "account-status": _h_account_status,
-    "account-sync": _h_account_sync,
     "auth": _h_auth,
     "model": _h_model,
     "effort": _h_effort,

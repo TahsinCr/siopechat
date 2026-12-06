@@ -203,7 +203,7 @@ def build_welcome_lines(
             row.append(c, style=rich_style(theme.text_muted))
         return row
 
-    hint_1 = _hint_row(("model", "chat-list", "project", "split"))
+    hint_1 = _hint_row(("model", "chat-list", "project", "panel-split"))
     hint_2 = _hint_row(("theme", "sync", "account", "help"))
 
     info_lines: list[Text] = [title_line, Text("")]
