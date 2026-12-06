@@ -245,7 +245,6 @@ COMMANDS: tuple[CommandDef, ...] = (
     CommandDef("pane-focus", parent="panel-split", requires_args=True, min_args=1),
     CommandDef("sidebar"),
     CommandDef("thinking"),
-    CommandDef("details"),
     CommandDef(
         "settings",
         children=("general", "theme", "shortcut", "lang"),

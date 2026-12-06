@@ -29,6 +29,8 @@ def render_user_turn_lines(
     *,
     collapse_long: bool = False,
     selected: bool = False,
+    expand_hint: str = "",
+    collapse_hint: str = "",
 ) -> list[Text]:
     """Render full-width bg_user prompt strip with bright left bar, padding, and code blocks."""
     bg_u = theme.bg_user
@@ -38,14 +40,12 @@ def render_user_turn_lines(
     sigil_style = rich_style(theme.accent_bright, bg_u, bold=True)
     cont_style = rich_style(theme.text, bg_u, bold=True)
 
+    raw_lines = msg.text.splitlines() or [msg.text]
+    first = raw_lines[0]
+    is_long = len(first) > max(12, inner_w - 3) or len(raw_lines) > 1
+
     if collapse_long:
-        raw_lines = msg.text.splitlines() or [msg.text]
-        first = raw_lines[0]
-        display_text = (
-            first[: max(8, inner_w - 3)].rstrip() + "…"
-            if len(first) > max(12, inner_w - 3) or len(raw_lines) > 1
-            else msg.text
-        )
+        display_text = first[: max(8, inner_w - 3)].rstrip() + "…" if is_long else msg.text
         rows: list[Text] = []
         for idx, seg in enumerate(_wrap_plain(display_text, inner_w)):
             line = Text()
@@ -105,6 +105,14 @@ def render_user_turn_lines(
         att_line.append("▎   ", style=bar_style)
         att_line.append(f"▤ {names}", style=rich_style(theme.text_dim, bg_u))
         rows.append(_pad_rich_line(att_line, width, bg_rgb=bg_u))
+
+    if is_long:
+        prompt_hint = expand_hint if collapse_long else collapse_hint
+        if prompt_hint:
+            pad = max(0, width - cell_len(prompt_hint))
+            hint_line = Text(" " * pad)
+            hint_line.append(prompt_hint, style=rich_style(theme.text_dim, italic=True))
+            rows.append(hint_line)
 
     return rows
 
@@ -413,6 +421,8 @@ def render_turn_prompt_lines(
     selected: bool,
     collapse_prompts: bool,
     followed_by_reply: bool,
+    prompt_expand_hint: str = "",
+    prompt_collapse_hint: str = "",
 ) -> list[Text]:
     """Render the fixed opening of a turn, including the prompt separator."""
     items: list[Text] = []
@@ -428,6 +438,8 @@ def render_turn_prompt_lines(
                 theme,
                 collapse_long=collapse_prompts,
                 selected=selected,
+                expand_hint=prompt_expand_hint,
+                collapse_hint=prompt_collapse_hint,
             )
         )
         if followed_by_reply:
@@ -452,8 +464,10 @@ def render_turn_pair_lines(
     live_thinking: str = "",
     spinner: str = "⠋",
     thinking_label: str = "Thinking",
-    expand_hint: str = "ctrl+o to expand",
-    collapse_hint: str = "ctrl+o to collapse",
+    expand_hint: str = "ctrl+x r to expand",
+    collapse_hint: str = "ctrl+x r to collapse",
+    prompt_expand_hint: str = "",
+    prompt_collapse_hint: str = "",
 ) -> list[Text]:
     """Render one selectable `(User, AI...)` turn block as centered-ready Rich Text lines."""
     items = (
@@ -465,6 +479,8 @@ def render_turn_pair_lines(
             selected=selected,
             collapse_prompts=collapse_prompts,
             followed_by_reply=bool(assistant_msgs) or is_streaming,
+            prompt_expand_hint=prompt_expand_hint,
+            prompt_collapse_hint=prompt_collapse_hint,
         )
         if include_prompt
         else []

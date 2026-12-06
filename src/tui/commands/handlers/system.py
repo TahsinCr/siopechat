@@ -174,10 +174,6 @@ async def _h_thinking(app: SiopeApp, _pane: PaneState, _cmd: str, _args: list[st
     await app.action_toggle_thinking()
 
 
-async def _h_details(app: SiopeApp, _pane: PaneState, _cmd: str, _args: list[str]) -> None:
-    await app.action_toggle_details()
-
-
 async def _h_collapse_prompts(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
     pane.collapse_prompts = not pane.collapse_prompts
     app.sync_ui()
@@ -438,7 +434,6 @@ SYSTEM_HANDLERS = {
     "pane-focus": _h_pane_focus,
     "sidebar": _h_sidebar,
     "thinking": _h_thinking,
-    "details": _h_details,
     "collapse-prompts": _h_collapse_prompts,
     "chat-top": _h_chat_top,
     "chat-bottom": _h_chat_bottom,

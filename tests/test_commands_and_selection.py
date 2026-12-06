@@ -573,12 +573,67 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIsNone(app.picker.model)
                     self.assertEqual(app.shortcuts.key_for("model"), "ctrl+n")
 
-                    # Ctrl+R toggles thinking traces (on) and collapse_prompts (off) inversely
+                    # Ctrl+R toggles prompt collapsing and Ctrl+X r toggles thinking independently
                     prev_th = app.show_thinking
+                    prev_cp = app.workspace.focused.collapse_prompts
                     await pilot.press("ctrl+r")
                     await pilot.pause()
+                    self.assertEqual(app.workspace.focused.collapse_prompts, not prev_cp)
+                    self.assertEqual(app.show_thinking, prev_th)
+                    await pilot.press("ctrl+x", "r")
+                    await pilot.pause()
                     self.assertEqual(app.show_thinking, not prev_th)
-                    self.assertEqual(app.workspace.focused.collapse_prompts, not app.show_thinking)
+                    self.assertEqual(app.workspace.focused.collapse_prompts, not prev_cp)
+
+                    # Long user prompts render right-aligned shortcut hint below the prompt strip
+                    from siopechat_backend import MessageRecord
+
+                    from tui.markdown.blocks import render_turn_pair_lines
+
+                    long_u = MessageRecord(
+                        id="u_long",
+                        chat_id="c1",
+                        ordinal=0,
+                        role="user",
+                        text="First line of prompt\nSecond line of prompt",
+                    )
+                    ai_r = MessageRecord(
+                        id="a_r",
+                        chat_id="c1",
+                        ordinal=1,
+                        role="assistant",
+                        text="Answer",
+                    )
+                    rendered_collapsed = render_turn_pair_lines(
+                        0,
+                        long_u,
+                        [ai_r],
+                        50,
+                        app.app_theme,
+                        collapse_prompts=True,
+                        prompt_expand_hint="ctrl+r to expand",
+                        prompt_collapse_hint="ctrl+r to collapse",
+                    )
+                    hint_rows = [
+                        ln.plain for ln in rendered_collapsed if "ctrl+r to expand" in ln.plain
+                    ]
+                    self.assertEqual(len(hint_rows), 1)
+                    self.assertTrue(hint_rows[0].endswith("ctrl+r to expand"))
+                    self.assertEqual(len(hint_rows[0]), 50)
+
+                    rendered_expanded = render_turn_pair_lines(
+                        0,
+                        long_u,
+                        [ai_r],
+                        50,
+                        app.app_theme,
+                        collapse_prompts=False,
+                        prompt_expand_hint="ctrl+r to expand",
+                        prompt_collapse_hint="ctrl+r to collapse",
+                    )
+                    self.assertTrue(
+                        any(ln.plain.endswith("ctrl+r to collapse") for ln in rendered_expanded)
+                    )
 
                     # Ctrl+Left/Right move by word in composer without changing effort
                     app.composer.load_text("hello world")

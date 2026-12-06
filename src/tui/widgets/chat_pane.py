@@ -492,7 +492,8 @@ class ChatPaneView(Vertical):
         has_accounts: bool,
         frame_idx: int = 0,
         spinner: str = "⠋",
-        thinking_key: str = "alt+t",
+        thinking_key: str = "ctrl+x r",
+        prompt_collapse_key: str = "ctrl+r",
     ) -> None:
         """Render current PaneState (start mascot, turns, or ephemeral card cleanly)."""
         self._last_state = state
@@ -585,6 +586,7 @@ class ChatPaneView(Vertical):
             theme.name,
             id(lang),
             thinking_key,
+            prompt_collapse_key,
             pane_w,
             pane_h,
             col_width,
@@ -682,6 +684,8 @@ class ChatPaneView(Vertical):
                     selected=is_sel,
                     collapse_prompts=state.collapse_prompts,
                     show_thinking=self._show_thinking,
+                    thinking_key=thinking_key,
+                    prompt_collapse_key=prompt_collapse_key,
                 )
                 cached = self._turn_cache.get(cache_key)
                 if cached is not None:
@@ -705,6 +709,12 @@ class ChatPaneView(Vertical):
                                 selected=is_sel,
                                 collapse_prompts=state.collapse_prompts,
                                 followed_by_reply=bool(ai_msgs),
+                                prompt_expand_hint=lang.t(
+                                    "prompt_expand", shortcut=prompt_collapse_key
+                                ),
+                                prompt_collapse_hint=lang.t(
+                                    "prompt_collapse", shortcut=prompt_collapse_key
+                                ),
                             )
                         )
                     for a in ai_msgs:
@@ -727,6 +737,10 @@ class ChatPaneView(Vertical):
                         selected=is_sel,
                         collapse_prompts=state.collapse_prompts,
                         followed_by_reply=True,
+                        prompt_expand_hint=lang.t("prompt_expand", shortcut=prompt_collapse_key),
+                        prompt_collapse_hint=lang.t(
+                            "prompt_collapse", shortcut=prompt_collapse_key
+                        ),
                     ),
                     left_pad,
                 )
@@ -751,6 +765,8 @@ class ChatPaneView(Vertical):
                 thinking_label=lang.t("thinking"),
                 expand_hint=lang.t("thinking_expand", shortcut=thinking_key),
                 collapse_hint=lang.t("thinking_collapse", shortcut=thinking_key),
+                prompt_expand_hint=lang.t("prompt_expand", shortcut=prompt_collapse_key),
+                prompt_collapse_hint=lang.t("prompt_collapse", shortcut=prompt_collapse_key),
             )
             indented = indent_lines(turn_lines, left_pad)
             if streaming_here:

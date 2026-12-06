@@ -10,11 +10,13 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Added
 
+- Add right-aligned `prompt_expand` / `prompt_collapse` shortcut hints (`ctrl+r`) immediately below collapsible user prompts in `src/tui/markdown/blocks.py`.
 - Add cross-platform OS locale auto-detection on first startup (`detect_system_locale` in `src/tui/lang/__init__.py` supporting Linux, macOS, and Windows), persisting the initial selection once (`language_initialized`) without overriding subsequent user choices.
 - Add localized notifications (`toast_rate_limited`, `toast_rate_limited_retry`, `toast_chat_rate_limit`, `toast_prompt_too_long`, `toast_account_paused` in `en.json`, `tr.json`, and `ru.json`) for stream `RateLimited`, `ChatRateLimit`, `PromptTooLong`, and `AccountPaused` errors in `src/tui/controllers/stream.py`.
 
 ### Changed
 
+- Separate `collapse-prompts` (`ctrl+r`) and `thinking` (`ctrl+x r`) into independent toggles with dedicated shortcut hints, removing the combined `/details` action.
 - Unify `/copy [response|prompt|think]` into a single command (removing `/copy-response`, `/copy-message`, and `/copy-think`).
 - Unify `/sync` and `/sync [account]` into a single command (removing `/account-sync`), rename `/downloads` to `/download-list`, `/copy-chat` to `/chat-copy`, and `/split*` to `/panel-split*` (`/panel-split`, `/panel-split-h`, `/panel-split-v`), and remove the default `ctrl+x p` binding for `/project-list`.
 - Update `siopechat.rb`, `PKGBUILD`, and `winget.yaml` package manifests to `2.3.0` with verified PyPI sdist and Windows MSI SHA-256 checksums.

@@ -120,6 +120,7 @@ class WorkspaceGrid(Container):
         frame_idx: int,
         spinner: str,
         thinking_key: str,
+        prompt_collapse_key: str = "ctrl+r",
         pane_id: str | None = None,
         animated_only: bool = False,
         skip_widgets: set[object] | None = None,
@@ -149,4 +150,5 @@ class WorkspaceGrid(Container):
                 frame_idx=frame_idx,
                 spinner=spinner,
                 thinking_key=thinking_key,
+                prompt_collapse_key=prompt_collapse_key,
             )

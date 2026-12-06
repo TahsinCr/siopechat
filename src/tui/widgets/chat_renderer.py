@@ -32,6 +32,8 @@ def build_turn_cache_key(
     selected: bool,
     collapse_prompts: bool,
     show_thinking: bool,
+    thinking_key: str = "ctrl+x r",
+    prompt_collapse_key: str = "ctrl+r",
 ) -> tuple[object, ...]:
     return (
         idx,
@@ -44,6 +46,8 @@ def build_turn_cache_key(
         selected,
         collapse_prompts,
         show_thinking,
+        thinking_key,
+        prompt_collapse_key,
     )
 
 
@@ -59,6 +63,10 @@ def precompute_turns_for_pane(
     thinking_label: str,
     expand_hint: str,
     collapse_hint: str,
+    prompt_expand_hint: str = "",
+    prompt_collapse_hint: str = "",
+    thinking_key: str = "ctrl+x r",
+    prompt_collapse_key: str = "ctrl+r",
     indices: list[int] | None = None,
     selected_turn_index: int | None = None,
 ) -> TurnCache:
@@ -79,6 +87,8 @@ def precompute_turns_for_pane(
             selected=is_sel,
             collapse_prompts=collapse_prompts,
             show_thinking=show_thinking,
+            thinking_key=thinking_key,
+            prompt_collapse_key=prompt_collapse_key,
         )
         turn_lines = render_turn_pair_lines(
             idx,
@@ -93,6 +103,8 @@ def precompute_turns_for_pane(
             thinking_label=thinking_label,
             expand_hint=expand_hint,
             collapse_hint=collapse_hint,
+            prompt_expand_hint=prompt_expand_hint,
+            prompt_collapse_hint=prompt_collapse_hint,
         )
         cache[key] = (u_msg, ai_msgs, indent_lines(turn_lines, left_pad))
     return cache

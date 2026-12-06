@@ -359,12 +359,16 @@ class SiopeApp(App[None]):
             frame_idx=self._frame_idx,
             spinner=spinner,
             thinking_key=self._thinking_shortcut(),
+            prompt_collapse_key=self._prompt_collapse_shortcut(),
             animated_only=True,
             skip_widgets=set(self.screen.selections) if self.screen.selections else None,
         )
 
     def _thinking_shortcut(self) -> str:
-        return self.shortcuts.key_for("details") or self.shortcuts.key_for("thinking") or "ctrl+r"
+        return self.shortcuts.key_for("thinking") or "ctrl+x r"
+
+    def _prompt_collapse_shortcut(self) -> str:
+        return self.shortcuts.key_for("collapse-prompts") or "ctrl+r"
 
     def sync_ui(self, *, pane_id: str | None = None) -> None:
         """Update affected chat panes and the focused pane's controls."""
@@ -374,6 +378,7 @@ class SiopeApp(App[None]):
             frame_idx=self._frame_idx,
             spinner=_SPINNER[self._frame_idx % len(_SPINNER)],
             thinking_key=self._thinking_shortcut(),
+            prompt_collapse_key=self._prompt_collapse_shortcut(),
             pane_id=pane_id,
         )
         if pane_id is None or pane_id == self.workspace.focused_id:
@@ -425,9 +430,12 @@ class SiopeApp(App[None]):
         if not turns:
             return False
         t_key = self._thinking_shortcut()
+        p_key = self._prompt_collapse_shortcut()
         th_label = self.lang.t("thinking")
         ex_hint = self.lang.t("thinking_expand", shortcut=t_key)
         co_hint = self.lang.t("thinking_collapse", shortcut=t_key)
+        p_ex_hint = self.lang.t("prompt_expand", shortcut=p_key)
+        p_co_hint = self.lang.t("prompt_collapse", shortcut=p_key)
 
         ordered_indices = list(range(len(turns) - 1, -1, -1))
         if anchor_override is not None:
@@ -453,6 +461,8 @@ class SiopeApp(App[None]):
                 selected=pane.selected_turn_index == idx,
                 collapse_prompts=pane.collapse_prompts,
                 show_thinking=self.show_thinking,
+                thinking_key=t_key,
+                prompt_collapse_key=p_key,
             )
             if key not in view._turn_cache:
                 uncached_indices.append(idx)
@@ -477,6 +487,10 @@ class SiopeApp(App[None]):
             thinking_label=th_label,
             expand_hint=ex_hint,
             collapse_hint=co_hint,
+            prompt_expand_hint=p_ex_hint,
+            prompt_collapse_hint=p_co_hint,
+            thinking_key=t_key,
+            prompt_collapse_key=p_key,
             indices=uncached_indices,
             selected_turn_index=pane.selected_turn_index,
         )
@@ -686,11 +700,6 @@ class SiopeApp(App[None]):
 
     async def action_toggle_thinking(self) -> None:
         await self._apply_show_thinking(not self.show_thinking)
-
-    async def action_toggle_details(self) -> None:
-        new_show = not self.show_thinking
-        self.workspace.focused.collapse_prompts = not new_show
-        await self._apply_show_thinking(new_show)
 
     async def set_theme_name(self, name: str) -> None:
         theme, err = load_theme(name, extra_dirs=self._theme_dirs)
