@@ -26,6 +26,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Fixed
 
+- Preserve `-np` and `-p:<provider>` filter flags in `/chat-open` and `/project-chat-open` completion payloads and exclude them from `should_auto_execute_arg_payload` argument counting so duplicate titles across providers resolve accurately and two-step project chat selection does not auto-execute early.
 - Exit turn selection mode automatically after executing `/copy` (matching `/edit` and `/branch`) instead of leaving `selected_turn_index` active.
 - Drain all deferred off-thread turn precompute batches, reset `_defer_uncached_turns` on chat switch, render user prompts properly in deferred fallback, and wrap deferred lines to column width so replies/prompts are never clipped or left stuck without a scrollbar.
 

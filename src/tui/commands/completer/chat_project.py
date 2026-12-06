@@ -118,9 +118,19 @@ async def _complete_artifact(ctx: ArgCtx) -> PickerModel | None:
     return ctx.make_picker(f"/{ctx.cmd_name} options", filter_candidates(ctx, cands))
 
 
+def _format_filter_prefix(*, no_project: bool = False, provider: str | None = None) -> str:
+    flags: list[str] = []
+    if no_project:
+        flags.append("-np")
+    if provider:
+        flags.append(f"-p:{provider}")
+    return f"{' '.join(flags)} " if flags else ""
+
+
 async def _complete_chat_open(ctx: ArgCtx) -> PickerModel | None:
     all_tokens = [*ctx.prefix_tokens, *([ctx.raw_q] if ctx.raw_q else [])]
     no_project, provider, terms = parse_chat_open_filters(all_tokens)
+    flag_prefix = _format_filter_prefix(no_project=no_project, provider=provider)
     chats = await ctx.app.completion_cache.get_all_chats(
         ctx.app.backend, limit_per_account=5000, prefer_account=ctx.pane.account_key
     )
@@ -153,7 +163,7 @@ async def _complete_chat_open(ctx: ArgCtx) -> PickerModel | None:
                 label=ch.title,
                 detail=detail,
                 active=(ch.id == ctx.pane.chat_id),
-                payload=f"/chat-open {quote_backtick(ch.title)}",
+                payload=f"/chat-open {flag_prefix}{quote_backtick(ch.title)}",
             )
         )
     return ctx.make_picker(ctx.app.lang.t("picker_chat_open_hint"), items, limit=None)
@@ -167,6 +177,7 @@ async def _complete_project_chat_open(ctx: ArgCtx) -> PickerModel | None:
     _, _, non_flag_prefix = parse_chat_open_filters(ctx.prefix_tokens)
     all_tokens = [*ctx.prefix_tokens, *([ctx.raw_q] if ctx.raw_q else [])]
     _, provider, terms = parse_chat_open_filters(all_tokens)
+    flag_prefix = _format_filter_prefix(provider=provider)
 
     if not non_flag_prefix:
         items = []
@@ -182,14 +193,19 @@ async def _complete_project_chat_open(ctx: ArgCtx) -> PickerModel | None:
                     id=p.id,
                     label=p.name,
                     detail=f"{p.account_key} · {p.id}" if multi_acc else p.id,
-                    payload=f"/project-chat-open {quote_backtick(p.name)}",
+                    payload=f"/project-chat-open {flag_prefix}{quote_backtick(p.name)}",
                 )
             )
         return ctx.make_picker(ctx.app.lang.t("picker_project_chat_open_hint"), items, limit=None)
 
     proj_target = non_flag_prefix[0]
     proj = next(
-        (p for p in projs if p.id == proj_target or p.name.lower() == proj_target.lower()),
+        (
+            p
+            for p in projs
+            if (not provider or p.account_key.split(":", 1)[0].lower().startswith(provider))
+            and (p.id == proj_target or p.name.lower() == proj_target.lower())
+        ),
         None,
     )
     if proj is None:
@@ -213,7 +229,8 @@ async def _complete_project_chat_open(ctx: ArgCtx) -> PickerModel | None:
                 detail=f"{proj.account_key} · {ch.id}" if multi_acc else ch.id,
                 active=(ch.id == ctx.pane.chat_id),
                 payload=(
-                    f"/project-chat-open {quote_backtick(proj.name)} {quote_backtick(ch.title)}"
+                    f"/project-chat-open {flag_prefix}{quote_backtick(proj.name)} "
+                    f"{quote_backtick(ch.title)}"
                 ),
             )
         )

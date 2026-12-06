@@ -1012,10 +1012,28 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     assert pco_gpt is not None
                     self.assertTrue(any(o.label == "Remote Workspace" for o in pco_gpt.items))
 
+                    from tui.commands.completer.core import should_auto_execute_arg_payload
                     from tui.commands.registry import COMMAND_BY_NAME
 
                     self.assertNotIn("settings", COMMAND_BY_NAME)
                     self.assertNotIn("general", COMMAND_BY_NAME)
+                    self.assertIn("-p:claude", claude_chats.items[0].payload)
+                    self.assertIn("-np -p:chatgpt", filtered_gpt.items[0].payload)
+                    self.assertIn("-p:chatgpt", pco_gpt.items[0].payload)
+                    self.assertFalse(
+                        should_auto_execute_arg_payload(
+                            "/project-chat-open -p:chatgpt `Remote Workspace`"
+                        )
+                    )
+                    self.assertTrue(
+                        should_auto_execute_arg_payload(
+                            "/project-chat-open -p:chatgpt `Remote Workspace` `Proj Thread`"
+                        )
+                    )
+                    self.assertFalse(should_auto_execute_arg_payload("/chat-open -np -p:chatgpt"))
+                    self.assertTrue(
+                        should_auto_execute_arg_payload("/chat-open -np -p:chatgpt `Modelled Chat`")
+                    )
 
                     # Opening chat with response selects response's model/effort
                     await execute_command(app, '/chat-open "Modelled Chat"')

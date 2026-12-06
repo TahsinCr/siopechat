@@ -279,6 +279,8 @@ def should_auto_execute_arg_payload(payload: str, *, opt_id: str = "") -> bool:
     args = tokens[1:]
     if cmd in {"attach", "project-attach", "account-add"} and payload.endswith("/"):
         return False
+    if cmd in {"chat-open", "project-chat-open"}:
+        args = [a for a in args if a.lower() != "-np" and not a.lower().startswith("-p:")]
     cmd_def = COMMAND_BY_NAME.get(cmd)
     required = max(1, cmd_def.min_args) if cmd_def is not None else 1
     return len(args) >= required
