@@ -97,6 +97,7 @@ class SiopeApp(App[None]):
         self._dismissed_ac_text: str | None = None
         self._shortcut_capture: dict[str, str | None] | None = None
         self._chord_prefix: str | None = None
+        self._swap_source_pane_id: str | None = None
         self._capture_chord_pending: bool = False
         self._picker_task: asyncio.Task[None] | None = None
         self._event_sub: Any = None
@@ -574,6 +575,7 @@ class SiopeApp(App[None]):
             )
 
     async def split_focused(self, direction: Literal["h", "v"]) -> None:
+        self._swap_source_pane_id = None
         async with self._layout_lock:
             w, h = self._workspace_dimensions()
             new_pane, err = self.workspace.split(direction, w, h)
@@ -583,7 +585,52 @@ class SiopeApp(App[None]):
             rects = self.workspace.root.compute_rects(0, 0, w, h)
             await self._rebuild_panes_with_rects(rects)
 
+    async def swap_panes_by_index(self, idx_a: int, idx_b: int) -> None:
+        self._swap_source_pane_id = None
+        async with self._layout_lock:
+            ids = self.workspace.pane_ids()
+            if not (0 <= idx_a < len(ids) and 0 <= idx_b < len(ids)):
+                self.notify_toast(f"Pane index out of range (0..{max(0, len(ids) - 1)}).")
+                return
+            if idx_a == idx_b:
+                self.sync_ui()
+                return
+            source_pid = ids[idx_a]
+            target_pid = ids[idx_b]
+            if not self.workspace.swap_pane_ids(source_pid, target_pid):
+                return
+            self.workspace.focused_id = source_pid
+            w, h = self._workspace_dimensions()
+            rects = self.workspace.root.compute_rects(0, 0, w, h)
+            await self._rebuild_panes_with_rects(rects)
+            self.notify_toast(self.lang.t("toast_panel_swapped", a=idx_a, b=idx_b))
+
+    async def complete_pane_swap(self, target_pane_id: str) -> None:
+        source_pid = self._swap_source_pane_id
+        self._swap_source_pane_id = None
+        if (
+            not source_pid
+            or source_pid == target_pane_id
+            or source_pid not in self.workspace.panes
+            or target_pane_id not in self.workspace.panes
+        ):
+            self.sync_ui()
+            return
+        async with self._layout_lock:
+            ids = self.workspace.pane_ids()
+            idx_a = ids.index(source_pid) if source_pid in ids else 0
+            idx_b = ids.index(target_pane_id) if target_pane_id in ids else 0
+            if not self.workspace.swap_pane_ids(source_pid, target_pane_id):
+                self.sync_ui()
+                return
+            self.workspace.focused_id = source_pid
+            w, h = self._workspace_dimensions()
+            rects = self.workspace.root.compute_rects(0, 0, w, h)
+            await self._rebuild_panes_with_rects(rects)
+            self.notify_toast(self.lang.t("toast_panel_swapped", a=idx_a, b=idx_b))
+
     async def close_focused_pane(self) -> None:
+        self._swap_source_pane_id = None
         async with self._layout_lock:
             cur_id = self.workspace.focused_id
             removed = self.workspace.close_pane(cur_id)
@@ -634,13 +681,20 @@ class SiopeApp(App[None]):
         self.top_rule.set_class(pane.streaming or self.picker.model is not None, "focused")
         self.streaming_bar.sync_stream(pane, frame_idx=self._frame_idx, spinner=spinner, width=cols)
         ids = self.workspace.pane_ids()
-        focused_pos = (ids.index(pane.pane_id) + 1) if pane.pane_id in ids else 1
+        focused_pos = ids.index(pane.pane_id) if pane.pane_id in ids else 0
+        swap_idx: int | None = None
+        if self._swap_source_pane_id is not None:
+            if self._swap_source_pane_id in ids:
+                swap_idx = ids.index(self._swap_source_pane_id)
+            else:
+                self._swap_source_pane_id = None
         self.status_bar.sync_status(
             pane,
             pane_count=len(ids),
             focused_idx=focused_pos,
             width=cols,
             chord_prefix=self._chord_prefix,
+            swap_source_idx=swap_idx,
         )
 
     async def on_resize(self, event: events.Resize) -> None:
@@ -663,6 +717,8 @@ class SiopeApp(App[None]):
         w, h = self._workspace_dimensions()
         closed = self.workspace.enforce_bounds(w, h)
         if closed:
+            if self._swap_source_pane_id not in self.workspace.panes:
+                self._swap_source_pane_id = None
             for removed in closed:
                 removed.cancel_background_tasks()
                 if removed.chat_id and not self.streams.is_pane_streaming(removed):
@@ -672,6 +728,15 @@ class SiopeApp(App[None]):
 
     async def on_chat_pane_view_pane_clicked(self, event: ChatPaneView.PaneClicked) -> None:
         if self.screen.get_selected_text():
+            return
+        if self._swap_source_pane_id is not None:
+            if event.pane_id in self.workspace.panes and event.pane_id != self._swap_source_pane_id:
+                await self.complete_pane_swap(event.pane_id)
+            else:
+                self._swap_source_pane_id = None
+                self.sync_ui()
+                self.notify_toast(self.lang.t("toast_panel_swap_cancelled"))
+            self.composer.focus()
             return
         if event.pane_id in self.workspace.panes:
             if self.workspace.focused_id != event.pane_id:

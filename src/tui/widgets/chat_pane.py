@@ -488,7 +488,7 @@ class ChatPaneView(Vertical):
         *,
         is_focused: bool,
         multi_pane: bool,
-        pane_index: int = 1,
+        pane_index: int = 0,
         has_accounts: bool,
         frame_idx: int = 0,
         spinner: str = "⠋",

@@ -12,7 +12,7 @@ from .chat_pane import ChatPaneView
 
 
 class WorkspaceGrid(Container):
-    """Renders arbitrary nested horizontal/vertical splits up to MAX_PANES=9."""
+    """Renders arbitrary nested horizontal/vertical splits up to MAX_PANES=10."""
 
     def __init__(self) -> None:
         Container.__init__(self, id="workspace")
@@ -128,7 +128,7 @@ class WorkspaceGrid(Container):
         """Sync all views or restrict a frame to panes that can have changed."""
         ids = workspace.pane_ids()
         multi = len(ids) > 1
-        for index, pid in enumerate(ids, 1):
+        for index, pid in enumerate(ids, 0):
             if pane_id is not None and pid != pane_id:
                 continue
             view = self.pane_views.get(pid)

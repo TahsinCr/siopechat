@@ -1,4 +1,4 @@
-"""Split-pane tree (max 9), pane state, background StreamManager, and session layout store."""
+"""Split-pane tree (max 10), pane state, background StreamManager, and session layout store."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import orjson
 from flowcoord import AsyncTaskScope
 from siopechat_backend import ChatSummary, MessageRecord, StreamUpdate
 
-MAX_PANES = 9
+MAX_PANES = 10
 MIN_PANE_WIDTH = 34
 MIN_PANE_HEIGHT = 10
 SIDEBAR_TARGET_WIDTH = 38
@@ -265,6 +265,16 @@ class SplitNode:
             child.split_leaf(target_pane_id, direction, new_pane_id) for child in self.children
         )
 
+    def swap_leaves(self, pane_a: str, pane_b: str) -> None:
+        if self.kind == "leaf":
+            if self.pane_id == pane_a:
+                self.pane_id = pane_b
+            elif self.pane_id == pane_b:
+                self.pane_id = pane_a
+            return
+        for child in self.children:
+            child.swap_leaves(pane_a, pane_b)
+
     def remove_leaf(self, target_pane_id: str) -> SplitNode | None:
         if self.kind == "leaf":
             return None if self.pane_id == target_pane_id else self
@@ -445,13 +455,24 @@ class WorkspaceManager:
             closed.append(removed)
         return closed
 
-    def focus_index(self, one_based: int) -> bool:
+    def focus_index(self, zero_based: int) -> bool:
         leaves = self.root.leaves()
-        idx = one_based - 1
-        if 0 <= idx < len(leaves):
-            self.focused_id = leaves[idx]
+        if 0 <= zero_based < len(leaves):
+            self.focused_id = leaves[zero_based]
             return True
         return False
+
+    def swap_pane_ids(self, pane_a: str, pane_b: str) -> bool:
+        if pane_a == pane_b or pane_a not in self.panes or pane_b not in self.panes:
+            return False
+        self.root.swap_leaves(pane_a, pane_b)
+        return True
+
+    def swap_indices(self, idx_a: int, idx_b: int) -> bool:
+        leaves = self.root.leaves()
+        if not (0 <= idx_a < len(leaves) and 0 <= idx_b < len(leaves)):
+            return False
+        return self.swap_pane_ids(leaves[idx_a], leaves[idx_b])
 
     def focus_cycle(self, delta: int) -> bool:
         leaves = self.root.leaves()
@@ -461,23 +482,24 @@ class WorkspaceManager:
         self.focused_id = leaves[(cur_idx + delta) % len(leaves)]
         return True
 
-    def focus_direction(
+    def pane_id_in_direction(
         self,
+        source_pane_id: str,
         direction: Literal["left", "right", "up", "down"],
         workspace_w: int,
         workspace_h: int,
-    ) -> bool:
-        """Navigate 2D grid geometrically using pane center coordinates."""
+    ) -> str | None:
+        """Find the nearest neighbor pane geometrically using pane center coordinates."""
         rects = self.root.compute_rects(0, 0, workspace_w, workspace_h)
-        cur = rects.get(self.focused_id)
+        cur = rects.get(source_pane_id)
         if cur is None or len(rects) <= 1:
-            return False
+            return None
         cx = cur[0] + cur[2] / 2.0
         cy = cur[1] + cur[3] / 2.0
         best_id: str | None = None
         best_score = float("inf")
         for pid, (x, y, w, h) in rects.items():
-            if pid == self.focused_id:
+            if pid == source_pane_id:
                 continue
             tx = x + w / 2.0
             ty = y + h / 2.0
@@ -497,6 +519,16 @@ class WorkspaceManager:
             if score < best_score:
                 best_score = score
                 best_id = pid
+        return best_id
+
+    def focus_direction(
+        self,
+        direction: Literal["left", "right", "up", "down"],
+        workspace_w: int,
+        workspace_h: int,
+    ) -> bool:
+        """Navigate 2D grid geometrically using pane center coordinates."""
+        best_id = self.pane_id_in_direction(self.focused_id, direction, workspace_w, workspace_h)
         if best_id is not None:
             self.focused_id = best_id
             return True

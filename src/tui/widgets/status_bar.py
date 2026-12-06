@@ -107,6 +107,7 @@ class StatusBarWidget(Static):
         focused_idx: int,
         width: int = 80,
         chord_prefix: str | None = None,
+        swap_source_idx: int | None = None,
     ) -> None:
         theme = self._app_theme
         lang = self._lang
@@ -138,6 +139,11 @@ class StatusBarWidget(Static):
         if chord_prefix:
             bar.append(
                 f"   {chord_prefix} → …",
+                style=rich_style(theme.accent_bright, bold=True),
+            )
+        elif swap_source_idx is not None:
+            bar.append(
+                f"   {lang.t('panel_swap_badge', index=swap_source_idx)}",
                 style=rich_style(theme.accent_bright, bold=True),
             )
         elif state.editing_turn_index is not None:

@@ -44,14 +44,50 @@ class ActionsController:
         if bound == "effort_cycle":
             app._spawn_bg(self.step_effort(cycle=True, delta=1))
             return
+        if bound == "pane_swap":
+            ids = app.workspace.pane_ids()
+            if len(ids) < 2:
+                app.notify_toast(app.lang.t("toast_panel_swap_need_two"))
+                return
+            if app._swap_source_pane_id is not None:
+                app._swap_source_pane_id = None
+                app.sync_ui()
+                app.notify_toast(app.lang.t("toast_panel_swap_cancelled"))
+                return
+            src_id = app.workspace.focused_id
+            app._swap_source_pane_id = src_id
+            src_idx = ids.index(src_id) if src_id in ids else 0
+            app.notify_toast(app.lang.t("toast_panel_swap_select", index=src_idx))
+            return
         if bound.startswith("pane_index:"):
             idx = int(bound.split(":", 1)[1])
+            if app._swap_source_pane_id is not None:
+                ids = app.workspace.pane_ids()
+                if 0 <= idx < len(ids):
+                    target_pid = ids[idx]
+                    if target_pid == app._swap_source_pane_id:
+                        app._swap_source_pane_id = None
+                        app.sync_ui()
+                        app.notify_toast(app.lang.t("toast_panel_swap_cancelled"))
+                    else:
+                        app._spawn_bg(app.complete_pane_swap(target_pid))
+                return
             if app.workspace.focus_index(idx):
                 app.sync_ui()
             return
         if bound.startswith("pane_dir:"):
             d = bound.split(":", 1)[1]
             w, h = app._workspace_dimensions()
+            if app._swap_source_pane_id is not None:
+                target_pid = app.workspace.pane_id_in_direction(
+                    app._swap_source_pane_id,
+                    d,
+                    w,
+                    h,  # type: ignore[arg-type]
+                )
+                if target_pid is not None:
+                    app._spawn_bg(app.complete_pane_swap(target_pid))
+                return
             if app.workspace.focus_direction(d, w, h):  # type: ignore[arg-type]
                 app.sync_ui()
             return
@@ -271,6 +307,11 @@ class ActionsController:
         app = self.app
         pane = app.workspace.focused
         now = time.monotonic()
+        if app._swap_source_pane_id is not None:
+            app._swap_source_pane_id = None
+            app.sync_ui()
+            app.notify_toast(app.lang.t("toast_panel_swap_cancelled"))
+            return True
         if app.picker.model is not None:
             app.pickers.handle_picker_key("escape")
             return True

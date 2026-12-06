@@ -10,6 +10,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Added
 
+- Add `/panel-move <index> [index2]` command and locked `ctrl+x s` interactive panel-swap mode (keeping the active pane highlighted until target selection or `Esc`), raise `MAX_PANES` from `9` to `10`, and switch panel indexing & `ctrl+x 0..9` focus shortcuts to 0-based numbering.
 - Add right-aligned `prompt_expand` / `prompt_collapse` shortcut hints (`ctrl+r`) immediately below collapsible user prompts in `src/tui/markdown/blocks.py`.
 - Add cross-platform OS locale auto-detection on first startup (`detect_system_locale` in `src/tui/lang/__init__.py` supporting Linux, macOS, and Windows), persisting the initial selection once (`language_initialized`) without overriding subsequent user choices.
 - Add localized notifications (`toast_rate_limited`, `toast_rate_limited_retry`, `toast_chat_rate_limit`, `toast_prompt_too_long`, `toast_account_paused` in `en.json`, `tr.json`, and `ru.json`) for stream `RateLimited`, `ChatRateLimit`, `PromptTooLong`, and `AccountPaused` errors in `src/tui/controllers/stream.py`.

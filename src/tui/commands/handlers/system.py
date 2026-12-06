@@ -153,17 +153,41 @@ async def _h_pane_close(app: SiopeApp, _pane: PaneState, _cmd: str, _args: list[
 
 async def _h_pane_focus(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
     if not args:
-        app.notify_toast("Usage: /pane-focus <1..9>")
+        app.notify_toast("Usage: /pane-focus <0..9>")
         return
     try:
         idx = int(args[0])
     except ValueError:
-        app.notify_toast("Usage: /pane-focus <1..9>")
+        app.notify_toast("Usage: /pane-focus <0..9>")
         return
     if app.workspace.focus_index(idx):
         app.sync_ui()
     else:
         app.notify_toast(f"Pane #{idx} does not exist.")
+
+
+async def _h_panel_move(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
+    ids = app.workspace.pane_ids()
+    if len(ids) < 2:
+        app.notify_toast(app.lang.t("toast_panel_swap_need_two"))
+        return
+    if not args or len(args) > 2:
+        app.notify_toast("Usage: /panel-move <index> [index2]")
+        return
+    try:
+        indices = [int(a) for a in args]
+    except ValueError:
+        app.notify_toast("Usage: /panel-move <index> [index2]")
+        return
+    if len(indices) == 1:
+        cur_idx = ids.index(app.workspace.focused_id) if app.workspace.focused_id in ids else 0
+        idx_a, idx_b = cur_idx, indices[0]
+    else:
+        idx_a, idx_b = indices[0], indices[1]
+    if not (0 <= idx_a < len(ids) and 0 <= idx_b < len(ids)):
+        app.notify_toast(f"Pane index out of range (0..{len(ids) - 1}).")
+        return
+    await app.swap_panes_by_index(idx_a, idx_b)
 
 
 async def _h_sidebar(app: SiopeApp, _pane: PaneState, _cmd: str, _args: list[str]) -> None:
@@ -430,6 +454,7 @@ SYSTEM_HANDLERS = {
     "panel-split": _h_split,
     "panel-split-h": _h_split,
     "panel-split-v": _h_split,
+    "panel-move": _h_panel_move,
     "pane-close": _h_pane_close,
     "pane-focus": _h_pane_focus,
     "sidebar": _h_sidebar,

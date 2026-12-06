@@ -1,4 +1,4 @@
-"""Tests for 2D split panes (max 9), min-size eviction, sidebar, background streams, and session restore."""
+"""Tests for 2D split panes (max 10), min-size eviction, sidebar, background streams, and session restore."""
 
 from __future__ import annotations
 
@@ -104,19 +104,19 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_workspace_split_limits_and_newest_first_eviction(self) -> None:
         mgr = WorkspaceManager()
-        # 9 panes cap enforcement on large screen
-        for i in range(8):
-            pane, err = mgr.split("h" if i % 2 == 0 else "v", 640, 200)
+        # 10 panes cap enforcement on large screen
+        for i in range(9):
+            pane, err = mgr.split("h" if i % 2 == 0 else "v", 1280, 400)
             self.assertIsNotNone(pane, err)
-        self.assertEqual(len(mgr.panes), 9)
-        tenth, err = mgr.split("h", 640, 200)
-        self.assertIsNone(tenth)
-        self.assertIn("9", err)
+        self.assertEqual(len(mgr.panes), 10)
+        eleventh, err = mgr.split("h", 1280, 400)
+        self.assertIsNone(eleventh)
+        self.assertIn("10", err)
 
         # Cramping workspace shrinks newest-opened panes down cleanly
         closed = mgr.enforce_bounds(80, 24)
         self.assertGreater(len(closed), 0)
-        self.assertEqual(closed[0].created_seq, 9)
+        self.assertEqual(closed[0].created_seq, 10)
 
     async def test_app_split_sidebar_single_chat_background_stream_and_restore(self) -> None:
         registry = FakeProviderRegistry(stream_delay=0.02, wait_delay=0.02)

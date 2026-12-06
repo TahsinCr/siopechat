@@ -253,8 +253,8 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(app.workspace.focused.model, "gpt-5")
                     self.assertEqual(app.workspace.focused.effort, "medium")
 
-                    # /pane-focus 1 has 2 messages from chat -> /model shows ONLY that provider's models!
-                    await execute_command(app, "/pane-focus 1")
+                    # /pane-focus 0 has 2 messages from chat -> /model shows ONLY that provider's models!
+                    await execute_command(app, "/pane-focus 0")
                     self.assertGreater(len(app.workspace.focused.messages), 0)
                     await execute_command(app, "/model")
                     assert app.picker.model is not None
@@ -399,8 +399,8 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
         mgr.reset_defaults()
         self.assertEqual(mgr.action_to_key, DEFAULT_ALL_SHORTCUTS)
         self.assertEqual(mgr.action_for_key("ctrl+b"), "sidebar")
-        # Locked system, F1/F2, ctrl+x 1..9 pane-index, and alt+dir shortcuts cannot be overwritten
-        for locked_key in ("ctrl+x 1", "f1", "f2", "alt+left"):
+        # Locked system, F1/F2, ctrl+x 0..9 pane-index, ctrl+x s swap, and alt+dir cannot be overwritten
+        for locked_key in ("ctrl+x 0", "ctrl+x s", "f1", "f2", "alt+left"):
             ok_locked, _ = mgr.assign("sidebar", locked_key)
             self.assertFalse(ok_locked)
         # Only ctrl+x <key> combos are allowed; other chord prefixes are rejected
@@ -426,9 +426,10 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
         ok_conflict, msg_conflict = mgr.assign("sidebar", "ctrl+n")
         self.assertFalse(ok_conflict)
         self.assertIn("model", msg_conflict)
-        # ctrl+x 1..9 fallback maps to pane_index:1..9
-        self.assertEqual(locked_action_for_key("ctrl+x 1"), "pane_index:1")
-        self.assertEqual(locked_action_for_key("ctrl+x 2"), "pane_index:2")
+        # ctrl+x 0..9 fallback maps to pane_index:0..9 and ctrl+x s maps to pane_swap
+        self.assertEqual(locked_action_for_key("ctrl+x 0"), "pane_index:0")
+        self.assertEqual(locked_action_for_key("ctrl+x 9"), "pane_index:9")
+        self.assertEqual(locked_action_for_key("ctrl+x s"), "pane_swap")
         # LanguageBundle.t(msg_key, /, **fmt) must accept key= formatting param
         tr_bundle = load_language("tr")
         self.assertIn("ctrl+z", tr_bundle.t("shortcut_bound_toast", action="sidebar", key="ctrl+z"))
@@ -522,7 +523,7 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIsNotNone(app.picker.model)
                     assert app.picker.model is not None
                     locked_opts = [o for o in app.picker.model.items if o.disabled]
-                    self.assertTrue(any("ctrl+x 1..9" in o.label for o in locked_opts))
+                    self.assertTrue(any("ctrl+x 0..9" in o.label for o in locked_opts))
                     self.assertTrue(any("ctrl+x" in o.label for o in locked_opts))
                     self.assertTrue(any(o.id == "model" for o in app.picker.model.items))
                     app.picker.show_model(None)
@@ -534,7 +535,7 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     assert sc_card is not None
                     self.assertEqual(sc_card.kind, "help")
                     self.assertNotIn("[locked]", sc_card.body)
-                    self.assertIn("ctrl+x 1..9", sc_card.body)
+                    self.assertIn("ctrl+x 0..9", sc_card.body)
                     self.assertIn("/model", sc_card.body)
                     self.assertIn("/sidebar", sc_card.body)
 
@@ -550,7 +551,7 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     tr_card = app.workspace.focused.ephemeral_card
                     assert tr_card is not None
                     self.assertIn("Klavye Kısayolları", tr_card.body)
-                    self.assertIn("ctrl+x 1..9", tr_card.body)
+                    self.assertIn("ctrl+x 0..9", tr_card.body)
                     self.assertIn("/shortcut-edit", tr_card.body)
                     await execute_command(app, "/lang en")
 
@@ -643,17 +644,43 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertLess(app.composer.cursor_offset_index(), len("hello world"))
                     app.composer.load_text("")
 
-                    # Ctrl+X h splits horizontally, Ctrl+X 1 / Ctrl+X 2 switch panes, Ctrl+X w closes
+                    # Ctrl+X h splits horizontally, Ctrl+X 0 / Ctrl+X 1 switch panes,
+                    # /panel-move & ctrl+x s swap panels, Esc cancels swap, Ctrl+X w closes
                     await pilot.press("ctrl+x", "h")
                     await pilot.pause()
                     pane_ids = app.workspace.pane_ids()
                     self.assertEqual(len(pane_ids), 2)
-                    await pilot.press("ctrl+x", "1")
+                    await pilot.press("ctrl+x", "0")
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused_id, pane_ids[0])
-                    await pilot.press("ctrl+x", "2")
+                    await pilot.press("ctrl+x", "1")
                     await pilot.pause()
                     self.assertEqual(app.workspace.focused_id, pane_ids[1])
+
+                    # /panel-move 0 1 swaps panes and keeps source pane focused
+                    await execute_command(app, "/panel-move 0 1")
+                    await pilot.pause()
+                    self.assertEqual(app.workspace.pane_ids(), [pane_ids[1], pane_ids[0]])
+                    self.assertEqual(app.workspace.focused_id, pane_ids[0])
+
+                    # ctrl+x s enters swap mode (keeps active pane focused), Esc cancels cleanly
+                    await pilot.press("ctrl+x", "s")
+                    await pilot.pause()
+                    self.assertEqual(app._swap_source_pane_id, pane_ids[0])
+                    self.assertEqual(app.workspace.focused_id, pane_ids[0])
+                    await pilot.press("escape")
+                    await pilot.pause()
+                    self.assertIsNone(app._swap_source_pane_id)
+
+                    # ctrl+x s followed by ctrl+x 0 swaps pane #1 (focused) with pane #0
+                    await pilot.press("ctrl+x", "s")
+                    await pilot.pause()
+                    await pilot.press("ctrl+x", "0")
+                    await pilot.pause(0.05)
+                    self.assertIsNone(app._swap_source_pane_id)
+                    self.assertEqual(app.workspace.pane_ids(), pane_ids)
+                    self.assertEqual(app.workspace.focused_id, pane_ids[0])
+
                     await pilot.press("ctrl+x", "w")
                     await pilot.pause()
                     self.assertEqual(len(app.workspace.panes), 1)
@@ -665,7 +692,7 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.press("f2")
                     await pilot.pause()
                     assert app.workspace.focused.ephemeral_card is not None
-                    self.assertIn("ctrl+x 1..9", app.workspace.focused.ephemeral_card.body)
+                    self.assertIn("ctrl+x 0..9", app.workspace.focused.ephemeral_card.body)
                     await pilot.press("f3")
                     await pilot.pause()
                     assert app.workspace.focused.ephemeral_card is not None

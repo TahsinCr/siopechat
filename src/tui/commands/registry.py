@@ -236,11 +236,12 @@ COMMANDS: tuple[CommandDef, ...] = (
     ),
     CommandDef(
         "panel-split",
-        children=("panel-split-h", "panel-split-v", "pane-close", "pane-focus"),
+        children=("panel-split-h", "panel-split-v", "panel-move", "pane-close", "pane-focus"),
         fixed_args=("h", "v"),
     ),
     CommandDef("panel-split-h", parent="panel-split"),
     CommandDef("panel-split-v", parent="panel-split"),
+    CommandDef("panel-move", parent="panel-split", requires_args=True, min_args=1),
     CommandDef("pane-close", parent="panel-split"),
     CommandDef("pane-focus", parent="panel-split", requires_args=True, min_args=1),
     CommandDef("sidebar"),

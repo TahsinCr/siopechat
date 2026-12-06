@@ -330,10 +330,11 @@ async def _complete_select(ctx: ArgCtx) -> PickerModel | None:
 
 
 async def _complete_pane_focus(ctx: ArgCtx) -> PickerModel | None:
-    if ctx.arg_index != 0:
+    max_arg = 1 if ctx.cmd == "panel-move" else 0
+    if ctx.arg_index > max_arg:
         return None
-    cands = [(str(i), f"Pane #{i}", False) for i in range(1, len(ctx.app.workspace.pane_ids()) + 1)]
-    return ctx.make_picker("/pane-focus options", filter_candidates(ctx, cands))
+    cands = [(str(i), f"Pane #{i}", False) for i in range(len(ctx.app.workspace.pane_ids()))]
+    return ctx.make_picker(f"/{ctx.cmd} options", filter_candidates(ctx, cands))
 
 
 async def _complete_shortcut_edit(ctx: ArgCtx) -> PickerModel | None:
@@ -382,6 +383,7 @@ ACCOUNT_SYSTEM_COMPLETERS: dict[str, ArgCompleter] = {
     "search": _complete_search,
     "select": _complete_select,
     "pane-focus": _complete_pane_focus,
+    "panel-move": _complete_pane_focus,
     "shortcut-edit": _complete_shortcut_edit,
     "tag-remove": _complete_tag_remove,
 }
