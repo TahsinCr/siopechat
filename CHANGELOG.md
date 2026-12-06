@@ -10,6 +10,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Added
 
+- Add cross-platform OS locale auto-detection on first startup (`detect_system_locale` in `src/tui/lang/__init__.py` supporting Linux, macOS, and Windows), persisting the initial selection once (`language_initialized`) without overriding subsequent user choices.
 - Add localized notifications (`toast_rate_limited`, `toast_rate_limited_retry`, `toast_chat_rate_limit`, `toast_prompt_too_long`, `toast_account_paused` in `en.json`, `tr.json`, and `ru.json`) for stream `RateLimited`, `ChatRateLimit`, `PromptTooLong`, and `AccountPaused` errors in `src/tui/controllers/stream.py`.
 
 ### Changed

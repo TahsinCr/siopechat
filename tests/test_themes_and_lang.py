@@ -11,7 +11,7 @@ from siopechat_backend import SiopeBackend
 
 from tests.fakes import FakeProviderRegistry
 from tui.app import SiopeApp
-from tui.lang import available_locales, load_language_checked
+from tui.lang import available_locales, detect_system_locale, load_language_checked
 from tui.theme import (
     DEFAULT_THEME,
     available_theme_names,
@@ -123,10 +123,11 @@ class ThemeAndLangPacksTests(unittest.IsolatedAsyncioTestCase):
                 app = SiopeApp(backend)
                 async with app.run_test(size=(120, 36)) as pilot:
                     await pilot.pause()
+                    initial_locale = app.lang.locale
 
                     await app.set_language("bad_json")
                     self.assertIn("bad_json", str(app.status_bar._toast))
-                    self.assertEqual(app.lang.locale, "en")
+                    self.assertEqual(app.lang.locale, initial_locale)
 
                     await app.set_language("bad_schema")
                     self.assertIn("bad_schema", str(app.status_bar._toast))
@@ -141,6 +142,41 @@ class ThemeAndLangPacksTests(unittest.IsolatedAsyncioTestCase):
                 async with app2.run_test(size=(120, 36)) as pilot:
                     await pilot.pause()
                     self.assertIn("bad_json", str(app2.status_bar._toast))
+
+    async def test_first_run_os_locale_detection_runs_once_cross_platform(self) -> None:
+        with patch.dict("os.environ", {"LC_ALL": "tr_TR.UTF-8"}, clear=True):
+            self.assertEqual(detect_system_locale(platform="linux"), "tr")
+        with patch.dict("os.environ", {"LC_ALL": "", "LANG": "ru_RU.UTF-8"}, clear=True):
+            self.assertEqual(detect_system_locale(platform="darwin"), "ru")
+        with (
+            patch.dict("os.environ", {}, clear=True),
+            patch("locale.getlocale", return_value=("Turkish_Turkey", "1254")),
+        ):
+            self.assertEqual(detect_system_locale(platform="win32"), "tr")
+        with (
+            patch.dict("os.environ", {"LANG": "de_DE.UTF-8"}, clear=True),
+            patch("locale.getlocale", return_value=("de_DE", "UTF-8")),
+        ):
+            self.assertEqual(detect_system_locale(platform="linux"), "en")
+
+        registry = FakeProviderRegistry()
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
+                with patch("tui.app.detect_system_locale", return_value="ru"):
+                    app = SiopeApp(backend)
+                    async with app.run_test(size=(120, 36)) as pilot:
+                        await pilot.pause()
+                        self.assertEqual(app.lang.locale, "ru")
+                        self.assertTrue(backend.settings.get().extra.get("language_initialized"))
+                        await app.set_language("tr")
+
+                # Subsequent launch keeps user's manual selection even if OS locale differs
+                with patch("tui.app.detect_system_locale", return_value="en") as mock_detect:
+                    app2 = SiopeApp(backend)
+                    async with app2.run_test(size=(120, 36)) as pilot:
+                        await pilot.pause()
+                        self.assertEqual(app2.lang.locale, "tr")
+                        mock_detect.assert_not_called()
 
 
 if __name__ == "__main__":

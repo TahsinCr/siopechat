@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
+import locale as _locale
+import os
+import subprocess
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -179,6 +184,67 @@ def load_language_checked(
     except Exception as exc:
         return LanguageBundle("en", {}, fallback), str(exc)
     return LanguageBundle(norm, data, fallback), None
+
+
+def _extract_lang_code(raw: str | None) -> str:
+    if not raw:
+        return ""
+    cleaned = raw.strip().split(".")[0].split("@")[0]
+    upper = cleaned.upper()
+    if upper in {"C", "POSIX", ""}:
+        return ""
+    primary = cleaned.replace("-", "_").split("_")[0].lower()
+    return {"turkish": "tr", "russian": "ru", "english": "en"}.get(primary, primary)
+
+
+def detect_system_locale(
+    *,
+    available: Sequence[str] = ("en", "tr", "ru"),
+    platform: str | None = None,
+) -> str:
+    """Detect the OS language across Linux, macOS, and Windows, falling back to `'en'`."""
+    avail_set = {code.lower() for code in available}
+    plat = platform if platform is not None else sys.platform
+    candidates: list[str] = []
+
+    for env_var in ("LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"):
+        val = os.environ.get(env_var, "")
+        if env_var == "LANGUAGE" and val:
+            candidates.extend(val.split(":"))
+        elif val:
+            candidates.append(val)
+
+    if plat == "win32":
+        with contextlib.suppress(Exception):
+            import ctypes
+
+            lcid = int(ctypes.windll.kernel32.GetUserDefaultUILanguage())  # type: ignore[attr-defined]
+            win_loc = _locale.windows_locale.get(lcid)
+            if win_loc:
+                candidates.append(win_loc)
+
+    with contextlib.suppress(Exception):
+        loc_lang, _ = _locale.getlocale()
+        if loc_lang:
+            candidates.append(loc_lang)
+
+    if plat == "darwin" and not any(_extract_lang_code(c) for c in candidates):
+        with contextlib.suppress(Exception):
+            proc = subprocess.run(
+                ["defaults", "read", "-g", "AppleLocale"],
+                capture_output=True,
+                text=True,
+                timeout=0.5,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                candidates.append(proc.stdout.strip())
+
+    for cand in candidates:
+        code = _extract_lang_code(cand)
+        if code and code in avail_set:
+            return code
+    return "en"
 
 
 def load_language(locale: str, *, extra_dirs: Sequence[Path] = ()) -> LanguageBundle:

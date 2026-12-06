@@ -22,7 +22,7 @@ from .controllers import (
     SessionController,
     StreamController,
 )
-from .lang import LanguageBundle, load_language_checked
+from .lang import LanguageBundle, available_locales, detect_system_locale, load_language_checked
 from .mascot import MascotRenderer
 from .shortcuts import ShortcutManager
 from .state import (
@@ -56,7 +56,17 @@ class SiopeApp(App[None]):
         cfg = backend.settings.get()
         theme_name = str(cfg.extra.get("theme", DEFAULT_THEME))
         loaded_theme, theme_err = load_theme(theme_name, extra_dirs=self._theme_dirs)
-        loaded_lang, lang_err = load_language_checked(cfg.language, extra_dirs=self._lang_dirs)
+        extra_cfg = dict(cfg.extra)
+        initial_lang = cfg.language or "en"
+        self._pending_lang_init: tuple[str, dict[str, Any]] | None = None
+        if not extra_cfg.get("language_initialized"):
+            if initial_lang == "en":
+                initial_lang = detect_system_locale(
+                    available=available_locales(extra_dirs=self._lang_dirs)
+                )
+            extra_cfg["language_initialized"] = True
+            self._pending_lang_init = (initial_lang, extra_cfg)
+        loaded_lang, lang_err = load_language_checked(initial_lang, extra_dirs=self._lang_dirs)
         self.app_theme: Theme = loaded_theme
         self.lang: LanguageBundle = loaded_lang
         self._startup_toasts: list[str] = []
@@ -66,7 +76,7 @@ class SiopeApp(App[None]):
             )
         if lang_err:
             self._startup_toasts.append(
-                self.lang.t("lang_format_error", locale=cfg.language, error=lang_err)
+                self.lang.t("lang_format_error", locale=initial_lang, error=lang_err)
             )
         self.show_thinking: bool = bool(cfg.extra.get("show_thinking", False))
         self.shortcuts = ShortcutManager.from_settings_extra(cfg.extra)
@@ -161,6 +171,10 @@ class SiopeApp(App[None]):
 
     async def on_mount(self) -> None:
         self._apply_stylesheet()
+        if self._pending_lang_init is not None:
+            init_lang, init_extra = self._pending_lang_init
+            self._pending_lang_init = None
+            await self.backend.settings.update(language=init_lang, extra=init_extra)
         await self.session.refresh_accounts_cache()
         restored = await self.session.restore_session_layout()
         if restored:
@@ -714,7 +728,9 @@ class SiopeApp(App[None]):
         self.status_bar.apply_theme_and_lang(self.app_theme, self.lang)
         for view in self.grid.pane_views.values():
             view.set_theme_and_lang(self.app_theme, self.lang, show_thinking=self.show_thinking)
-        await self.backend.settings.update(language=locale)
+        extra = dict(self.backend.settings.get().extra)
+        extra["language_initialized"] = True
+        await self.backend.settings.update(language=locale, extra=extra)
         self.picker.show_model(None)
         self.sync_ui()
 
