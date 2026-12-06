@@ -12,6 +12,10 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 - Update `siopechat.rb`, `PKGBUILD`, and `winget.yaml` package manifests to `2.3.0` with verified PyPI sdist and Windows MSI SHA-256 checksums.
 
+### Fixed
+
+- Drain all deferred off-thread turn precompute batches, reset `_defer_uncached_turns` on chat switch, render user prompts properly in deferred fallback, and wrap deferred lines to column width so replies/prompts are never clipped or left stuck without a scrollbar.
+
 ## [2.3.0] - 2026-12-05
 
 ### Added

@@ -577,6 +577,48 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
                         await pilot.pause(0.05)
                         self.assertLess(sc.scroll_y, sc.max_scroll_y)
 
+    async def test_deferred_turns_wrap_show_prompts_and_finish_all_batches(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
+                acc = await backend.accounts.add_from_cookies(
+                    WebAIProviderType.CHATGPT, {"session": "fixture"}
+                )
+                chat = await backend.chats.create(acc.key, title="Deferred")
+                long_line = "word " * 40
+                msgs: list[MessageRecord] = []
+                for t in range(10):
+                    msgs.append(MessageRecord(f"u{t}", chat.id, t * 2, "user", f"Prompt {t}"))
+                    msgs.append(
+                        MessageRecord(f"a{t}", chat.id, t * 2 + 1, "assistant", long_line.strip())
+                    )
+                await backend.chats.save_messages(chat.id, msgs)
+
+                app = SiopeApp(backend=backend)
+                with patch.object(app, "_startup_catalogs_and_sync", new_callable=AsyncMock):
+                    async with app.run_test(size=(80, 24)) as pilot:
+                        await pilot.pause(0.05)
+                        pane = app.workspace.focused
+                        pane.messages = msgs
+                        pane.chat_id = chat.id
+                        view = app.grid.pane_views[pane.pane_id]
+                        view._defer_uncached_turns = True
+                        app.sync_ui()
+                        await pilot.pause(0.05)
+
+                        plain_lines = [ln.plain for ln in view._body._lines]
+                        self.assertTrue(any("▎ › Prompt 0" in ln for ln in plain_lines))
+                        body_w = view._body._content_width
+                        self.assertTrue(all(ln.cell_len <= body_w for ln in view._body._lines))
+
+                        # _finish_deferred_precompute must drain all batches even with max_turns=3
+                        await app._finish_deferred_precompute([(pane, (80, 24))], max_turns=3)
+                        self.assertFalse(view._defer_uncached_turns)
+
+                        # clear_chat_caches must also reset _defer_uncached_turns
+                        view._defer_uncached_turns = True
+                        view.clear_chat_caches(chat_id=None)
+                        self.assertFalse(view._defer_uncached_turns)
+
 
 if __name__ == "__main__":
     unittest.main()

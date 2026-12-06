@@ -480,15 +480,17 @@ class SiopeApp(App[None]):
     ) -> None:
         try:
             for p, size in pane_sizes:
-                if p.pane_id not in self.workspace.panes or not p.messages:
-                    continue
-                has_more = await self._precompute_pane_turns_offthread(
-                    p, p.messages, override_size=size, max_turns=max_turns
-                )
-                view = self.grid.pane_views.get(p.pane_id)
-                if view is not None:
-                    view._defer_uncached_turns = has_more
-            self.sync_ui()
+                while p.pane_id in self.workspace.panes and p.messages:
+                    has_more = await self._precompute_pane_turns_offthread(
+                        p, p.messages, override_size=size, max_turns=max_turns
+                    )
+                    view = self.grid.pane_views.get(p.pane_id)
+                    if view is not None:
+                        view._defer_uncached_turns = has_more
+                    self.sync_ui(pane_id=p.pane_id)
+                    if not has_more:
+                        break
+                    await asyncio.sleep(0)
         except asyncio.CancelledError:
             return
 
@@ -531,9 +533,9 @@ class SiopeApp(App[None]):
                     has_more = await self._precompute_pane_turns_offthread(
                         p, p.messages, override_size=(rw, rh), max_turns=1
                     )
+                    if view is not None:
+                        view._defer_uncached_turns = has_more
                     if has_more:
-                        if view is not None:
-                            view._defer_uncached_turns = True
                         deferred.append((p, (rw, rh)))
         with self.batch_update():
             await self._rebuild_workspace_grid(pane_rects=rects)
@@ -580,10 +582,10 @@ class SiopeApp(App[None]):
             if not p.messages:
                 continue
             has_more = await self._precompute_pane_turns_offthread(p, p.messages, max_turns=2)
+            view = self.grid.pane_views.get(p.pane_id)
+            if view is not None:
+                view._defer_uncached_turns = has_more
             if has_more:
-                view = self.grid.pane_views.get(p.pane_id)
-                if view is not None:
-                    view._defer_uncached_turns = True
                 size = (rects[p.pane_id][2], rects[p.pane_id][3]) if p.pane_id in rects else (w, h)
                 deferred.append((p, size))
         self.sync_ui()

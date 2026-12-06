@@ -24,6 +24,7 @@ from ..markdown import (
     render_turn_pair_lines,
     render_turn_prompt_lines,
 )
+from ..markdown.inline import _wrap_plain
 from ..mascot import MascotRenderer
 from ..state import PaneState
 from ..theme import Theme, rich_style
@@ -406,6 +407,7 @@ class ChatPaneView(Vertical):
         self._last_turn_offsets.clear()
         self._stream_prompt_lines = []
         self._stream_prefix_sig = None
+        self._defer_uncached_turns = False
         self._cache_chat_id = chat_id
         self._follow_bottom = True
 
@@ -693,13 +695,23 @@ class ChatPaneView(Vertical):
                         all_lines.extend(self._last_turn_lines[idx])
                         continue
                     fallback_lines: list[Text] = []
-                    if u_msg is not None and u_msg.text:
-                        for ln in u_msg.text.splitlines()[:4]:
-                            fallback_lines.append(Text(ln))
+                    if u_msg is not None:
+                        fallback_lines.extend(
+                            render_turn_prompt_lines(
+                                idx,
+                                u_msg,
+                                col_width,
+                                theme,
+                                selected=is_sel,
+                                collapse_prompts=state.collapse_prompts,
+                                followed_by_reply=bool(ai_msgs),
+                            )
+                        )
                     for a in ai_msgs:
                         if a.text:
                             for ln in a.text.splitlines()[:8]:
-                                fallback_lines.append(Text(ln))
+                                for wrapped in _wrap_plain(ln, col_width):
+                                    fallback_lines.append(Text(wrapped))
                     if fallback_lines:
                         all_lines.extend(indent_lines(fallback_lines, left_pad))
                         continue

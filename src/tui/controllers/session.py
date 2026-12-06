@@ -476,8 +476,8 @@ class SessionController:
         if pane.pane_id not in app.workspace.panes or pane.chat_id != chat_id:
             return
         view = app.grid.pane_views.get(pane.pane_id)
-        if has_more and view is not None:
-            view._defer_uncached_turns = True
+        if view is not None:
+            view._defer_uncached_turns = has_more
         pane.messages = msgs
         pane.has_older = window.has_older
         pane.oldest_ordinal = window.oldest_ordinal
@@ -493,7 +493,14 @@ class SessionController:
                 if pane.pane_id in rects
                 else (w, h)
             )
-            app._spawn_bg(app._finish_deferred_precompute([(pane, size)]))
+            if (
+                app._deferred_precompute_task is not None
+                and not app._deferred_precompute_task.done()
+            ):
+                app._deferred_precompute_task.cancel()
+            app._deferred_precompute_task = app._spawn_bg(
+                app._finish_deferred_precompute([(pane, size)])
+            )
         await self.apply_chat_model_and_effort(pane, window.chat.account_key, msgs)
         if pane.chat_id == chat_id and app.workspace.focused is pane:
             app._sync_chrome_only()
