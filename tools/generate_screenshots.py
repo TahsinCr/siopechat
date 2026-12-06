@@ -205,15 +205,22 @@ async def generate_all() -> None:
             async with app.run_test(size=SCREENSHOT_SIZE) as pilot:
                 await pilot.pause(0.1)
 
-                # 1. Welcome screen with `!new v...` badge
-                app.available_update_version = "2.4.0"
-                app.workspace.focused.account_key = seeded["gpt_acc"].key
-                app.workspace.focused.provider = "chatgpt"
-                app.workspace.focused.model = "gpt-6-2-thinking"
-                app.workspace.focused.effort = "standard"
-                app.sync_ui()
-                await pilot.pause(0.1)
-                _export_png(app, OUT_DIR / "welcome.png", title="SiopeChat — Welcome")
+                # 1. Welcome screen with `!new v2.4.0` badge over previous `v2.3.0`
+                import tui.widgets.chat_renderer as chat_renderer
+
+                orig_version = chat_renderer.__version__
+                chat_renderer.__version__ = "2.3.0"
+                try:
+                    app.available_update_version = "2.4.0"
+                    app.workspace.focused.account_key = seeded["gpt_acc"].key
+                    app.workspace.focused.provider = "chatgpt"
+                    app.workspace.focused.model = "gpt-6-2-thinking"
+                    app.workspace.focused.effort = "standard"
+                    app.sync_ui()
+                    await pilot.pause(0.1)
+                    _export_png(app, OUT_DIR / "welcome.png", title="SiopeChat — Welcome")
+                finally:
+                    chat_renderer.__version__ = orig_version
 
                 # 2. 3-pane split layout: left half (#0) + right top (#1) + right bottom (#2)
                 app.available_update_version = None
