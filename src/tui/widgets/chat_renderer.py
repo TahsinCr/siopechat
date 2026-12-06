@@ -180,10 +180,16 @@ def build_welcome_lines(
     height: int,
     has_accounts: bool,
     frame_idx: int,
+    available_update_version: str | None = None,
 ) -> list[Text]:
     title_line = Text()
     title_line.append("SiopeChat", style=rich_style(theme.accent_bright, bold=True))
     title_line.append(f"  v{__version__}", style=rich_style(theme.text_muted))
+    if available_update_version:
+        title_line.append(
+            f"  new v{available_update_version}",
+            style=rich_style(theme.accent_bright, bold=True),
+        )
 
     meta_lines: list[Text] = []
     if not has_accounts:

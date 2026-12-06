@@ -55,6 +55,7 @@
     "toast_chat_rate_limit": "当前会话已达上限 — 请新建会话（/chat-new 或 /chat-temp）。",
     "toast_prompt_too_long": "提示词过长 — 请精简内容或以文件附件形式发送。",
     "toast_account_paused": "账号已暂停或配额已用尽。",
+    "toast_update_available": "发现新版本：v{version} — 运行 /update 更新",
     "ephemeral_hint": "临时卡片 — 按 Esc 或发送消息即可关闭。",
     "loading_from_db": "正在从本地数据库加载会话…",
     "loading_from_remote": "正在从远程服务器加载会话…",

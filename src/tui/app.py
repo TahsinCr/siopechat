@@ -98,6 +98,7 @@ class SiopeApp(App[None]):
         self._shortcut_capture: dict[str, str | None] | None = None
         self._chord_prefix: str | None = None
         self._swap_source_pane_id: str | None = None
+        self.available_update_version: str | None = None
         self._capture_chord_pending: bool = False
         self._picker_task: asyncio.Task[None] | None = None
         self._event_sub: Any = None
@@ -358,6 +359,7 @@ class SiopeApp(App[None]):
             spinner=spinner,
             thinking_key=self._thinking_shortcut(),
             prompt_collapse_key=self._prompt_collapse_shortcut(),
+            available_update_version=self.available_update_version,
             animated_only=True,
             skip_widgets=set(self.screen.selections) if self.screen.selections else None,
         )
@@ -377,6 +379,7 @@ class SiopeApp(App[None]):
             spinner=_SPINNER[self._frame_idx % len(_SPINNER)],
             thinking_key=self._thinking_shortcut(),
             prompt_collapse_key=self._prompt_collapse_shortcut(),
+            available_update_version=self.available_update_version,
             pane_id=pane_id,
         )
         if pane_id is None or pane_id == self.workspace.focused_id:

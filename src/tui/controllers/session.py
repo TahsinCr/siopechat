@@ -120,7 +120,11 @@ class SessionController:
         with contextlib.suppress(Exception):
             info = await app.backend.updater.check_update("siopechat", current_version=__version__)
             if info.update_available and info.latest_version:
-                app.notify_toast(f"Update available: v{info.latest_version} — run /update")
+                app.available_update_version = info.latest_version
+                app.sync_ui()
+                app.notify_toast(app.lang.t("toast_update_available", version=info.latest_version))
+            else:
+                app.available_update_version = None
 
     def run_background_sync_now(
         self,

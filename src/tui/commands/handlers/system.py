@@ -328,6 +328,9 @@ async def _h_update(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) 
     if info.error:
         app.notify_toast(f"Update check failed: {info.error}")
         return
+    app.available_update_version = (
+        info.latest_version if (info.update_available and info.latest_version) else None
+    )
 
     release_url = info.release_url or "https://github.com/TahsinCr/siopechat/releases/latest"
     can_auto = app.backend.updater.can_self_upgrade(info.install_method)

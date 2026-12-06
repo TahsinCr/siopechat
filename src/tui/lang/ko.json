@@ -55,6 +55,7 @@
     "toast_chat_rate_limit": "이 채팅의 한도에 도달했습니다 — 새 채팅(/chat-new 또는 /chat-temp)을 시작하세요.",
     "toast_prompt_too_long": "프롬프트가 너무 깁니다 — 내용을 줄이거나 파일로 첨부하세요.",
     "toast_account_paused": "계정이 일시 중지되었거나 할당량을 초과했습니다.",
+    "toast_update_available": "새 업데이트가 있습니다: v{version} — /update 를 실행하세요",
     "ephemeral_hint": "임시 카드 — Esc 키를 누르거나 메시지를 보내면 닫힙니다.",
     "loading_from_db": "데이터베이스에서 채팅 불러오는 중…",
     "loading_from_remote": "원격 서버에서 채팅 불러오는 중…",

@@ -55,6 +55,7 @@
     "toast_chat_rate_limit": "Bu sohbet sınırına ulaştı — yeni sohbet açın (/chat-new veya /chat-temp).",
     "toast_prompt_too_long": "İstem çok uzun — metni kısaltın veya dosya eki olarak gönderin.",
     "toast_account_paused": "Hesap duraklatıldı veya kota aşıldı.",
+    "toast_update_available": "Yeni sürüm mevcut: v{version} — /update çalıştırın",
     "ephemeral_hint": "Geçici kart — kapatmak için Esc'ye basın veya mesaj gönderin.",
     "loading_from_db": "Sohbet veri tabanından yükleniyor…",
     "loading_from_remote": "Sohbet uzak sunucudan yükleniyor…",

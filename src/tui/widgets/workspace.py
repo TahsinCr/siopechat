@@ -121,6 +121,7 @@ class WorkspaceGrid(Container):
         spinner: str,
         thinking_key: str,
         prompt_collapse_key: str = "ctrl+r",
+        available_update_version: str | None = None,
         pane_id: str | None = None,
         animated_only: bool = False,
         skip_widgets: set[object] | None = None,
@@ -151,4 +152,5 @@ class WorkspaceGrid(Container):
                 spinner=spinner,
                 thinking_key=thinking_key,
                 prompt_collapse_key=prompt_collapse_key,
+                available_update_version=available_update_version,
             )

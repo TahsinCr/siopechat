@@ -10,6 +10,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Added
 
+- Add `new v{version}` welcome screen indicator in `theme.accent_bright` next to the current version and localized `toast_update_available` startup notifications across all 10 language packs (`check_update_on_startup` and `/update`).
 - Add 7 natural-language localization packs (`zh` Simplified Chinese, `es` Spanish, `de` German, `fr` French, `pt` Portuguese, `ja` Japanese, `ko` Korean) with full UI/command/placeholder parity against `en.json`, native labels in `locale_label()`, and `/lang` completions.
 - Add `-np` (projectless chats) and `-p:<provider>` filter flags with localized picker title hints (`picker_chat_open_hint`, `picker_project_chat_open_hint`) to `/chat-open` and `/project-chat-open` (`-p:<provider>`).
 - Add `/panel-move <index> [index2]` command and locked `ctrl+x s` interactive panel-swap mode (keeping the active pane highlighted until target selection or `Esc`), raise `MAX_PANES` from `9` to `10`, and switch panel indexing & `ctrl+x 0..9` focus shortcuts to 0-based numbering.

@@ -494,6 +494,7 @@ class ChatPaneView(Vertical):
         spinner: str = "⠋",
         thinking_key: str = "ctrl+x r",
         prompt_collapse_key: str = "ctrl+r",
+        available_update_version: str | None = None,
     ) -> None:
         """Render current PaneState (start mascot, turns, or ephemeral card cleanly)."""
         self._last_state = state
@@ -587,6 +588,7 @@ class ChatPaneView(Vertical):
             id(lang),
             thinking_key,
             prompt_collapse_key,
+            available_update_version,
             pane_w,
             pane_h,
             col_width,
@@ -641,6 +643,7 @@ class ChatPaneView(Vertical):
                     height=pane_h,
                     has_accounts=has_accounts,
                     frame_idx=frame_idx,
+                    available_update_version=available_update_version,
                 ),
                 width=pane_w,
             )

@@ -420,6 +420,47 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("/auth", joined)
             self.assertIn("[", joined)
 
+        # Welcome screen shows accent-bright `new vX.Y.Z` next to current version when update is available
+        lines_upd = build_welcome_lines(
+            PaneState(pane_id="p1", created_seq=1),
+            theme=get_theme(DEFAULT_THEME),
+            lang=load_language("en"),
+            mascot=MascotRenderer(),
+            width=100,
+            height=30,
+            has_accounts=True,
+            frame_idx=0,
+            available_update_version="2.4.0",
+        )
+        self.assertTrue(any("new v2.4.0" in ln.plain for ln in lines_upd))
+
+    async def test_startup_update_check_localizes_toast_and_sets_welcome_version(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, MagicMock
+
+        from tui.controllers.session import SessionController
+        from tui.lang import load_language
+
+        toasts: list[str] = []
+        fake_app = SimpleNamespace(
+            is_headless=False,
+            lang=load_language("tr"),
+            available_update_version=None,
+            sync_ui=MagicMock(),
+            notify_toast=toasts.append,
+            backend=SimpleNamespace(
+                updater=SimpleNamespace(
+                    check_update=AsyncMock(
+                        return_value=SimpleNamespace(update_available=True, latest_version="2.4.0")
+                    )
+                )
+            ),
+        )
+        await SessionController(fake_app).check_update_on_startup()
+        self.assertEqual(fake_app.available_update_version, "2.4.0")
+        fake_app.sync_ui.assert_called_once()
+        self.assertIn("Yeni sürüm mevcut: v2.4.0", toasts[-1])
+
     async def test_auth_reports_localized_locked_profile_guidance(self) -> None:
         from types import SimpleNamespace
         from unittest.mock import AsyncMock

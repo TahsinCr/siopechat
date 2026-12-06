@@ -55,6 +55,7 @@
     "toast_chat_rate_limit": "Dieser Chat hat sein Limit erreicht — neuen Chat starten (/chat-new oder /chat-temp).",
     "toast_prompt_too_long": "Prompt ist zu lang — kürzen oder als Datei anhängen.",
     "toast_account_paused": "Konto pausiert oder Kontingent erschöpft.",
+    "toast_update_available": "Update verfügbar: v{version} — /update ausführen",
     "ephemeral_hint": "Temporäre Karte — Esc drücken oder Nachricht senden zum Schließen.",
     "loading_from_db": "Lade Chat aus der Datenbank…",
     "loading_from_remote": "Lade Chat vom Server…",

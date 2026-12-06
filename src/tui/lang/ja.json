@@ -55,6 +55,7 @@
     "toast_chat_rate_limit": "このチャットの上限に達しました — 新しいチャットを開始してください（/chat-new または /chat-temp）。",
     "toast_prompt_too_long": "プロンプトが長すぎます — 短くするかファイルとして添付してください。",
     "toast_account_paused": "アカウントが一時停止中または利用枠を超過しました。",
+    "toast_update_available": "新しいバージョンがあります: v{version} — /update を実行してください",
     "ephemeral_hint": "一時カード — Esc キーまたはメッセージ送信で閉じます。",
     "loading_from_db": "データベースからチャットを読み込み中…",
     "loading_from_remote": "リモートサーバーからチャットを読み込み中…",
