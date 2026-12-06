@@ -963,13 +963,59 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     cross_chats = await build_slash_picker(app, "/chat-open ", len("/chat-open "))
                     self.assertIsNotNone(cross_chats)
                     assert cross_chats is not None
+                    self.assertIn("-np", cross_chats.title)
+                    self.assertIn("-p:", cross_chats.title)
                     self.assertTrue(any(o.label == "Modelled Chat" for o in cross_chats.items))
                     cross_projs = await build_slash_picker(
                         app, "/project-chat-open ", len("/project-chat-open ")
                     )
                     self.assertIsNotNone(cross_projs)
                     assert cross_projs is not None
+                    self.assertIn("-p:", cross_projs.title)
                     self.assertTrue(any(o.label == "Remote Workspace" for o in cross_projs.items))
+
+                    # -np and -p:<provider> flags filter /chat-open and /project-chat-open
+                    np_chats = await build_slash_picker(
+                        app, "/chat-open -np ", len("/chat-open -np ")
+                    )
+                    assert np_chats is not None
+                    np_labels = {o.label for o in np_chats.items}
+                    self.assertIn("Modelled Chat", np_labels)
+                    self.assertIn("Empty Claude", np_labels)
+                    self.assertNotIn("Proj Thread", np_labels)
+
+                    claude_chats = await build_slash_picker(
+                        app, "/chat-open -p:claude ", len("/chat-open -p:claude ")
+                    )
+                    assert claude_chats is not None
+                    self.assertEqual([o.label for o in claude_chats.items], ["Empty Claude"])
+
+                    filtered_gpt = await build_slash_picker(
+                        app,
+                        "/chat-open -np -p:chatgpt Modelled",
+                        len("/chat-open -np -p:chatgpt Modelled"),
+                    )
+                    assert filtered_gpt is not None
+                    self.assertEqual([o.label for o in filtered_gpt.items], ["Modelled Chat"])
+
+                    pco_claude = await build_slash_picker(
+                        app,
+                        "/project-chat-open -p:claude ",
+                        len("/project-chat-open -p:claude "),
+                    )
+                    self.assertIsNone(pco_claude)
+                    pco_gpt = await build_slash_picker(
+                        app,
+                        "/project-chat-open -p:chatgpt ",
+                        len("/project-chat-open -p:chatgpt "),
+                    )
+                    assert pco_gpt is not None
+                    self.assertTrue(any(o.label == "Remote Workspace" for o in pco_gpt.items))
+
+                    from tui.commands.registry import COMMAND_BY_NAME
+
+                    self.assertNotIn("settings", COMMAND_BY_NAME)
+                    self.assertNotIn("general", COMMAND_BY_NAME)
 
                     # Opening chat with response selects response's model/effort
                     await execute_command(app, '/chat-open "Modelled Chat"')

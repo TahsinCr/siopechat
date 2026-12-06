@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import orjson
 
 from ...state import EphemeralCard, PaneState
+from ..completer.chat_project import parse_chat_open_filters
 from ._shared import refresh_account_chats_cache, resolve_project
 
 if TYPE_CHECKING:
@@ -88,15 +89,22 @@ async def _h_chat_older(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[s
 
 
 async def _h_chat_open(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    if not args:
-        app.notify_toast("Usage: /chat-open <chat_title_or_id>")
+    no_project, provider, terms = parse_chat_open_filters(args)
+    if not terms:
+        app.notify_toast("Usage: /chat-open [-np] [-p:<provider>] <chat_title_or_id>")
         return
-    query_name = " ".join(args)
+    query_name = " ".join(terms)
     chats = await app.completion_cache.get_all_chats(
         app.backend, limit_per_account=5000, prefer_account=pane.account_key
     )
+    filtered = [
+        c
+        for c in chats
+        if (not no_project or not c.project_id)
+        and (not provider or c.account_key.split(":", 1)[0].lower() == provider)
+    ]
     match = next(
-        (c for c in chats if c.id == query_name or c.title.lower() == query_name.lower()),
+        (c for c in filtered if c.id == query_name or c.title.lower() == query_name.lower()),
         None,
     )
     if match is None:

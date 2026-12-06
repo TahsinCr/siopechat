@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ...state import EphemeralCard, PaneState
+from ..completer.chat_project import parse_chat_open_filters
 from ._shared import refresh_account_projects_cache, resolve_project
 
 if TYPE_CHECKING:
@@ -111,14 +112,30 @@ async def _h_project_chat_list(app: SiopeApp, pane: PaneState, _cmd: str, args: 
 
 
 async def _h_project_chat_open(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    if len(args) < 2:
-        app.notify_toast("Usage: /project-chat-open <project> <chat>")
+    _, provider, terms = parse_chat_open_filters(args)
+    if len(terms) < 2:
+        app.notify_toast("Usage: /project-chat-open [-p:<provider>] <project> <chat>")
         return
-    proj = await resolve_project(app, pane.account_key, args[0], all_accounts=True)
+    if provider:
+        all_projs = await app.completion_cache.get_all_projects(
+            app.backend, prefer_account=pane.account_key
+        )
+        proj_tok = terms[0]
+        proj = next(
+            (
+                p
+                for p in all_projs
+                if p.account_key.split(":", 1)[0].lower() == provider
+                and (p.id == proj_tok or p.name.lower() == proj_tok.lower())
+            ),
+            None,
+        )
+    else:
+        proj = await resolve_project(app, pane.account_key, terms[0], all_accounts=True)
     if proj is None:
-        app.notify_toast(f"Project not found: {args[0]}")
+        app.notify_toast(f"Project not found: {terms[0]}")
         return
-    chat_query = " ".join(args[1:])
+    chat_query = " ".join(terms[1:])
     proj_chats = await app.completion_cache.get_project_chats(
         app.backend, proj.account_key, proj.id
     )

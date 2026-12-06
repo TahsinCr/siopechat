@@ -10,6 +10,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Added
 
+- Add `-np` (projectless chats) and `-p:<provider>` filter flags with localized picker title hints (`picker_chat_open_hint`, `picker_project_chat_open_hint`) to `/chat-open` and `/project-chat-open` (`-p:<provider>`).
 - Add `/panel-move <index> [index2]` command and locked `ctrl+x s` interactive panel-swap mode (keeping the active pane highlighted until target selection or `Esc`), raise `MAX_PANES` from `9` to `10`, and switch panel indexing & `ctrl+x 0..9` focus shortcuts to 0-based numbering.
 - Add right-aligned `prompt_expand` / `prompt_collapse` shortcut hints (`ctrl+r`) immediately below collapsible user prompts in `src/tui/markdown/blocks.py`.
 - Add cross-platform OS locale auto-detection on first startup (`detect_system_locale` in `src/tui/lang/__init__.py` supporting Linux, macOS, and Windows), persisting the initial selection once (`language_initialized`) without overriding subsequent user choices.
@@ -17,6 +18,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Changed
 
+- Remove unused `/settings` and `/general` commands and their picker menu in favor of direct `/theme`, `/lang`, `/thinking`, `/shortcut-edit`, and `/account-list` actions.
 - Separate `collapse-prompts` (`ctrl+r`) and `thinking` (`ctrl+x r`) into independent toggles with dedicated shortcut hints, removing the combined `/details` action.
 - Unify `/copy [response|prompt|think]` into a single command (removing `/copy-response`, `/copy-message`, and `/copy-think`).
 - Unify `/sync` and `/sync [account]` into a single command (removing `/account-sync`), rename `/downloads` to `/download-list`, `/copy-chat` to `/chat-copy`, and `/split*` to `/panel-split*` (`/panel-split`, `/panel-split-h`, `/panel-split-v`), and remove the default `ctrl+x p` binding for `/project-list`.
