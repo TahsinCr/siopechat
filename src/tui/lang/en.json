@@ -201,7 +201,7 @@
     "shortcut-edit": {"desc": "Customize or capture keyboard shortcuts for actions", "args": "[action] [key|clear]", "usage": ["/shortcut-edit", "/shortcut-edit model", "/shortcut-edit sidebar ctrl+b"]},
     "shortcut-list": {"desc": "Display all customizable and system shortcuts in chat", "usage": ["/shortcut-list"]},
     "shortcut-reset": {"desc": "Restore all shortcuts to default bindings", "usage": ["/shortcut-reset"]},
-    "lang": {"desc": "Switch UI language", "args": "[en|tr|ru]", "usage": ["/lang", "/lang tr"]},
+    "lang": {"desc": "Switch UI language", "args": "[locale]", "usage": ["/lang", "/lang tr"]},
     "sync": {"desc": "Synchronize all accounts or a specific account", "args": "[account]", "usage": ["/sync", "/sync personal"]},
     "chat-sync": {"desc": "Synchronize only the active chat", "usage": ["/chat-sync"]},
     "update": {"desc": "Check for upstream siopechat updates", "usage": ["/update"]},

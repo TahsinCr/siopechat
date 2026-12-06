@@ -201,7 +201,7 @@
     "shortcut-edit": {"desc": "Aksiyon kısayollarını düzenler veya tuş yakalar", "args": "[aksiyon] [tuş|clear]", "usage": ["/shortcut-edit", "/shortcut-edit model", "/shortcut-edit sidebar ctrl+b"]},
     "shortcut-list": {"desc": "Tüm özelleştirilebilir ve sistem kısayollarını sohbette listeler", "usage": ["/shortcut-list"]},
     "shortcut-reset": {"desc": "Tüm kısayolları varsayılan atamalara sıfırlar", "usage": ["/shortcut-reset"]},
-    "lang": {"desc": "Arayüz dilini değiştirir", "args": "[en|tr|ru]", "usage": ["/lang", "/lang tr"]},
+    "lang": {"desc": "Arayüz dilini değiştirir", "args": "[dil]", "usage": ["/lang", "/lang tr"]},
     "sync": {"desc": "Tüm hesapları veya belirtilen hesabı eşitler", "args": "[hesap]", "usage": ["/sync", "/sync kisisel"]},
     "chat-sync": {"desc": "Yalnızca aktif sohbeti eşitler", "usage": ["/chat-sync"]},
     "update": {"desc": "Yeni sürüm kontrolü yapar", "usage": ["/update"]},

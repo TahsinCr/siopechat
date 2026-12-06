@@ -201,7 +201,7 @@
     "shortcut-edit": {"desc": "Настроить горячие клавиши действий (с захватом клавиш)", "args": "[action] [key|clear]", "usage": ["/shortcut-edit", "/shortcut-edit model", "/shortcut-edit sidebar ctrl+b"]},
     "shortcut-list": {"desc": "Показать все настраиваемые и системные клавиши в чате", "usage": ["/shortcut-list"]},
     "shortcut-reset": {"desc": "Сбросить все горячие клавиши к значениям по умолчанию", "usage": ["/shortcut-reset"]},
-    "lang": {"desc": "Переключить язык интерфейса", "args": "[en|tr|ru]", "usage": ["/lang", "/lang ru"]},
+    "lang": {"desc": "Переключить язык интерфейса", "args": "[язык]", "usage": ["/lang", "/lang ru"]},
     "sync": {"desc": "Синхронизировать все аккаунты или указанный аккаунт", "args": "[account]", "usage": ["/sync", "/sync personal"]},
     "chat-sync": {"desc": "Синхронизировать только активный чат", "usage": ["/chat-sync"]},
     "update": {"desc": "Проверить обновления siopechat", "usage": ["/update"]},

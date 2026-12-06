@@ -19,6 +19,13 @@ _KNOWN_LOCALE_LABELS: dict[str, str] = {
     "en": "English",
     "tr": "Türkçe",
     "ru": "Русский",
+    "zh": "简体中文",
+    "es": "Español",
+    "de": "Deutsch",
+    "fr": "Français",
+    "pt": "Português",
+    "ja": "日本語",
+    "ko": "한국어",
 }
 _LANG_CACHE: dict[Path, tuple[int, dict[str, Any]]] = {}
 
@@ -194,7 +201,18 @@ def _extract_lang_code(raw: str | None) -> str:
     if upper in {"C", "POSIX", ""}:
         return ""
     primary = cleaned.replace("-", "_").split("_")[0].lower()
-    return {"turkish": "tr", "russian": "ru", "english": "en"}.get(primary, primary)
+    return {
+        "turkish": "tr",
+        "russian": "ru",
+        "english": "en",
+        "chinese": "zh",
+        "spanish": "es",
+        "german": "de",
+        "french": "fr",
+        "portuguese": "pt",
+        "japanese": "ja",
+        "korean": "ko",
+    }.get(primary, primary)
 
 
 def detect_system_locale(

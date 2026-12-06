@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import re
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import orjson
 from siopechat_backend import SiopeBackend
 
 from tests.fakes import FakeProviderRegistry
 from tui.app import SiopeApp
-from tui.lang import available_locales, detect_system_locale, load_language_checked
+from tui.lang import available_locales, detect_system_locale, load_language_checked, locale_label
 from tui.theme import (
     DEFAULT_THEME,
     available_theme_names,
@@ -57,7 +59,7 @@ class ThemeAndLangPacksTests(unittest.IsolatedAsyncioTestCase):
             (themes_dir / "ocean.json").write_text(
                 '{"label": "Ocean Deep Custom"}\n', encoding="utf-8"
             )
-            (lang_dir / "fr.json").write_text('{"ui": {}}\n', encoding="utf-8")
+            (lang_dir / "it.json").write_text('{"ui": {}}\n', encoding="utf-8")
 
             with patch.object(
                 Path, "read_bytes", side_effect=AssertionError("read_bytes called during scan")
@@ -66,9 +68,56 @@ class ThemeAndLangPacksTests(unittest.IsolatedAsyncioTestCase):
                 locales = available_locales(extra_dirs=(lang_dir,))
 
             self.assertIn("ocean", themes)
-            self.assertIn("fr", locales)
+            self.assertIn("it", locales)
             self.assertEqual(locales[0], "en")
             self.assertEqual(theme_label("ocean", extra_dirs=(themes_dir,)), "Ocean Deep Custom")
+
+    def test_all_builtin_language_packs_have_full_parity_and_placeholders(self) -> None:
+        expected_locales = ("en", "tr", "ru", "zh", "es", "de", "fr", "pt", "ja", "ko")
+        discovered = available_locales()
+        self.assertEqual(set(discovered), set(expected_locales))
+
+        lang_dir = Path(__file__).resolve().parents[1] / "src" / "tui" / "lang"
+        en_raw = orjson.loads((lang_dir / "en.json").read_bytes())
+        en_ui: dict[str, str] = en_raw["ui"]
+        en_cmds: dict[str, dict[str, object]] = en_raw["commands"]
+        placeholder_re = re.compile(r"\{([a-zA-Z0-9_]+)\}")
+
+        for code in expected_locales:
+            bundle, err = load_language_checked(code)
+            self.assertIsNone(err, msg=f"Locale {code} failed to load: {err}")
+            self.assertEqual(bundle.locale, code)
+            self.assertNotEqual(locale_label(code), code.upper())
+
+            raw = orjson.loads((lang_dir / f"{code}.json").read_bytes())
+            self.assertEqual(
+                set(raw["ui"].keys()), set(en_ui.keys()), msg=f"{code} ui key mismatch"
+            )
+            self.assertEqual(
+                set(raw["commands"].keys()),
+                set(en_cmds.keys()),
+                msg=f"{code} commands key mismatch",
+            )
+            for ui_key, en_val in en_ui.items():
+                loc_val = raw["ui"][ui_key]
+                self.assertTrue(loc_val.strip(), msg=f"{code}.ui.{ui_key} is empty")
+                self.assertEqual(
+                    set(placeholder_re.findall(loc_val)),
+                    set(placeholder_re.findall(en_val)),
+                    msg=f"{code}.ui.{ui_key} placeholder mismatch",
+                )
+
+        for env_val, expected in (
+            ("zh_CN.UTF-8", "zh"),
+            ("es_ES.UTF-8", "es"),
+            ("de_DE.UTF-8", "de"),
+            ("fr_FR.UTF-8", "fr"),
+            ("pt_BR.UTF-8", "pt"),
+            ("ja_JP.UTF-8", "ja"),
+            ("ko_KR.UTF-8", "ko"),
+        ):
+            with patch.dict("os.environ", {"LC_ALL": env_val}, clear=True):
+                self.assertEqual(detect_system_locale(available=expected_locales), expected)
 
     def test_partial_lang_pack_falls_back_to_english_without_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
