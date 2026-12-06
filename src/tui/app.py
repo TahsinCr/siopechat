@@ -263,9 +263,6 @@ class SiopeApp(App[None]):
     def open_language_picker(self) -> None:
         self.pickers.open_language_picker()
 
-    def open_settings_picker(self, *, general_only: bool = False) -> None:
-        self.pickers.open_settings_picker(general_only=general_only)
-
     def open_shortcuts_picker(self) -> None:
         self.pickers.open_shortcuts_picker()
 

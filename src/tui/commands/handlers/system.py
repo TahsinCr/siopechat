@@ -227,10 +227,6 @@ async def _h_chat_next(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[st
         view.scroll_to_adjacent_turn(1, selected_turn_index=pane.selected_turn_index)
 
 
-async def _h_settings(app: SiopeApp, _pane: PaneState, cmd: str, _args: list[str]) -> None:
-    app.open_settings_picker(general_only=(cmd == "general"))
-
-
 async def _h_theme(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
     if args:
         if args[0] not in available_theme_names(extra_dirs=app._theme_dirs):
@@ -464,8 +460,6 @@ SYSTEM_HANDLERS = {
     "chat-bottom": _h_chat_bottom,
     "chat-prev": _h_chat_prev,
     "chat-next": _h_chat_next,
-    "settings": _h_settings,
-    "general": _h_settings,
     "theme": _h_theme,
     "lang": _h_lang,
     "shortcut": _h_shortcut_list,

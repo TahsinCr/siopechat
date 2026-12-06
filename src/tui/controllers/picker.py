@@ -289,62 +289,6 @@ class PickerController:
             )
         )
 
-    def open_settings_picker(self, *, general_only: bool = False) -> None:
-        app = self.app
-        opts = [
-            PickerOption(
-                id="theme",
-                label=app.lang.t("settings_theme"),
-                detail=app.app_theme.name,
-                payload="theme",
-            ),
-            PickerOption(
-                id="lang",
-                label=app.lang.t("settings_language"),
-                detail=app.lang.locale,
-                payload="lang",
-            ),
-            PickerOption(
-                id="thinking",
-                label=app.lang.t("settings_thinking"),
-                detail="on" if app.show_thinking else "off",
-                payload="thinking",
-            ),
-        ]
-        if not general_only:
-            opts.append(
-                PickerOption(
-                    id="accounts",
-                    label=app.lang.t("settings_accounts"),
-                    detail=app.lang.t("settings_accounts_detail"),
-                    payload="account-list",
-                )
-            )
-            opts.append(
-                PickerOption(
-                    id="shortcut-edit",
-                    label=app.lang.t("settings_shortcuts"),
-                    detail=app.lang.t("settings_shortcuts_detail"),
-                    payload="shortcut-edit",
-                )
-            )
-        app.picker.show_model(
-            PickerModel(
-                mode="settings_menu",
-                title=(
-                    app.lang.t("settings_general_title")
-                    if general_only
-                    else app.lang.t("settings_title")
-                ),
-                items=opts,
-                on_accept=lambda opt: self.on_settings_option(str(opt.payload)),
-            )
-        )
-
-    async def on_settings_option(self, payload: str) -> None:
-        self.app.picker.show_model(None)
-        await execute_command(self.app, f"/{payload}")
-
     def open_shortcuts_picker(self) -> None:
         app = self.app
         all_bindable = sorted(
