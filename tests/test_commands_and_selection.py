@@ -160,6 +160,32 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.press("down")
                     self.assertEqual(app.workspace.focused.selected_turn_index, 1)
 
+                    # Triggering /copy outside selection enters selection, confirms on Enter, and exits selection
+                    await execute_command(app, "/select")
+                    self.assertIsNone(app.workspace.focused.selected_turn_index)
+                    copied: list[str] = []
+                    with patch.object(app, "copy_to_clipboard", side_effect=copied.append):
+                        await execute_command(app, "/copy prompt")
+                        self.assertEqual(app.workspace.focused.selected_turn_index, 1)
+                        self.assertEqual(app.workspace.focused.pending_action, "copy")
+                        await pilot.press("up")
+                        self.assertEqual(app.workspace.focused.selected_turn_index, 0)
+                        await pilot.press("enter")
+                        await pilot.pause()
+                        self.assertIsNone(app.workspace.focused.selected_turn_index)
+                        self.assertIsNone(app.workspace.focused.pending_action)
+                        self.assertEqual(copied[-1], "Explain entanglement")
+
+                        await execute_command(app, "/select 0")
+                        await execute_command(app, "/copy")
+                        self.assertIsNone(app.workspace.focused.selected_turn_index)
+                        self.assertIn("entanglement", copied[-1].lower())
+
+                        await execute_command(app, "/select 0")
+                        await execute_command(app, "/copy think")
+                        self.assertIsNone(app.workspace.focused.selected_turn_index)
+                        self.assertEqual(copied[-1], "Thinking...")
+
                     # /project-delete on non-existent project must NOT delete existing project
                     proj = await backend.projects.create(acc.key, "KeepMe")
                     await execute_command(app, "/project-delete NonExistentProj")

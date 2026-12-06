@@ -76,7 +76,7 @@ def trim_pane_messages_for_turn(
 
 
 async def apply_turn_action(app: SiopeApp, cmd: str, arg_text: str = "") -> None:
-    """Execute a turn-targeted command (`/copy*`, `/edit`, `/retry`, `/branch`) on selected turn."""
+    """Execute a turn-targeted command (`/copy`, `/edit`, `/retry`, `/branch`) on selected turn."""
     pane = app.workspace.focused
     turns = pane.turns()
     idx = pane.selected_turn_index
@@ -85,23 +85,40 @@ async def apply_turn_action(app: SiopeApp, cmd: str, arg_text: str = "") -> None
     user_msg, ai_msgs = turns[idx]
     ai_msg = ai_msgs[-1] if ai_msgs else None
 
-    if cmd in {"copy", "copy-response"}:
-        if ai_msg and ai_msg.text:
-            app.copy_to_clipboard(ai_msg.text)
-            app.notify_toast(app.lang.t("toast_copied", what="response"))
-        return
-    if cmd == "copy-message":
-        if user_msg and user_msg.text:
-            app.copy_to_clipboard(user_msg.text)
-            app.notify_toast(app.lang.t("toast_copied", what="message"))
-        return
-    if cmd == "copy-think":
+    if cmd == "copy":
+        target = arg_text.strip().lower() or "response"
+        if target not in {"response", "prompt", "think"}:
+            pane.selected_turn_index = None
+            app.sync_ui()
+            app.notify_toast("Usage: /copy [response|prompt|think]")
+            return
+        pane.selected_turn_index = None
+        if target == "response":
+            if ai_msg and ai_msg.text:
+                app.copy_to_clipboard(ai_msg.text)
+                app.sync_ui()
+                app.notify_toast(app.lang.t("toast_copied", what="response"))
+            else:
+                app.sync_ui()
+                app.notify_toast("No AI response on selected turn.")
+            return
+        if target == "prompt":
+            if user_msg and user_msg.text:
+                app.copy_to_clipboard(user_msg.text)
+                app.sync_ui()
+                app.notify_toast(app.lang.t("toast_copied", what="prompt"))
+            else:
+                app.sync_ui()
+                app.notify_toast("No user prompt on selected turn.")
+            return
         if ai_msg:
             think = "\n".join(p.text for p in ai_msg.parts if p.kind == "thinking" and p.text)
             if think:
                 app.copy_to_clipboard(think)
+                app.sync_ui()
                 app.notify_toast(app.lang.t("toast_copied", what="thinking"))
                 return
+        app.sync_ui()
         app.notify_toast("No thinking trace on selected turn.")
         return
     if not pane.chat_id:
@@ -255,9 +272,6 @@ async def apply_turn_action(app: SiopeApp, cmd: str, arg_text: str = "") -> None
 TURN_HANDLERS = {
     "select": _h_select,
     "copy": _h_turn_action,
-    "copy-response": _h_turn_action,
-    "copy-message": _h_turn_action,
-    "copy-think": _h_turn_action,
     "edit": _h_turn_action,
     "retry": _h_turn_action,
     "branch": _h_turn_action,

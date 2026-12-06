@@ -15,11 +15,13 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Changed
 
+- Unify `/copy [response|prompt|think]` into a single command (removing `/copy-response`, `/copy-message`, and `/copy-think`).
 - Unify `/sync` and `/sync [account]` into a single command (removing `/account-sync`), rename `/downloads` to `/download-list`, `/copy-chat` to `/chat-copy`, and `/split*` to `/panel-split*` (`/panel-split`, `/panel-split-h`, `/panel-split-v`), and remove the default `ctrl+x p` binding for `/project-list`.
 - Update `siopechat.rb`, `PKGBUILD`, and `winget.yaml` package manifests to `2.3.0` with verified PyPI sdist and Windows MSI SHA-256 checksums.
 
 ### Fixed
 
+- Exit turn selection mode automatically after executing `/copy` (matching `/edit` and `/branch`) instead of leaving `selected_turn_index` active.
 - Drain all deferred off-thread turn precompute batches, reset `_defer_uncached_turns` on chat switch, render user prompts properly in deferred fallback, and wrap deferred lines to column width so replies/prompts are never clipped or left stuck without a scrollbar.
 
 ## [2.3.0] - 2026-12-05
