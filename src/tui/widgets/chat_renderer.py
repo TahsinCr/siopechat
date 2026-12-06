@@ -187,7 +187,7 @@ def build_welcome_lines(
     title_line.append(f"  v{__version__}", style=rich_style(theme.text_muted))
     if available_update_version:
         title_line.append(
-            f"  new v{available_update_version}",
+            f"  !new v{available_update_version}",
             style=rich_style(theme.accent_bright, bold=True),
         )
 

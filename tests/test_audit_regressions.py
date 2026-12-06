@@ -420,7 +420,7 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("/auth", joined)
             self.assertIn("[", joined)
 
-        # Welcome screen shows accent-bright `new vX.Y.Z` next to current version when update is available
+        # Welcome screen shows accent-bright `!new vX.Y.Z` next to current version when update is available
         lines_upd = build_welcome_lines(
             PaneState(pane_id="p1", created_seq=1),
             theme=get_theme(DEFAULT_THEME),
@@ -432,7 +432,7 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
             frame_idx=0,
             available_update_version="2.4.0",
         )
-        self.assertTrue(any("new v2.4.0" in ln.plain for ln in lines_upd))
+        self.assertTrue(any("!new v2.4.0" in ln.plain for ln in lines_upd))
 
     async def test_startup_update_check_localizes_toast_and_sets_welcome_version(self) -> None:
         from types import SimpleNamespace
