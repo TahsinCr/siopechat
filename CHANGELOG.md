@@ -8,6 +8,10 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+### Added
+
+- Add localized notifications (`toast_rate_limited`, `toast_rate_limited_retry`, `toast_chat_rate_limit`, `toast_prompt_too_long`, `toast_account_paused` in `en.json`, `tr.json`, and `ru.json`) for stream `RateLimited`, `ChatRateLimit`, `PromptTooLong`, and `AccountPaused` errors in `src/tui/controllers/stream.py`.
+
 ### Changed
 
 - Update `siopechat.rb`, `PKGBUILD`, and `winget.yaml` package manifests to `2.3.0` with verified PyPI sdist and Windows MSI SHA-256 checksums.

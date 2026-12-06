@@ -614,6 +614,34 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(PROVIDERS["chatgpt"][0], rendered)
         self.assertNotIn("●", rendered)
 
+    def test_stream_errors_are_localized_for_rate_limit_and_prompt_too_long(self) -> None:
+        from types import SimpleNamespace
+
+        from tui.controllers.stream import format_stream_error
+        from tui.lang import load_language
+
+        class RateLimited(Exception):
+            def __init__(self, retry_after: float | None = None) -> None:
+                super().__init__("rate limit")
+                self.retry_after = retry_after
+
+        class ChatRateLimit(Exception):
+            pass
+
+        class PromptTooLong(Exception):
+            pass
+
+        for loc, expected_chat, expected_prompt in (
+            ("en", "/chat-new", "too long"),
+            ("tr", "/chat-new", "çok uzun"),
+            ("ru", "/chat-new", "длинный"),
+        ):
+            app = SimpleNamespace(lang=load_language(loc))
+            self.assertIn("42", format_stream_error(app, RateLimited(42.0)))
+            self.assertTrue(format_stream_error(app, RateLimited(None)))
+            self.assertIn(expected_chat, format_stream_error(app, ChatRateLimit("hit")))
+            self.assertIn(expected_prompt, format_stream_error(app, PromptTooLong("long")))
+
 
 if __name__ == "__main__":
     unittest.main()

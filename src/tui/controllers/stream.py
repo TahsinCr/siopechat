@@ -23,6 +23,24 @@ if TYPE_CHECKING:
     from ..app import SiopeApp
 
 
+def format_stream_error(app: SiopeApp, exc: Exception) -> str:
+    """Format stream failures into localized notifications for rate limits and prompt length."""
+    err_name = type(exc).__name__
+    err_code = str(getattr(exc, "code", "") or "").lower()
+    if err_name == "ChatRateLimit" or err_code == "chat_rate_limit":
+        return app.lang.t("toast_chat_rate_limit")
+    if err_name in {"RateLimited", "RateLimit"} or err_code == "rate_limited":
+        retry_after = getattr(exc, "retry_after", None)
+        if isinstance(retry_after, (int, float)) and retry_after > 0:
+            return app.lang.t("toast_rate_limited_retry", seconds=max(1, int(round(retry_after))))
+        return app.lang.t("toast_rate_limited")
+    if err_name == "PromptTooLong" or err_code == "prompt_too_long":
+        return app.lang.t("toast_prompt_too_long")
+    if err_name == "AccountPaused" or err_code == "account_paused":
+        return app.lang.t("toast_account_paused")
+    return f"Stream error: {exc}"
+
+
 class StreamController:
     """Owns composer prompt submission, edit-resubmit, stream updates, and title sync."""
 
@@ -294,9 +312,17 @@ class StreamController:
                     target.pending_live_thinking += f"{prefix}{line}\n"
                     immediate = True
             elif upd.kind == "rate_limited":
-                app.notify_toast("Rate limited — retrying / backing off…")
+                retry_after = upd.metadata.get("retry_after") if upd.metadata else None
+                if isinstance(retry_after, (int, float)) and retry_after > 0:
+                    app.notify_toast(
+                        app.lang.t(
+                            "toast_rate_limited_retry", seconds=max(1, int(round(retry_after)))
+                        )
+                    )
+                else:
+                    app.notify_toast(app.lang.t("toast_rate_limited"))
             elif upd.kind == "account_paused":
-                app.notify_toast("Account paused / quota exceeded.")
+                app.notify_toast(app.lang.t("toast_account_paused"))
             elif upd.kind == "research_plan" and upd.research:
                 app.notify_toast(
                     f"Research plan ready: {upd.research.plan_title or ''} (run /research-start)"
@@ -362,7 +388,7 @@ class StreamController:
                 ):
                     target.messages.pop()
                 app.sync_ui(pane_id=target.pane_id)
-            app.notify_toast(f"Stream error: {exc}")
+            app.notify_toast(format_stream_error(app, exc))
 
         app.streams.start_stream(
             stream_key,
