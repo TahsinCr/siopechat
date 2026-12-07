@@ -766,13 +766,17 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
 
                 app = SiopeApp(backend)
                 async with app.run_test(size=(130, 40)) as pilot:
-                    # Wait briefly for non-blocking startup sync_all task to settle
+                    # Wait for non-blocking startup sync_all and its event callbacks to settle
                     for _ in range(60):
-                        if app.completion_cache.get_projects_cached(
-                            acc.key
-                        ) and app.completion_cache.get_chats_cached(acc.key):
+                        if (
+                            not app._bg_tasks
+                            and app.completion_cache.get_projects_cached(acc.key)
+                            and app.completion_cache.get_chats_cached(acc.key)
+                        ):
                             break
                         await asyncio.sleep(0.02)
+                    while app._bg_tasks:
+                        await asyncio.gather(*tuple(app._bg_tasks), return_exceptions=True)
                     await pilot.pause()
 
                     cached_projs = app.completion_cache.get_projects_cached(acc.key)
@@ -869,6 +873,11 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.pause()
                     self.assertIsNotNone(app.workspace.focused.chat_id)
                     self.assertEqual(app.workspace.focused.project_name, "Remote Workspace")
+
+                    # Ensure any pending background tasks/events have settled before asserting
+                    while app._bg_tasks:
+                        await asyncio.gather(*tuple(app._bg_tasks), return_exceptions=True)
+                    await pilot.pause()
 
                     # An unchanged sync leaves the completion catalog populated.
                     with (
