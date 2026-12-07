@@ -256,7 +256,7 @@ class StreamController:
         pane.live_tok_s = 0.0
         pane.live_duration = 0.0
         pane.live_spark = []
-        app.sync_ui()
+        app.sync_ui(pane_id=pane.pane_id)
 
         bound_chat_id: list[str | None] = [pane.chat_id]
         seen_tool_lines: dict[str, str] = {}
@@ -287,21 +287,25 @@ class StreamController:
                 target.live_thinking = upd.text
                 immediate = True
             elif upd.kind == "thinking_end":
+                target.live_thinking = upd.text or (
+                    target.live_thinking + target.pending_live_thinking
+                )
                 target.pending_live_thinking = ""
-                if upd.text:
-                    target.live_thinking = upd.text
                 immediate = True
             elif upd.kind == "text_delta":
-                target.pending_live_text += upd.delta
+                if upd.delta and not target.live_text and not target.pending_live_text:
+                    target.live_text = upd.delta
+                    immediate = True
+                else:
+                    target.pending_live_text += upd.delta
             elif upd.kind == "text_replace":
                 target.pending_live_text = ""
                 if upd.text is not None:
                     target.live_text = upd.text
                 immediate = True
             elif upd.kind == "text_end":
+                target.live_text = upd.text or (target.live_text + target.pending_live_text)
                 target.pending_live_text = ""
-                if upd.text:
-                    target.live_text = upd.text
                 immediate = True
             elif upd.kind == "tool":
                 pid = upd.part_id or f"t_{len(seen_tool_lines)}"
@@ -338,6 +342,8 @@ class StreamController:
                 target.flush_pending_stream()
                 self.merge_completed_message(target, upd.message)
                 immediate = True
+            if upd.kind == "generation_end" and upd.message is not None:
+                return  # The generation-end callback applies and draws the provisional message.
             now_t = time.monotonic()
             if immediate or (now_t - last_ui_sync) >= 0.045:
                 last_ui_sync = now_t
@@ -405,11 +411,20 @@ class StreamController:
         cid = pane.chat_id
         pane.streaming = False
         pane.clear_live_stream()
-        if cid:
-            with contextlib.suppress(Exception):
-                await self.app.backend.messages.cancel(cid)
-            await self.app.streams.cancel_stream(cid)
-        await self.app.streams.cancel_stream(pane.pane_id)
+        streams = self.app.streams
+
+        async def cancel_remote() -> None:
+            if cid:
+                with contextlib.suppress(Exception):
+                    await self.app.backend.messages.cancel(cid)
+
+        if cid is not None and streams.is_streaming(cid):
+            await asyncio.gather(
+                streams.cancel_stream(cid, cancel_remote=cancel_remote),
+                streams.cancel_stream(pane.pane_id),
+            )
+        else:
+            await streams.cancel_stream(pane.pane_id, cancel_remote=cancel_remote)
 
     @staticmethod
     def merge_completed_message(pane: PaneState, msg: MessageRecord) -> None:

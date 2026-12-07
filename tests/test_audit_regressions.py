@@ -13,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from siopechat_backend import SiopeBackend, StreamUpdate, WebAIProviderType
+from siopechat_backend import MessageRecord, SiopeBackend, StreamUpdate, WebAIProviderType
 from textual.widgets import TextArea
 
 from tests.fakes import FakeProviderRegistry
@@ -75,15 +75,18 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(pane.live_text, "")
                     self.assertEqual(pane.pending_live_text, "")
 
-    async def test_cancelled_queued_send_does_not_invoke_stream_factory(self) -> None:
+    async def test_cancelling_chat_stops_running_and_queued_streams(self) -> None:
         mgr = StreamManager()
         first_started = asyncio.Event()
-        first_release = asyncio.Event()
+        first_stopped = asyncio.Event()
         second_called = False
 
         async def _first():
             first_started.set()
-            await first_release.wait()
+            try:
+                await asyncio.Future()
+            finally:
+                first_stopped.set()
             yield StreamUpdate(kind="completed", chat_id="c1")
 
         async def _second():
@@ -98,14 +101,11 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(first_started.wait(), timeout=2.0)
 
         mgr.start_stream("c1", _second, on_update=_noop, on_done=_noop, on_error=_noop)
-        queued_task = mgr._tasks["c1"]
         await asyncio.sleep(0)
-        queued_task.cancel()
-        with self.assertRaises(asyncio.CancelledError):
-            await queued_task
-
-        first_release.set()
+        await asyncio.wait_for(mgr.cancel_stream("c1"), timeout=2.0)
+        stopped = first_stopped.is_set()
         await mgr.cancel_all()
+        self.assertTrue(stopped)
         self.assertFalse(second_called)
 
     async def test_empty_text_replace_clears_streamed_text(self) -> None:
@@ -123,19 +123,27 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
                     await app.session.load_chat_into_pane(pane.pane_id, chat.id)
                     if pane.loading_task is not None:
                         await pane.loading_task
+                    pane.messages = [MessageRecord("u1", chat.id, 0, "user", "Prompt")]
 
                     hold = asyncio.Event()
+                    rendered: list[str] = []
                     replaced = asyncio.Event()
 
                     async def _stream():
                         yield StreamUpdate(kind="text_delta", chat_id=chat.id, delta="old text")
+                        view = app.grid.pane_views[pane.pane_id]
+                        rendered.append(view._body.render().plain)
+                        yield StreamUpdate(kind="text_delta", chat_id=chat.id, delta=" retained")
+                        yield StreamUpdate(kind="text_end", chat_id=chat.id)
+                        rendered.append(view._body.render().plain)
                         yield StreamUpdate(kind="text_replace", chat_id=chat.id, text="")
                         replaced.set()
                         await hold.wait()
 
                     app.stream.start_turn_stream(pane, _stream)
                     await asyncio.wait_for(replaced.wait(), timeout=2.0)
-                    await asyncio.sleep(0.02)
+                    self.assertIn("old text", rendered[0])
+                    self.assertIn("old text retained", rendered[1])
                     self.assertEqual(pane.live_text, "")
                     self.assertEqual(pane.pending_live_text, "")
                     hold.set()
