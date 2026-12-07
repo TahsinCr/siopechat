@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import os
 import shutil
 import subprocess
@@ -332,6 +333,64 @@ async def generate_all() -> None:
                 app.sync_ui()
                 await pilot.pause(0.1)
                 _export_png(app, OUT_DIR / "streaming-speed.png", title="SiopeChat — Streaming")
+
+    _export_social_preview(OUT_DIR / "split-3-panes.png", OUT_DIR / "social-preview.png")
+
+
+def _export_social_preview(shot_png: Path, out_png: Path) -> None:
+    """Compose a crisp 1280x640 GitHub social preview embedding `shot_png`."""
+    rsvg = shutil.which("rsvg-convert")
+    if not rsvg or not shot_png.is_file():
+        return
+    img_b64 = base64.b64encode(shot_png.read_bytes()).decode("ascii")
+    svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#13111a"/>
+      <stop offset="60%" stop-color="#1a1626"/>
+      <stop offset="100%" stop-color="#231b35"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.20" cy="0.35" r="0.55">
+      <stop offset="0%" stop-color="#a855f7" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#a855f7" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="shotClip">
+      <rect x="472" y="80" width="768" height="480" rx="12" ry="12"/>
+    </clipPath>
+    <filter id="shadow" x="-8%" y="-8%" width="116%" height="120%">
+      <feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#000000" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+  <rect width="1280" height="640" fill="url(#bg)"/>
+  <rect width="1280" height="640" fill="url(#glow)"/>
+  <text x="46" y="196" font-family="Inter, DejaVu Sans, sans-serif" font-size="60" font-weight="800" fill="#e9d5ff" letter-spacing="-1.5">SiopeChat</text>
+  <text x="48" y="242" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="18" font-weight="600" fill="#c084fc">ChatGPT · Gemini · Claude · Grok</text>
+  <text x="48" y="306" font-family="Inter, DejaVu Sans, sans-serif" font-size="21" fill="#d4d4d8">Keyboard-first split-pane terminal</text>
+  <text x="48" y="338" font-family="Inter, DejaVu Sans, sans-serif" font-size="21" fill="#d4d4d8">workspace for all your web AI chats.</text>
+  <rect x="48" y="388" width="148" height="36" rx="8" fill="#2a223d" stroke="#7e22ce" stroke-width="1.2"/>
+  <text x="122" y="411" text-anchor="middle" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="13.5" fill="#e9d5ff">Up to 10 Panes</text>
+  <rect x="208" y="388" width="148" height="36" rx="8" fill="#2a223d" stroke="#7e22ce" stroke-width="1.2"/>
+  <text x="282" y="411" text-anchor="middle" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="13.5" fill="#e9d5ff">Multi-Account</text>
+  <rect x="48" y="436" width="148" height="36" rx="8" fill="#2a223d" stroke="#7e22ce" stroke-width="1.2"/>
+  <text x="122" y="459" text-anchor="middle" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="13.5" fill="#e9d5ff">No API Keys</text>
+  <rect x="208" y="436" width="148" height="36" rx="8" fill="#2a223d" stroke="#7e22ce" stroke-width="1.2"/>
+  <text x="282" y="459" text-anchor="middle" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="13.5" fill="#e9d5ff">SQLite WAL</text>
+  <text x="48" y="538" font-family="JetBrains Mono, DejaVu Sans Mono, monospace" font-size="16" fill="#9ca3af">uv tool install siopechat</text>
+  <g filter="url(#shadow)">
+    <rect x="472" y="80" width="768" height="480" rx="12" ry="12" fill="#1e1e1e"/>
+    <image x="472" y="80" width="768" height="480" preserveAspectRatio="xMidYMid meet" clip-path="url(#shotClip)" href="data:image/png;base64,{img_b64}"/>
+    <rect x="472" y="80" width="768" height="480" rx="12" ry="12" fill="none" stroke="#a855f7" stroke-opacity="0.45" stroke-width="1.5"/>
+  </g>
+</svg>"""
+    with tempfile.NamedTemporaryFile("w", suffix=".svg", encoding="utf-8", delete=False) as tf:
+        tf.write(svg)
+        svg_path = Path(tf.name)
+    try:
+        subprocess.run(
+            [rsvg, "-w", "1280", "-h", "640", "-o", str(out_png), str(svg_path)], check=True
+        )
+    finally:
+        svg_path.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

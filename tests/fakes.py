@@ -237,7 +237,9 @@ class FakeResponsesCollection:
     ) -> FakeOperation:
         del attachments, tool_timeout, metadata
         self._counter += 1
-        resp_id = f"{self._chat.id}_resp_{self._counter}"
+        prov_type = getattr(getattr(self._chat, "provider", None), "provider_type", None)
+        prov_tag = str(getattr(prov_type, "value", prov_type) or "fake")
+        resp_id = f"{prov_tag}_{self._chat.id}_resp_{self._counter}"
         reply_text = f"Echo({prompt})"
         src = Source(
             id=f"src_{self._counter}", url="https://example.com", title="Example", cited=True
