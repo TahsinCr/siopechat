@@ -120,12 +120,14 @@ class PaneState:
         self.pending_live_text = ""
         self.pending_live_thinking = ""
 
-    def turns(self) -> list[tuple[MessageRecord | None, list[MessageRecord]]]:
+    def turns(
+        self, messages: list[MessageRecord] | None = None
+    ) -> list[tuple[MessageRecord | None, list[MessageRecord]]]:
         """Group chronological messages into selectable (User, [Assistant...]) turn pairs."""
         pairs: list[tuple[MessageRecord | None, list[MessageRecord]]] = []
         current_user: MessageRecord | None = None
         current_ai: list[MessageRecord] = []
-        for msg in self.messages:
+        for msg in self.messages if messages is None else messages:
             if msg.role == "user":
                 if current_user is not None or current_ai:
                     pairs.append((current_user, current_ai))

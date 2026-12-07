@@ -611,13 +611,63 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
                         self.assertTrue(all(ln.cell_len <= body_w for ln in view._body._lines))
 
                         # _finish_deferred_precompute must drain all batches even with max_turns=3
-                        await app._finish_deferred_precompute([(pane, (80, 24))], max_turns=3)
+                        await app._finish_deferred_precompute(pane, max_turns=3)
                         self.assertFalse(view._defer_uncached_turns)
 
                         # clear_chat_caches must also reset _defer_uncached_turns
                         view._defer_uncached_turns = True
                         view.clear_chat_caches(chat_id=None)
                         self.assertFalse(view._defer_uncached_turns)
+
+    async def test_loading_another_pane_does_not_cancel_deferred_history(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
+                account = await backend.accounts.add_from_cookies(
+                    WebAIProviderType.CHATGPT, {"session": "fixture"}
+                )
+                first_chat = await backend.chats.create(account.key, title="First")
+                second_chat = await backend.chats.create(account.key, title="Second")
+                app = SiopeApp(backend)
+                with patch.object(app, "_startup_catalogs_and_sync", new_callable=AsyncMock):
+                    async with app.run_test(size=(120, 32)) as pilot:
+                        await pilot.pause()
+                        first = app.workspace.focused
+                        await app.split_focused("h")
+                        second = app.workspace.focused
+                        self.assertIsNot(first, second)
+                        started, release, finished = (asyncio.Event() for _ in range(3))
+                        precompute = app._precompute_pane_turns_offthread
+
+                        async def gated(pane, messages, **options):
+                            if pane is first and options.get("max_turns") == 8:
+                                started.set()
+                                await release.wait()
+                                has_more = await precompute(pane, messages, **options)
+                                if not has_more:
+                                    finished.set()
+                                return has_more
+                            return await precompute(pane, messages, **options)
+
+                        with patch.object(
+                            app, "_precompute_pane_turns_offthread", side_effect=gated
+                        ):
+                            for pane, chat in ((first, first_chat), (second, second_chat)):
+                                pane.apply_summary(chat)
+                                messages = tuple(
+                                    MessageRecord(
+                                        f"{chat.id}-{i}", chat.id, i, "user", f"Prompt {i}"
+                                    )
+                                    for i in range(4)
+                                )
+                                await app._apply_loaded_window(
+                                    pane, chat.id, ChatWindow(chat, messages, False, 0, 0, True)
+                                )
+                                await asyncio.wait_for(started.wait(), timeout=2)
+                            release.set()
+                            await asyncio.wait_for(finished.wait(), timeout=2)
+                            self.assertFalse(
+                                app.grid.pane_views[first.pane_id]._defer_uncached_turns
+                            )
 
 
 if __name__ == "__main__":

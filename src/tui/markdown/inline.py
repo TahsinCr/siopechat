@@ -7,6 +7,7 @@ import textwrap
 import threading
 from collections import OrderedDict
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import ClassVar
 
 from rich.cells import cell_len
@@ -331,57 +332,44 @@ class _SiopeMarkdown(Markdown):
     }
 
 
-_RICH_MD_THEME_CACHE: dict[tuple[str, RGB, RGB, RGB, RGB, RGB, RGB, RGB], RichTheme] = {}
+_MD_CONSOLE = threading.local()
 _MD_RENDER_CACHE: OrderedDict[tuple[object, ...], tuple[Text, ...]] = OrderedDict()
 _MD_RENDER_CACHE_LOCK = threading.Lock()
 _MD_RENDER_CACHE_MAX = 256
 
 
-def _rich_markdown_theme(theme: Theme) -> RichTheme:
-    key = (
-        theme.name,
-        theme.text,
-        theme.text_dim,
-        theme.text_muted,
-        theme.accent,
-        theme.accent_bright,
-        theme.accent_dim,
-        theme.bg_code,
-    )
-    cached = _RICH_MD_THEME_CACHE.get(key)
-    if cached is not None:
-        return cached
-    built = RichTheme(
+@lru_cache(maxsize=16)
+def _rich_markdown_theme(palette: tuple[RGB, ...]) -> RichTheme:
+    text, dim, muted, accent, bright, accent_dim, code_bg, border = palette
+    return RichTheme(
         {
-            "markdown.paragraph": rich_style(theme.text),
-            "markdown.text": rich_style(theme.text),
-            "markdown.em": rich_style(theme.text, italic=True),
-            "markdown.emph": rich_style(theme.text, italic=True),
-            "markdown.strong": rich_style(theme.text, bold=True),
-            "markdown.code": rich_style(theme.accent_bright, theme.bg_code),
-            "markdown.code_block": rich_style(theme.text, theme.bg_code),
-            "markdown.block_quote": rich_style(theme.text_dim, italic=True),
-            "markdown.list": rich_style(theme.accent_dim),
-            "markdown.item": rich_style(theme.text),
-            "markdown.item.bullet": rich_style(theme.accent, bold=True),
-            "markdown.item.number": rich_style(theme.accent),
-            "markdown.hr": rich_style(theme.border),
-            "markdown.h1": rich_style(theme.accent_bright, bold=True),
-            "markdown.h2": rich_style(theme.accent_bright, bold=True),
-            "markdown.h3": rich_style(theme.accent, bold=True),
-            "markdown.h4": rich_style(theme.text_dim, bold=True),
-            "markdown.h5": rich_style(theme.text_dim, italic=True),
-            "markdown.h6": rich_style(theme.text_muted, italic=True),
-            "markdown.link": rich_style(theme.accent_bright, underline=True),
-            "markdown.link_url": rich_style(theme.text_muted),
-            "markdown.s": rich_style(theme.text_muted, strike=True),
-            "markdown.table.border": rich_style(theme.border),
-            "markdown.table.header": rich_style(theme.accent_bright, bold=True),
-            "markdown.kbd": rich_style(theme.accent_bright, theme.bg_code, bold=True),
+            "markdown.paragraph": rich_style(text),
+            "markdown.text": rich_style(text),
+            "markdown.em": rich_style(text, italic=True),
+            "markdown.emph": rich_style(text, italic=True),
+            "markdown.strong": rich_style(text, bold=True),
+            "markdown.code": rich_style(bright, code_bg),
+            "markdown.code_block": rich_style(text, code_bg),
+            "markdown.block_quote": rich_style(dim, italic=True),
+            "markdown.list": rich_style(accent_dim),
+            "markdown.item": rich_style(text),
+            "markdown.item.bullet": rich_style(accent, bold=True),
+            "markdown.item.number": rich_style(accent),
+            "markdown.hr": rich_style(border),
+            "markdown.h1": rich_style(bright, bold=True),
+            "markdown.h2": rich_style(bright, bold=True),
+            "markdown.h3": rich_style(accent, bold=True),
+            "markdown.h4": rich_style(dim, bold=True),
+            "markdown.h5": rich_style(dim, italic=True),
+            "markdown.h6": rich_style(muted, italic=True),
+            "markdown.link": rich_style(bright, underline=True),
+            "markdown.link_url": rich_style(muted),
+            "markdown.s": rich_style(muted, strike=True),
+            "markdown.table.border": rich_style(border),
+            "markdown.table.header": rich_style(bright, bold=True),
+            "markdown.kbd": rich_style(bright, code_bg, bold=True),
         }
     )
-    _RICH_MD_THEME_CACHE[key] = built
-    return built
 
 
 def render_markdown_rich(
@@ -391,9 +379,19 @@ def render_markdown_rich(
     if width <= 0 or not text:
         return []
 
+    palette = (
+        theme.text,
+        theme.text_dim,
+        theme.text_muted,
+        theme.accent,
+        theme.accent_bright,
+        theme.accent_dim,
+        theme.bg_code,
+        theme.border,
+    )
     cache_key: tuple[object, ...] | None = None
     if use_cache:
-        cache_key = (text, width, theme.name, theme.text, theme.bg_code, theme.accent)
+        cache_key = (text, width, palette)
         with _MD_RENDER_CACHE_LOCK:
             cached = _MD_RENDER_CACHE.get(cache_key)
             if cached is not None:
@@ -401,13 +399,19 @@ def render_markdown_rich(
                 return [ln.copy() for ln in cached]
 
     code_theme = "monokai" if sum(theme.text) >= 384 else "xcode"
-    console = Console(
-        width=width,
-        force_terminal=True,
-        color_system="truecolor",
-        theme=_rich_markdown_theme(theme),
-        legacy_windows=False,
-    )
+    console = getattr(_MD_CONSOLE, "console", None)
+    if console is None or _MD_CONSOLE.palette != palette:
+        console = Console(
+            width=width,
+            force_terminal=True,
+            color_system="truecolor",
+            theme=_rich_markdown_theme(palette),
+            legacy_windows=False,
+        )
+        _MD_CONSOLE.console = console
+        _MD_CONSOLE.palette = palette
+    else:
+        console.width = width
     md = _SiopeMarkdown(text, code_theme=code_theme, hyperlinks=False)
     rendered_lines = console.render_lines(
         md,

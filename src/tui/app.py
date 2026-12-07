@@ -103,8 +103,7 @@ class SiopeApp(App[None]):
         self._picker_task: asyncio.Task[None] | None = None
         self._event_sub: Any = None
         self._sync_bg_task: asyncio.Task[None] | None = None
-        self._deferred_precompute_task: asyncio.Task[None] | None = None
-        self._scroll_upgrade_tasks: dict[str, asyncio.Task[None]] = {}
+        self._deferred_precompute_tasks: dict[str, asyncio.Task[None]] = {}
         self._layout_lock = asyncio.Lock()
         self._bg_tasks: set[asyncio.Task[None]] = set()
 
@@ -407,8 +406,7 @@ class SiopeApp(App[None]):
         *,
         override_size: tuple[int, int] | None = None,
         max_turns: int | None = None,
-        anchor_override: int | None = None,
-    ) -> bool:
+    ) -> bool | None:
         if not messages:
             return False
         view = self.grid.pane_views.get(pane.pane_id)
@@ -426,27 +424,19 @@ class SiopeApp(App[None]):
             pane_w, pane_h, col_width, left_pad = view.layout_metrics(multi_pane=multi)
         if pane_w <= 0 or pane_h <= 0:
             return False
-        tmp = PaneState(pane_id=pane.pane_id, created_seq=pane.created_seq, messages=list(messages))
-        turns = tmp.turns()
+        turns = pane.turns(messages)
         if not turns:
             return False
         t_key = self._thinking_shortcut()
         p_key = self._prompt_collapse_shortcut()
-        th_label = self.lang.t("thinking")
-        ex_hint = self.lang.t("thinking_expand", shortcut=t_key)
-        co_hint = self.lang.t("thinking_collapse", shortcut=t_key)
-        p_ex_hint = self.lang.t("prompt_expand", shortcut=p_key)
-        p_co_hint = self.lang.t("prompt_collapse", shortcut=p_key)
+        theme, lang = self.app_theme, self.lang
 
         ordered_indices = list(range(len(turns) - 1, -1, -1))
-        if anchor_override is not None:
-            ordered_indices.sort(key=lambda idx: abs(idx - anchor_override))
-        else:
-            prev_max = view._scroller.max_scroll_y
-            old_y = view._scroller.scroll_y
-            if prev_max > 0 and old_y < max(0, prev_max - 3) and view._last_turn_offsets:
-                anchor = max(0, bisect_right(view._last_turn_offsets, old_y + 1) - 1)
-                ordered_indices.sort(key=lambda idx: abs(idx - anchor))
+        prev_max = view._scroller.max_scroll_y
+        old_y = view._scroller.scroll_y
+        if prev_max > 0 and old_y < max(0, prev_max - 3) and view._last_turn_offsets:
+            anchor = max(0, bisect_right(view._last_turn_offsets, old_y + 1) - 1)
+            ordered_indices.sort(key=lambda idx: abs(idx - anchor))
 
         uncached_indices: list[int] = []
         for idx in ordered_indices:
@@ -457,7 +447,7 @@ class SiopeApp(App[None]):
                 ai_msgs,
                 col_width=col_width,
                 left_pad=left_pad,
-                theme_name=self.app_theme.name,
+                theme_name=theme.name,
                 provider=pane.provider,
                 selected=pane.selected_turn_index == idx,
                 collapse_prompts=pane.collapse_prompts,
@@ -481,98 +471,88 @@ class SiopeApp(App[None]):
             turns,
             col_width=col_width,
             left_pad=left_pad,
-            theme=self.app_theme,
+            theme=theme,
             provider=pane.provider,
             collapse_prompts=pane.collapse_prompts,
             show_thinking=self.show_thinking,
-            thinking_label=th_label,
-            expand_hint=ex_hint,
-            collapse_hint=co_hint,
-            prompt_expand_hint=p_ex_hint,
-            prompt_collapse_hint=p_co_hint,
+            thinking_label=lang.t("thinking"),
+            expand_hint=lang.t("thinking_expand", shortcut=t_key),
+            collapse_hint=lang.t("thinking_collapse", shortcut=t_key),
+            prompt_expand_hint=lang.t("prompt_expand", shortcut=p_key),
+            prompt_collapse_hint=lang.t("prompt_collapse", shortcut=p_key),
             thinking_key=t_key,
             prompt_collapse_key=p_key,
             indices=uncached_indices,
             selected_turn_index=pane.selected_turn_index,
         )
-        if pane.chat_id != chat_id or self.grid.pane_views.get(pane.pane_id) is not view:
-            return False
+        if (
+            pane.chat_id != chat_id
+            or self.grid.pane_views.get(pane.pane_id) is not view
+            or self.app_theme is not theme
+            or self.lang is not lang
+        ):
+            return None
         view._turn_cache.update(cached)
         view.invalidate_body()
         return has_more
 
-    async def _finish_deferred_precompute(
-        self,
-        pane_sizes: list[tuple[PaneState, tuple[int, int]]],
-        *,
-        max_turns: int | None = 8,
-    ) -> None:
-        try:
-            for p, size in pane_sizes:
-                while p.pane_id in self.workspace.panes and p.messages:
-                    has_more = await self._precompute_pane_turns_offthread(
-                        p, p.messages, override_size=size, max_turns=max_turns
-                    )
-                    view = self.grid.pane_views.get(p.pane_id)
-                    if view is not None:
-                        view._defer_uncached_turns = has_more
-                    self.sync_ui(pane_id=p.pane_id)
-                    if not has_more:
-                        break
-                    await asyncio.sleep(0)
-        except asyncio.CancelledError:
-            return
-
-    def schedule_visible_turns_upgrade(self, pane_id: str, anchor: int) -> None:
-        prev = self._scroll_upgrade_tasks.get(pane_id)
-        if prev is not None and not prev.done():
-            return
-
-        async def _upgrade() -> None:
-            try:
-                await asyncio.sleep(0.03)
-                pane = self.workspace.panes.get(pane_id)
-                if pane is None or not pane.messages:
-                    return
-                has_more = await self._precompute_pane_turns_offthread(
-                    pane, pane.messages, max_turns=6, anchor_override=anchor
-                )
-                view = self.grid.pane_views.get(pane_id)
-                if view is not None and not has_more:
-                    view._defer_uncached_turns = False
-                self.sync_ui(pane_id=pane_id)
-            except asyncio.CancelledError:
+    async def _finish_deferred_precompute(self, pane: PaneState, *, max_turns: int = 8) -> None:
+        pane_id, chat_id = pane.pane_id, pane.chat_id
+        view = self.grid.pane_views.get(pane_id)
+        while view is not None and pane.messages:
+            has_more = await self._precompute_pane_turns_offthread(
+                pane, pane.messages, max_turns=max_turns
+            )
+            if (
+                self.workspace.panes.get(pane_id) is not pane
+                or pane.chat_id != chat_id
+                or self.grid.pane_views.get(pane_id) is not view
+            ):
                 return
+            if has_more is None:
+                continue
+            view._defer_uncached_turns = has_more
+            self.sync_ui(pane_id=pane_id)
+            if not has_more:
+                return
+            await asyncio.sleep(0)
 
-        self._scroll_upgrade_tasks[pane_id] = self._spawn_bg(_upgrade())
+    def schedule_deferred_precompute(self, pane: PaneState) -> None:
+        pane_id = pane.pane_id
+        previous = self._deferred_precompute_tasks.get(pane_id)
+        if previous is not None:
+            previous.cancel()
+        task = self._spawn_bg(self._finish_deferred_precompute(pane))
+        self._deferred_precompute_tasks[pane_id] = task
+
+        def clear(done: asyncio.Task[None]) -> None:
+            if self._deferred_precompute_tasks.get(pane_id) is done:
+                self._deferred_precompute_tasks.pop(pane_id)
+
+        task.add_done_callback(clear)
 
     async def _rebuild_panes_with_rects(self, rects: dict[str, tuple[int, int, int, int]]) -> None:
-        if self._deferred_precompute_task is not None and not self._deferred_precompute_task.done():
-            self._deferred_precompute_task.cancel()
-            self._deferred_precompute_task = None
-        deferred: list[tuple[PaneState, tuple[int, int]]] = []
+        deferred: list[PaneState] = []
         for p in list(self.workspace.panes.values()):
             if p.messages and p.pane_id in rects:
                 _, _, rw, rh = rects[p.pane_id]
                 view = self.grid.pane_views.get(p.pane_id)
                 if view is not None and view._last_turn_lines:
                     view._defer_uncached_turns = True
-                    deferred.append((p, (rw, rh)))
+                    deferred.append(p)
                 else:
                     has_more = await self._precompute_pane_turns_offthread(
                         p, p.messages, override_size=(rw, rh), max_turns=1
                     )
                     if view is not None:
-                        view._defer_uncached_turns = has_more
-                    if has_more:
-                        deferred.append((p, (rw, rh)))
+                        view._defer_uncached_turns = has_more is not False
+                    if has_more is not False:
+                        deferred.append(p)
         with self.batch_update():
             await self._rebuild_workspace_grid(pane_rects=rects)
             self.sync_ui()
-        if deferred:
-            self._deferred_precompute_task = self._spawn_bg(
-                self._finish_deferred_precompute(deferred)
-            )
+        for pane in deferred:
+            self.schedule_deferred_precompute(pane)
 
     async def split_focused(self, direction: Literal["h", "v"]) -> None:
         self._swap_source_pane_id = None
@@ -647,27 +627,19 @@ class SiopeApp(App[None]):
     async def _resync_panes_offthread(self, *, wait_layout: bool = True) -> None:
         if wait_layout:
             await asyncio.sleep(0.01)
-        if self._deferred_precompute_task is not None and not self._deferred_precompute_task.done():
-            self._deferred_precompute_task.cancel()
-            self._deferred_precompute_task = None
-        w, h = self._workspace_dimensions()
-        rects = self.workspace.root.compute_rects(0, 0, w, h)
-        deferred: list[tuple[PaneState, tuple[int, int]]] = []
+        deferred: list[PaneState] = []
         for p in list(self.workspace.panes.values()):
             if not p.messages:
                 continue
             has_more = await self._precompute_pane_turns_offthread(p, p.messages, max_turns=2)
             view = self.grid.pane_views.get(p.pane_id)
             if view is not None:
-                view._defer_uncached_turns = has_more
-            if has_more:
-                size = (rects[p.pane_id][2], rects[p.pane_id][3]) if p.pane_id in rects else (w, h)
-                deferred.append((p, size))
+                view._defer_uncached_turns = has_more is not False
+            if has_more is not False:
+                deferred.append(p)
         self.sync_ui()
-        if deferred:
-            self._deferred_precompute_task = self._spawn_bg(
-                self._finish_deferred_precompute(deferred)
-            )
+        for pane in deferred:
+            self.schedule_deferred_precompute(pane)
 
     def _sync_chrome_only(self) -> None:
         pane = self.workspace.focused

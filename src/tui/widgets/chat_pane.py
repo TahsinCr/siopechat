@@ -317,7 +317,6 @@ class ChatPaneView(Vertical):
         self._turn_cache: TurnCache = {}
         self._last_turn_lines: dict[int, list[Text]] = {}
         self._defer_uncached_turns: bool = False
-        self._deferred_turn_indices: set[int] = set()
         self._last_state: PaneState | None = None
         self._last_body_sig: tuple[object, ...] | None = None
         self._stream_prefix_sig: tuple[object, ...] | None = None
@@ -403,7 +402,6 @@ class ChatPaneView(Vertical):
         """Drop all cached turn renderables and line buffers for the previous chat."""
         self._turn_cache.clear()
         self._last_turn_lines.clear()
-        self._deferred_turn_indices.clear()
         self._last_turn_offsets.clear()
         self._stream_prompt_lines = []
         self._stream_prefix_sig = None
@@ -441,12 +439,6 @@ class ChatPaneView(Vertical):
             self._follow_bottom = max_y == 0 or new_y >= max_y
         sel_idx = self._last_state.selected_turn_index if self._last_state else None
         self._minimap.update_active_turn_for_scroll(new_y, selected_turn_index=sel_idx)
-        if self._deferred_turn_indices and self._last_turn_offsets:
-            anchor = max(0, bisect_right(self._last_turn_offsets, new_y + 1) - 1)
-            if any(i in self._deferred_turn_indices for i in range(max(0, anchor - 2), anchor + 4)):
-                cb = getattr(self.app, "schedule_visible_turns_upgrade", None)
-                if callable(cb):
-                    cb(self.pane_id, anchor)
 
     def scroll_to_adjacent_turn(
         self, delta: int, *, selected_turn_index: int | None = None
@@ -656,11 +648,9 @@ class ChatPaneView(Vertical):
             keep_prefix = self._last_turn_offsets[-1] - int(start_turn > 0)
             all_lines = self._body._lines[:keep_prefix]
             turn_offsets = self._last_turn_offsets[:-1]
-            self._deferred_turn_indices.discard(start_turn)
         else:
             all_lines = [Text("")] if pane_h >= 6 and (turns or card is not None) else []
             turn_offsets = []
-            self._deferred_turn_indices.clear()
 
         if len(self._turn_cache) > max(64, len(turns) * 2):
             self._turn_cache.clear()
@@ -697,7 +687,6 @@ class ChatPaneView(Vertical):
                     all_lines.extend(cached_lines)
                     continue
                 if self._defer_uncached_turns:
-                    self._deferred_turn_indices.add(idx)
                     if idx in self._last_turn_lines:
                         all_lines.extend(self._last_turn_lines[idx])
                         continue
@@ -726,7 +715,9 @@ class ChatPaneView(Vertical):
                                 for wrapped in _wrap_plain(ln, col_width):
                                     fallback_lines.append(Text(wrapped))
                     if fallback_lines:
-                        all_lines.extend(indent_lines(fallback_lines, left_pad))
+                        padded = indent_lines(fallback_lines, left_pad)
+                        self._last_turn_lines[idx] = padded
+                        all_lines.extend(padded)
                         continue
 
             prompt_lines = self._stream_prompt_lines
