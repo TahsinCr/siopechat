@@ -1217,7 +1217,7 @@ dev = [
 requires-dist = [
     { name = "flowcoord", specifier = ">=1.0.0,<2" },
     { name = "orjson", specifier = ">=3.10,<4" },
-    { name = "siopechat-backend", specifier = ">=1.3.0,<2" },
+    { name = "siopechat-backend", specifier = ">=1.3.3,<2" },
     { name = "textual", specifier = ">=3,<9" },
 ]
 
@@ -1230,7 +1230,7 @@ dev = [
 
 [[package]]
 name = "siopechat-backend"
-version = "1.3.0"
+version = "1.3.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "exceptiongroup", marker = "python_full_version < '3.11'" },
@@ -1242,9 +1242,9 @@ dependencies = [
     { name = "platformdirs", version = "4.14.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "webai-provider" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/51/51/d65df84f8b6088fae4f05c13b5ada2b19d3474d95c2a7910fa9188ac972a/siopechat_backend-1.3.0.tar.gz", hash = "sha256:d2093f36205a7c2262c893ccac2f960fa04bfbb32c5c1c5563e3c0c9777e66ce", size = 92666, upload-time = "2026-12-05T11:23:58.262Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/95/78/6cbbb6f3514b6c1e74749402f719d23039e19498e835296b42892329fc0b/siopechat_backend-1.3.3.tar.gz", hash = "sha256:d49a8dbdac75780681a8a982c007bc545e8b1beaad262d0409ddcac7a9651893", size = 102608, upload-time = "2026-12-07T11:28:19.063Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0d/97/42aa566ce457f0357fabdb35b904b83693187c265084c184b1ce9972f681/siopechat_backend-1.3.0-py3-none-any.whl", hash = "sha256:8e8232292b31e4b516356f03fdd82006ad93cb56b91b464e8395c705171a9bcf", size = 87253, upload-time = "2026-12-05T11:23:56.919Z" },
+    { url = "https://files.pythonhosted.org/packages/ed/57/4fc0b9fb6c7aa0ed9d90a69c7954a60bd607335ef616f6e2973d0562cca6/siopechat_backend-1.3.3-py3-none-any.whl", hash = "sha256:202b03305a934fbf2cae52fe7cd23d9ee30f97471e9bc5a53e563dda802f2d2d", size = 93827, upload-time = "2026-12-07T11:28:17.914Z" },
 ]
 
 [[package]]

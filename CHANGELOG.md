@@ -6,14 +6,21 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 Release versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html);
 Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.2-beta`).
 
-## [Unreleased]
+## [2.4.1] - 2026-12-07
+
+### Added
+
+- Add `.github/FUNDING.yml`, `Sponsor` README badges, and 1280x640 GitHub social preview image (`assets/social-preview.png`).
 
 ### Changed
 
+- Require `siopechat-backend>=1.3.3,<2` (bringing cross-process storage coordination, Python 3.10 `total_changes` write-count fixes, live handle reuse, and background `prepare()` race fixes).
+- Update `siopechat.rb` to `2.4.0` with verified PyPI sdist SHA-256 checksum.
 - Reuse preview lines while archived turns are formatted and reuse the Markdown rendering console within each rendering thread.
 
 ### Fixed
 
+- Migrate renamed legacy shortcut keys (`split-h`/`split-v`/`split`/`downloads`/`copy-chat`/`account-sync`/`copy-response`) in `ShortcutManager.from_settings_extra()` and prune removed or unknown action names so stale persisted configs never evict valid default bindings such as `ctrl+x h`, `ctrl+x v`, or `ctrl+r`.
 - Cancel queued requests along with the running response when stopping a chat. Show the first text chunk immediately and preserve buffered text when an end event has no text of its own.
 - Keep queued prompts and their replies in order when a draft becomes a persistent chat or a previous response is still being finalized.
 - Keep deferred history rendering independent in each pane so opening a second conversation leaves the first pane's history rendering active.
