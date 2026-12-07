@@ -131,6 +131,7 @@ class SiopeApp(App[None]):
             picker_open_fn=lambda: self.picker.model is not None,
             on_picker_key=self.pickers.handle_picker_key,
             on_copy_key=self.actions.handle_copy_key,
+            on_paste_key=self.actions.handle_paste_key,
             on_tab_fallback=self.actions.cycle_turn_selection_via_tab,
             on_up_down_fallback=self.actions.move_turn_selection_via_arrows,
             on_shortcut_key=self.actions.dispatch_shortcut,
@@ -292,6 +293,13 @@ class SiopeApp(App[None]):
     def copy_to_clipboard(self, text: str) -> None:
         super().copy_to_clipboard(text)
         self.actions.copy_to_clipboard(text, cmd_resolver=self._clipboard_command)
+
+    def on_paste(self, event: events.Paste) -> None:
+        if not self.composer.has_focus:
+            self.composer.focus()
+            self.composer.paste_text(event.text)
+            event.prevent_default()
+            event.stop()
 
     async def on_key(self, event: events.Key) -> None:
         await self.actions.handle_key(event)

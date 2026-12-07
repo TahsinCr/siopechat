@@ -282,6 +282,88 @@ class ActionsController:
 
         app._spawn_bg(copy())
 
+    @staticmethod
+    def clipboard_read_command(
+        *,
+        platform: str | None = None,
+        which_fn: Callable[[str], str | None] | None = None,
+    ) -> tuple[list[str], str] | None:
+        plat = platform if platform is not None else sys.platform
+        which = which_fn or shutil.which
+        if plat == "darwin":
+            if which("pbpaste"):
+                return (["pbpaste"], "utf-8")
+            return None
+        if plat == "win32":
+            ps = which("pwsh") or which("powershell")
+            if ps:
+                return (
+                    [
+                        ps,
+                        "-NoProfile",
+                        "-NonInteractive",
+                        "-Command",
+                        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+                        "$c = Get-Clipboard -Raw; if ($null -ne $c) { [Console]::Write($c) }",
+                    ],
+                    "utf-8",
+                )
+            return None
+        if os.environ.get("WAYLAND_DISPLAY") and which("wl-paste"):
+            return (["wl-paste", "--no-newline"], "utf-8")
+        if os.environ.get("DISPLAY"):
+            if which("xclip"):
+                return (["xclip", "-o", "-selection", "clipboard"], "utf-8")
+            if which("xsel"):
+                return (["xsel", "--clipboard", "--output"], "utf-8")
+        return None
+
+    async def read_from_clipboard(
+        self,
+        *,
+        cmd_resolver: Callable[[], tuple[list[str], str] | None] | None = None,
+    ) -> str:
+        app = self.app
+        if app.is_headless and cmd_resolver is None:
+            return app.clipboard or ""
+        resolved = cmd_resolver() if cmd_resolver is not None else self.clipboard_read_command()
+        if resolved is None:
+            return app.clipboard or ""
+        cmd, encoding = resolved
+        try:
+            proc = await asyncio.to_thread(
+                subprocess.run,
+                cmd,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                timeout=2.0,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return app.clipboard or ""
+        if proc.returncode == 0 and proc.stdout:
+            return proc.stdout.decode(encoding, errors="replace")
+        return app.clipboard or ""
+
+    def handle_paste_key(self) -> None:
+        app = self.app
+        if app.is_headless:
+            text = app.clipboard or ""
+            if text:
+                app.composer.focus()
+                app.composer.paste_text(text)
+            return
+
+        async def _paste() -> None:
+            text = await self.read_from_clipboard()
+            if not text:
+                return
+            app.composer.focus()
+            app.composer.paste_text(text)
+
+        app._spawn_bg(_paste())
+
     def handle_copy_key(self) -> None:
         app = self.app
         screen_sel = app.screen.get_selected_text()
@@ -291,7 +373,7 @@ class ActionsController:
             app.screen.clear_selection()
             app.notify_toast(app.lang.t("toast_copied", what="selection"))
             return
-        if app.composer.has_focus and app.composer.selected_text:
+        if app.composer.selected_text:
             app.copy_to_clipboard(app.composer.selected_text)
             app.notify_toast(app.lang.t("toast_copied", what="selection"))
             return
@@ -369,6 +451,12 @@ class ActionsController:
 
         if key in {"ctrl+c", "super+c"}:
             self.handle_copy_key()
+            event.prevent_default()
+            event.stop()
+            return
+
+        if key in {"ctrl+v", "super+v"}:
+            self.handle_paste_key()
             event.prevent_default()
             event.stop()
             return

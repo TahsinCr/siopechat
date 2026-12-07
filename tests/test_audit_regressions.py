@@ -719,6 +719,72 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
         for stale in ("split-h", "split-v", "details", "settings", "nonexistent-action"):
             self.assertNotIn(stale, saved)
 
+    async def test_clipboard_paste_reads_os_normalizes_crlf_and_works_unfocused(self) -> None:
+        from textual import events
+
+        from tui.controllers.actions import ActionsController
+
+        self.assertEqual(
+            ActionsController.clipboard_read_command(
+                platform="darwin", which_fn=lambda name: f"/usr/bin/{name}"
+            ),
+            (["pbpaste"], "utf-8"),
+        )
+        win_cmd = ActionsController.clipboard_read_command(
+            platform="win32",
+            which_fn=lambda name: "C:/pwsh.exe" if name == "pwsh" else None,
+        )
+        self.assertIsNotNone(win_cmd)
+        assert win_cmd is not None
+        self.assertEqual(win_cmd[0][0], "C:/pwsh.exe")
+        self.assertIn("Get-Clipboard -Raw", win_cmd[0][-1])
+
+        with patch.dict("os.environ", {"WAYLAND_DISPLAY": "wayland-0"}, clear=True):
+            self.assertEqual(
+                ActionsController.clipboard_read_command(
+                    platform="linux",
+                    which_fn=lambda name: "/usr/bin/wl-paste" if name == "wl-paste" else None,
+                ),
+                (["wl-paste", "--no-newline"], "utf-8"),
+            )
+        with patch.dict("os.environ", {"DISPLAY": ":0"}, clear=True):
+            self.assertEqual(
+                ActionsController.clipboard_read_command(
+                    platform="linux",
+                    which_fn=lambda name: "/usr/bin/xclip" if name == "xclip" else None,
+                ),
+                (["xclip", "-o", "-selection", "clipboard"], "utf-8"),
+            )
+
+        registry = FakeProviderRegistry()
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
+                app = SiopeApp(backend=backend)
+                with patch.object(app, "_startup_catalogs_and_sync", new_callable=AsyncMock):
+                    async with app.run_test(size=(100, 30)) as pilot:
+                        await pilot.pause(0.05)
+                        # Welcome screen: unfocus composer, then paste via Ctrl+V and Paste event
+                        app.set_focus(None)
+                        app.copy_to_clipboard("hello\r\nworld")
+                        await pilot.press("ctrl+v")
+                        await pilot.pause(0.05)
+                        self.assertEqual(app.composer.text, "hello\nworld")
+                        self.assertTrue(app.composer.has_focus)
+
+                        # Paste into middle of existing text without corrupting neighbors
+                        app.composer.set_cursor_from_offset(5)
+                        app.composer.paste_text(" dear\r")
+                        self.assertEqual(app.composer.text, "hello dear\n\nworld")
+                        self.assertNotIn("\r", app.composer.text)
+
+                        # Unfocused bracketed Paste event routes to composer cleanly
+                        app.composer.load_text("")
+                        app.set_focus(None)
+                        app.post_message(events.Paste("alpha\r\nbeta"))
+                        await pilot.pause(0.05)
+                        self.assertEqual(app.composer.text, "alpha\nbeta")
+                        self.assertTrue(app.composer.has_focus)
+
 
 if __name__ == "__main__":
     unittest.main()

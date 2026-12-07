@@ -20,6 +20,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Fixed
 
+- Read from the OS system clipboard (`wl-paste`, `xclip`/`xsel`, `pbpaste`, PowerShell `Get-Clipboard -Raw`) on `Ctrl+V`/`Cmd+V` instead of only Textual's internal clipboard, normalize `\r\n`/`\r` line endings on paste, route unfocused `Ctrl+V` and bracketed `Paste` events (including on the welcome screen) straight to the composer, and copy composer selections reliably on `Ctrl+C`/`Cmd+C`.
 - Migrate renamed legacy shortcut keys (`split-h`/`split-v`/`split`/`downloads`/`copy-chat`/`account-sync`/`copy-response`) in `ShortcutManager.from_settings_extra()`, prune removed or unknown action names, and persist the cleaned shortcut map on startup so stale entries never remain in user settings or evict valid defaults such as `ctrl+x h`, `ctrl+x v`, or `ctrl+r`.
 - Cancel queued requests along with the running response when stopping a chat. Show the first text chunk immediately and preserve buffered text when an end event has no text of its own.
 - Keep queued prompts and their replies in order when a draft becomes a persistent chat or a previous response is still being finalized.

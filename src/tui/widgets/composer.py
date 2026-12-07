@@ -72,6 +72,7 @@ class ComposerWidget(TextArea):
         picker_open_fn: Callable[[], bool],
         on_picker_key: Callable[[str], bool],
         on_copy_key: Callable[[], None],
+        on_paste_key: Callable[[], None] | None = None,
         on_tab_fallback: Callable[[bool], bool],
         on_up_down_fallback: Callable[[int], bool] | None = None,
         on_shortcut_key: Callable[[str], bool] | None = None,
@@ -95,6 +96,7 @@ class ComposerWidget(TextArea):
         self._picker_open_fn = picker_open_fn
         self._on_picker_key = on_picker_key
         self._on_copy_key = on_copy_key
+        self._on_paste_key = on_paste_key
         self._on_tab_fallback = on_tab_fallback
         self._on_up_down_fallback = on_up_down_fallback
         self._on_shortcut_key = on_shortcut_key
@@ -288,6 +290,26 @@ class ComposerWidget(TextArea):
         for u_start, u_end in find_urls(text):
             self._span_to_row_ranges(u_start, u_end, "link", row_spans)
 
+    def paste_text(self, text: str) -> None:
+        """Insert normalized clipboard text cleanly at the current cursor or selection."""
+        if self.read_only or not text:
+            return
+        clean = text.replace("\r\n", "\n").replace("\r", "\n")
+        if not clean:
+            return
+        if result := self._replace_via_keyboard(clean, *self.selection):
+            self.move_cursor(result.end_location)
+        self.sync_height()
+        self._rebuild_highlights()
+
+    async def _on_paste(self, event: events.Paste) -> None:
+        if self.read_only:
+            return
+        self.paste_text(event.text)
+        self.focus()
+        event.prevent_default()
+        event.stop()
+
     def _rebuild_highlights(self) -> None:
         self._build_highlight_map()
         self.refresh()
@@ -334,8 +356,10 @@ class ComposerWidget(TextArea):
             event.stop()
             return
         if key in {"ctrl+v", "super+v"}:
-            self.action_paste()
-            self._rebuild_highlights()
+            if self._on_paste_key is not None:
+                self._on_paste_key()
+            else:
+                self.paste_text(self.app.clipboard or "")
             event.prevent_default()
             event.stop()
             return
