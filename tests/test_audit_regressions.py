@@ -694,6 +694,31 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn(expected_chat, format_stream_error(app, ChatRateLimit("hit")))
             self.assertIn(expected_prompt, format_stream_error(app, PromptTooLong("long")))
 
+    def test_shortcut_manager_migrates_legacy_aliases_and_prunes_unknown_actions(self) -> None:
+        from tui.shortcuts import ShortcutManager
+
+        mgr = ShortcutManager.from_settings_extra(
+            {
+                "shortcuts": {
+                    "split-h": "ctrl+x h",
+                    "split-v": "ctrl+x \\",
+                    "details": "ctrl+r",
+                    "settings": "ctrl+,",
+                    "nonexistent-action": "ctrl+x z",
+                }
+            }
+        )
+        # Renamed legacy split actions migrate cleanly to panel-split-*
+        self.assertEqual(mgr.action_for_key("ctrl+x h"), "panel-split-h")
+        self.assertEqual(mgr.action_for_key("ctrl+x backslash"), "panel-split-v")
+        # Removed/unknown actions are dropped and never evict valid defaults like collapse-prompts
+        self.assertEqual(mgr.action_for_key("ctrl+r"), "collapse-prompts")
+        self.assertIsNone(mgr.action_for_key("ctrl+,"))
+        self.assertIsNone(mgr.action_for_key("ctrl+x z"))
+        saved = mgr.to_settings_dict()
+        for stale in ("split-h", "split-v", "details", "settings", "nonexistent-action"):
+            self.assertNotIn(stale, saved)
+
 
 if __name__ == "__main__":
     unittest.main()

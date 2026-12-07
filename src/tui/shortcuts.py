@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
+from .commands.registry import COMMAND_BY_NAME
+
 CHORD_PREFIX: str = "ctrl+x"
 CHORD_KEYS = frozenset({CHORD_PREFIX, "super+x"})
 
@@ -87,6 +89,16 @@ DEFAULT_ALL_SHORTCUTS: dict[str, str] = {
 PANE_NAV_ACTIONS: tuple[str, ...] = tuple(DEFAULT_PANE_SHORTCUTS.keys())
 EFFORT_NAV_ACTIONS: tuple[str, ...] = tuple(DEFAULT_EFFORT_SHORTCUTS.keys())
 EXTRA_BINDABLE_ACTIONS: tuple[str, ...] = PANE_NAV_ACTIONS + EFFORT_NAV_ACTIONS
+
+LEGACY_ACTION_ALIASES: dict[str, str] = {
+    "split": "panel-split",
+    "split-h": "panel-split-h",
+    "split-v": "panel-split-v",
+    "downloads": "download-list",
+    "copy-chat": "chat-copy",
+    "account-sync": "sync",
+    "copy-response": "copy",
+}
 
 
 def is_bindable_action(action: str, command_names: Iterable[str]) -> bool:
@@ -179,14 +191,30 @@ class ShortcutManager:
         }
 
     @classmethod
-    def from_settings_extra(cls, extra: Mapping[str, object] | None) -> ShortcutManager:
+    def from_settings_extra(
+        cls,
+        extra: Mapping[str, object] | None,
+        *,
+        command_names: Iterable[str] | None = None,
+    ) -> ShortcutManager:
         """Build shortcut table merging defaults with persisted user overrides/clears."""
+        valid_cmds = COMMAND_BY_NAME if command_names is None else tuple(command_names)
         merged = dict(DEFAULT_ALL_SHORTCUTS)
         raw = (extra or {}).get("shortcuts")
         if isinstance(raw, Mapping):
+            # Migrate renamed legacy actions first when the new action isn't explicitly set.
+            normalized_raw: dict[str, object] = {}
             for action, key in raw.items():
                 if not isinstance(action, str):
                     continue
+                target = LEGACY_ACTION_ALIASES.get(action, action)
+                if target != action and target in raw:
+                    continue
+                if not is_bindable_action(target, valid_cmds):
+                    continue
+                normalized_raw[target] = key
+
+            for action, key in normalized_raw.items():
                 if key is None or (isinstance(key, str) and not key.strip()):
                     merged.pop(action, None)
                 elif isinstance(key, str):
