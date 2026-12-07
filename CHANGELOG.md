@@ -16,7 +16,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 ### Changed
 
 - Draw split-pane divider borders only between adjacent panes (removing the unused outer-left border on leftmost panes) and display the chat title header without pane index or active dot when a chat is open in single-pane mode.
-- Require `siopechat-backend>=1.3.3,<2` (bringing cross-process storage coordination, Python 3.10 `total_changes` write-count fixes, live handle reuse, and background `prepare()` race fixes).
+- Require `siopechat-backend>=1.3.4,<2` (bringing cross-process storage coordination, Python 3.10 `total_changes` write-count fixes, live handle reuse, background `prepare()` race fixes, and `auth_from_browser` provider error isolation + rotated browser-profile deduplication).
 - Update `siopechat.rb` to `2.4.0` with verified PyPI sdist SHA-256 checksum.
 - Reuse preview lines while archived turns are formatted and reuse the Markdown rendering console within each rendering thread.
 
