@@ -6,7 +6,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ...state import EphemeralCard, PaneState
-from ..completer.chat_project import parse_chat_open_filters
+from ..flags import (
+    matches_account_filter,
+    matches_provider_filter,
+    parse_flags_for_command,
+)
 from ._shared import refresh_account_projects_cache, resolve_project
 
 if TYPE_CHECKING:
@@ -112,20 +116,35 @@ async def _h_project_chat_list(app: SiopeApp, pane: PaneState, _cmd: str, args: 
 
 
 async def _h_project_chat_open(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    _, provider, terms = parse_chat_open_filters(args)
+    parsed = parse_flags_for_command("project-chat-open", args)
+    provider_q = parsed.get("wp")
+    account_q = parsed.get("a")
+    terms = parsed.positional
     if len(terms) < 2:
-        app.notify_toast("Usage: /project-chat-open [-p:<provider>] <project> <chat>")
+        app.notify_toast(
+            "Usage: /project-chat-open [-wp:<provider>] [-a:<account>] <project> <chat>"
+        )
         return
-    if provider:
+    if provider_q or account_q:
         all_projs = await app.completion_cache.get_all_projects(
             app.backend, prefer_account=pane.account_key
         )
+        acc_labels: dict[str, str] = {}
+        if account_q:
+            accounts = await app.completion_cache.get_accounts(app.backend, prefer_cache=True)
+            acc_labels = {a.key: (a.label or a.provider) for a in accounts}
         proj_tok = terms[0]
         proj = next(
             (
                 p
                 for p in all_projs
-                if p.account_key.split(":", 1)[0].lower() == provider
+                if matches_provider_filter(p.account_key, provider_q, fuzzy=False)
+                and matches_account_filter(
+                    p.account_key,
+                    acc_labels.get(p.account_key, p.account_key),
+                    account_q,
+                    fuzzy=False,
+                )
                 and (p.id == proj_tok or p.name.lower() == proj_tok.lower())
             ),
             None,

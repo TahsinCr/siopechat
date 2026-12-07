@@ -7,7 +7,12 @@ from typing import TYPE_CHECKING
 import orjson
 
 from ...state import EphemeralCard, PaneState
-from ..completer.chat_project import parse_chat_open_filters
+from ..flags import (
+    matches_account_filter,
+    matches_project_filter,
+    matches_provider_filter,
+    parse_flags_for_command,
+)
 from ._shared import refresh_account_chats_cache, resolve_project
 
 if TYPE_CHECKING:
@@ -89,19 +94,45 @@ async def _h_chat_older(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[s
 
 
 async def _h_chat_open(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    no_project, provider, terms = parse_chat_open_filters(args)
+    parsed = parse_flags_for_command("chat-open", args)
+    no_project = parsed.has("np")
+    project_q = parsed.get("p")
+    provider_q = parsed.get("wp")
+    account_q = parsed.get("a")
+    terms = parsed.positional
     if not terms:
-        app.notify_toast("Usage: /chat-open [-np] [-p:<provider>] <chat_title_or_id>")
+        app.notify_toast(
+            "Usage: /chat-open [-np] [-p:<project>] [-wp:<provider>] [-a:<account>] <chat>"
+        )
         return
     query_name = " ".join(terms)
     chats = await app.completion_cache.get_all_chats(
         app.backend, limit_per_account=5000, prefer_account=pane.account_key
     )
+    proj_names: dict[str, str] = {}
+    if project_q:
+        projs = await app.completion_cache.get_all_projects(
+            app.backend, prefer_account=pane.account_key
+        )
+        proj_names = {p.id: p.name for p in projs}
+    acc_labels: dict[str, str] = {}
+    if account_q:
+        accounts = await app.completion_cache.get_accounts(app.backend, prefer_cache=True)
+        acc_labels = {a.key: (a.label or a.provider) for a in accounts}
     filtered = [
         c
         for c in chats
         if (not no_project or not c.project_id)
-        and (not provider or c.account_key.split(":", 1)[0].lower() == provider)
+        and matches_project_filter(
+            c.project_id,
+            proj_names.get(c.project_id, "") if c.project_id else "",
+            project_q,
+            fuzzy=False,
+        )
+        and matches_provider_filter(c.account_key, provider_q, fuzzy=False)
+        and matches_account_filter(
+            c.account_key, acc_labels.get(c.account_key, c.account_key), account_q, fuzzy=False
+        )
     ]
     match = next(
         (c for c in filtered if c.id == query_name or c.title.lower() == query_name.lower()),

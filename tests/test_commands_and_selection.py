@@ -963,16 +963,19 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     assert cross_chats is not None
                     self.assertIn("-np", cross_chats.title)
                     self.assertIn("-p:", cross_chats.title)
+                    self.assertIn("-wp:", cross_chats.title)
+                    self.assertIn("-a:", cross_chats.title)
                     self.assertTrue(any(o.label == "Modelled Chat" for o in cross_chats.items))
                     cross_projs = await build_slash_picker(
                         app, "/project-chat-open ", len("/project-chat-open ")
                     )
                     self.assertIsNotNone(cross_projs)
                     assert cross_projs is not None
-                    self.assertIn("-p:", cross_projs.title)
+                    self.assertIn("-wp:", cross_projs.title)
+                    self.assertIn("-a:", cross_projs.title)
                     self.assertTrue(any(o.label == "Remote Workspace" for o in cross_projs.items))
 
-                    # -np and -p:<provider> flags filter /chat-open and /project-chat-open
+                    # -np, -p:<project>, -wp:<provider>, -a:<account> work in ANY order (before or after query)
                     np_chats = await build_slash_picker(
                         app, "/chat-open -np ", len("/chat-open -np ")
                     )
@@ -982,30 +985,59 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIn("Empty Claude", np_labels)
                     self.assertNotIn("Proj Thread", np_labels)
 
+                    # Flags before AND after query text + mid-typing partial flag preserve picker items
+                    before_q = await build_slash_picker(
+                        app, "/chat-open -np Modelled", len("/chat-open -np Modelled")
+                    )
+                    after_q = await build_slash_picker(
+                        app, "/chat-open Modelled -np", len("/chat-open Modelled -np")
+                    )
+                    partial_flag = await build_slash_picker(
+                        app, "/chat-open Modelled -n", len("/chat-open Modelled -n")
+                    )
+                    assert before_q is not None and after_q is not None and partial_flag is not None
+                    self.assertEqual([o.label for o in before_q.items], ["Modelled Chat"])
+                    self.assertEqual([o.label for o in after_q.items], ["Modelled Chat"])
+                    self.assertEqual([o.label for o in partial_flag.items], ["Modelled Chat"])
+
+                    proj_filtered = await build_slash_picker(
+                        app, "/chat-open -p:Remote", len("/chat-open -p:Remote")
+                    )
+                    assert proj_filtered is not None
+                    self.assertEqual(
+                        [o.label for o in proj_filtered.items], ["Proj Thread Renamed"]
+                    )
+
                     claude_chats = await build_slash_picker(
-                        app, "/chat-open -p:claude ", len("/chat-open -p:claude ")
+                        app, "/chat-open -wp:claude ", len("/chat-open -wp:claude ")
                     )
                     assert claude_chats is not None
                     self.assertEqual([o.label for o in claude_chats.items], ["Empty Claude"])
 
+                    acc_chats = await build_slash_picker(
+                        app, "/chat-open -a:claude ", len("/chat-open -a:claude ")
+                    )
+                    assert acc_chats is not None
+                    self.assertEqual([o.label for o in acc_chats.items], ["Empty Claude"])
+
                     filtered_gpt = await build_slash_picker(
                         app,
-                        "/chat-open -np -p:chatgpt Modelled",
-                        len("/chat-open -np -p:chatgpt Modelled"),
+                        "/chat-open -np -wp:chatgpt Modelled",
+                        len("/chat-open -np -wp:chatgpt Modelled"),
                     )
                     assert filtered_gpt is not None
                     self.assertEqual([o.label for o in filtered_gpt.items], ["Modelled Chat"])
 
                     pco_claude = await build_slash_picker(
                         app,
-                        "/project-chat-open -p:claude ",
-                        len("/project-chat-open -p:claude "),
+                        "/project-chat-open -wp:claude ",
+                        len("/project-chat-open -wp:claude "),
                     )
                     self.assertIsNone(pco_claude)
                     pco_gpt = await build_slash_picker(
                         app,
-                        "/project-chat-open -p:chatgpt ",
-                        len("/project-chat-open -p:chatgpt "),
+                        "/project-chat-open -wp:chatgpt ",
+                        len("/project-chat-open -wp:chatgpt "),
                     )
                     assert pco_gpt is not None
                     self.assertTrue(any(o.label == "Remote Workspace" for o in pco_gpt.items))
@@ -1015,22 +1047,24 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
 
                     self.assertNotIn("settings", COMMAND_BY_NAME)
                     self.assertNotIn("general", COMMAND_BY_NAME)
-                    self.assertIn("-p:claude", claude_chats.items[0].payload)
-                    self.assertIn("-np -p:chatgpt", filtered_gpt.items[0].payload)
-                    self.assertIn("-p:chatgpt", pco_gpt.items[0].payload)
+                    self.assertIn("-wp:claude", claude_chats.items[0].payload)
+                    self.assertIn("-np -wp:chatgpt", filtered_gpt.items[0].payload)
+                    self.assertIn("-wp:chatgpt", pco_gpt.items[0].payload)
                     self.assertFalse(
                         should_auto_execute_arg_payload(
-                            "/project-chat-open -p:chatgpt `Remote Workspace`"
+                            "/project-chat-open -wp:chatgpt `Remote Workspace`"
                         )
                     )
                     self.assertTrue(
                         should_auto_execute_arg_payload(
-                            "/project-chat-open -p:chatgpt `Remote Workspace` `Proj Thread`"
+                            "/project-chat-open -wp:chatgpt `Remote Workspace` `Proj Thread`"
                         )
                     )
-                    self.assertFalse(should_auto_execute_arg_payload("/chat-open -np -p:chatgpt"))
+                    self.assertFalse(should_auto_execute_arg_payload("/chat-open -np -wp:chatgpt"))
                     self.assertTrue(
-                        should_auto_execute_arg_payload("/chat-open -np -p:chatgpt `Modelled Chat`")
+                        should_auto_execute_arg_payload(
+                            "/chat-open -np -wp:chatgpt `Modelled Chat`"
+                        )
                     )
 
                     # Opening chat with response selects response's model/effort

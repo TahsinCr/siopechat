@@ -2,31 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-
 from ...widgets.picker import PickerModel, PickerOption
+from ..flags import (
+    COMMAND_FLAGS,
+    matches_account_filter,
+    matches_project_filter,
+    matches_provider_filter,
+    parse_flags_for_command,
+)
 from .core import ArgCompleter, ArgCtx, filter_candidates, path_picker, quote_backtick
-
-
-def parse_chat_open_filters(tokens: Sequence[str]) -> tuple[bool, str | None, list[str]]:
-    """Extract `-np` (no-project) and `-p:<provider>` flags from `/chat-open` or `/project-chat-open`."""
-    no_project = False
-    provider: str | None = None
-    terms: list[str] = []
-    for tok in tokens:
-        stripped = tok.strip()
-        if not stripped:
-            continue
-        low = stripped.lower()
-        if low == "-np":
-            no_project = True
-        elif low.startswith("-p:"):
-            prov = low[3:]
-            if prov:
-                provider = prov
-        else:
-            terms.append(stripped)
-    return no_project, provider, terms
 
 
 async def _complete_project_cmd(ctx: ArgCtx) -> PickerModel | None:
@@ -118,19 +102,16 @@ async def _complete_artifact(ctx: ArgCtx) -> PickerModel | None:
     return ctx.make_picker(f"/{ctx.cmd_name} options", filter_candidates(ctx, cands))
 
 
-def _format_filter_prefix(*, no_project: bool = False, provider: str | None = None) -> str:
-    flags: list[str] = []
-    if no_project:
-        flags.append("-np")
-    if provider:
-        flags.append(f"-p:{provider}")
-    return f"{' '.join(flags)} " if flags else ""
-
-
 async def _complete_chat_open(ctx: ArgCtx) -> PickerModel | None:
     all_tokens = [*ctx.prefix_tokens, *([ctx.raw_q] if ctx.raw_q else [])]
-    no_project, provider, terms = parse_chat_open_filters(all_tokens)
-    flag_prefix = _format_filter_prefix(no_project=no_project, provider=provider)
+    parsed = parse_flags_for_command("chat-open", all_tokens, allow_partial=True)
+    no_project = parsed.has("np")
+    project_q = parsed.get("p")
+    provider_q = parsed.get("wp")
+    account_q = parsed.get("a")
+    terms = parsed.positional
+    flag_prefix = parsed.format_prefix(COMMAND_FLAGS["chat-open"])
+
     chats = await ctx.app.completion_cache.get_all_chats(
         ctx.app.backend, limit_per_account=5000, prefer_account=ctx.pane.account_key
     )
@@ -145,11 +126,15 @@ async def _complete_chat_open(ctx: ArgCtx) -> PickerModel | None:
     for ch in chats:
         if no_project and ch.project_id:
             continue
-        ch_prov = ch.account_key.split(":", 1)[0].lower()
-        if provider and not ch_prov.startswith(provider):
-            continue
         p_name = proj_names.get(ch.project_id, "") if ch.project_id else ""
+        if not matches_project_filter(ch.project_id, p_name, project_q, fuzzy=True):
+            continue
+        if not matches_provider_filter(ch.account_key, provider_q, fuzzy=True):
+            continue
         acc_label = acc_labels.get(ch.account_key, ch.account_key)
+        if not matches_account_filter(ch.account_key, acc_label, account_q, fuzzy=True):
+            continue
+        ch_prov = ch.account_key.split(":", 1)[0].lower()
         haystack = f"{ch.title} {p_name} {acc_label} {ch_prov}".lower()
         if any(t.lower() not in haystack for t in terms):
             continue
@@ -173,19 +158,29 @@ async def _complete_project_chat_open(ctx: ArgCtx) -> PickerModel | None:
     projs = await ctx.app.completion_cache.get_all_projects(
         ctx.app.backend, prefer_account=ctx.pane.account_key
     )
+    accounts = await ctx.app.completion_cache.get_accounts(ctx.app.backend, prefer_cache=True)
+    acc_labels = {a.key: (a.label or a.provider) for a in accounts}
     multi_acc = len({p.account_key for p in projs}) > 1
-    _, _, non_flag_prefix = parse_chat_open_filters(ctx.prefix_tokens)
+
+    non_flag_prefix = parse_flags_for_command(
+        "project-chat-open", ctx.prefix_tokens, allow_partial=False
+    ).positional
     all_tokens = [*ctx.prefix_tokens, *([ctx.raw_q] if ctx.raw_q else [])]
-    _, provider, terms = parse_chat_open_filters(all_tokens)
-    flag_prefix = _format_filter_prefix(provider=provider)
+    parsed = parse_flags_for_command("project-chat-open", all_tokens, allow_partial=True)
+    provider_q = parsed.get("wp")
+    account_q = parsed.get("a")
+    terms = parsed.positional
+    flag_prefix = parsed.format_prefix(COMMAND_FLAGS["project-chat-open"])
 
     if not non_flag_prefix:
         items = []
         for p in projs:
-            p_prov = p.account_key.split(":", 1)[0].lower()
-            if provider and not p_prov.startswith(provider):
+            if not matches_provider_filter(p.account_key, provider_q, fuzzy=True):
                 continue
-            haystack = f"{p.name} {p.id} {p.account_key}".lower()
+            acc_label = acc_labels.get(p.account_key, p.account_key)
+            if not matches_account_filter(p.account_key, acc_label, account_q, fuzzy=True):
+                continue
+            haystack = f"{p.name} {p.id} {p.account_key} {acc_label}".lower()
             if any(t.lower() not in haystack for t in terms):
                 continue
             items.append(
@@ -203,7 +198,10 @@ async def _complete_project_chat_open(ctx: ArgCtx) -> PickerModel | None:
         (
             p
             for p in projs
-            if (not provider or p.account_key.split(":", 1)[0].lower().startswith(provider))
+            if matches_provider_filter(p.account_key, provider_q, fuzzy=True)
+            and matches_account_filter(
+                p.account_key, acc_labels.get(p.account_key, p.account_key), account_q, fuzzy=True
+            )
             and (p.id == proj_target or p.name.lower() == proj_target.lower())
         ),
         None,
@@ -216,8 +214,10 @@ async def _complete_project_chat_open(ctx: ArgCtx) -> PickerModel | None:
     chat_terms = terms[1:] if terms and terms[0].lower() == proj_target.lower() else terms
     items = []
     for ch in proj_chats:
-        ch_prov = ch.account_key.split(":", 1)[0].lower()
-        if provider and not ch_prov.startswith(provider):
+        if not matches_provider_filter(ch.account_key, provider_q, fuzzy=True):
+            continue
+        acc_label = acc_labels.get(ch.account_key, ch.account_key)
+        if not matches_account_filter(ch.account_key, acc_label, account_q, fuzzy=True):
             continue
         haystack = f"{ch.title} {ch.id}".lower()
         if any(t.lower() not in haystack for t in chat_terms):

@@ -46,7 +46,7 @@ Tek bir hesapla veya tek bir sağlayıcıyla sınırlı değilsiniz. **Farklı s
 - **Sınırsız ve bağımsız hesap yönetimi:** Her hesap kendi etiketiyle (`chatgpt:personal`, `chatgpt:work`, `claude:pro` vb.) ayrılır; `F3` (`/account-list`) ile panel bazında hesap değiştirin, `/account-update` ile yeniden adlandırın, `/account-disable` / `/account-enable` ile geçici olarak devre dışı bırakıp açın veya `/account-status` ile durumlarını izleyin.
 - **Model ve düşünme eforu:** Aktif sohbetten kopmadan `Ctrl+N` (`/model`) ile model, `Ctrl+E` (`/effort`) ile desteklenen modellerde düşünme eforu seçin; model seçici yalnızca odaklanan hesabın desteklediği modelleri listeler.
 - **Yerleşik araçlar ve Deep Research:** `/tool` (`none`, `web`, `research`, `image`) ile web araması, görsel üretimi veya derin araştırma modunu seçin; uzun süren araştırmaları `/research` (`start`, `pause`, `cancel`, `wait`) ile kontrol edin.
-- **Akıllı sohbet filtreleme ve eşitleme:** `/chat-open` (`Ctrl+O`) içinde `-np` ile projesiz sohbetleri, `-p:<sağlayıcı>` ile belirli bir sağlayıcıyı filtreleyin; aynı `-p:<sağlayıcı>` filtresini proje sohbetlerinde (`/project-chat-open`, `Ctrl+X o`) de kullanın. İhtiyaç duyduğunuzda `/sync [hesap]` veya `/chat-sync` ile yalnızca ilgili hesabı ya da sohbeti güncelleyin.
+- **Akıllı sohbet filtreleme ve eşitleme:** `/chat-open` (`Ctrl+O`) içinde `-np` (projesiz sohbetler), `-p:<proje>`, `-wp:<sağlayıcı>` ve `-a:<hesap>` bayraklarını istediğiniz sırada kullanın; `-wp:<sağlayıcı>` ve `-a:<hesap>` filtreleri proje sohbetlerinde (`/project-chat-open`, `Ctrl+X o`) de çalışır. İhtiyaç duyduğunuzda `/sync [hesap]` veya `/chat-sync` ile yalnızca ilgili hesabı ya da sohbeti güncelleyin.
 
 ---
 

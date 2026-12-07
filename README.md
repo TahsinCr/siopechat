@@ -46,7 +46,7 @@ You are not limited to a single account or a single provider. Connect **as many 
 - **Unlimited, isolated account management:** Each account has its own label (`chatgpt:personal`, `chatgpt:work`, `claude:pro`, etc.). Switch accounts per pane with `F3` (`/account-list`), rename with `/account-update`, toggle availability with `/account-disable` / `/account-enable`, or inspect session state with `/account-status`.
 - **Models and thinking effort:** Switch models with `Ctrl+N` (`/model`) and adjust thinking effort on supported models with `Ctrl+E` (`/effort`) without leaving your chat. The picker only displays models supported by the focused account.
 - **Built-in tools and Deep Research:** Select web search, image generation, or deep research via `/tool` (`none`, `web`, `research`, `image`), and manage long-running research jobs with `/research` (`start`, `pause`, `cancel`, `wait`).
-- **Smart chat filtering and syncing:** Filter `/chat-open` (`Ctrl+O`) with `-np` for projectless chats or `-p:<provider>` for a specific provider; the same `-p:<provider>` filter also works in `/project-chat-open` (`Ctrl+X o`). Refresh a single account or chat on demand with `/sync [account]` or `/chat-sync`.
+- **Smart chat filtering and syncing:** Filter `/chat-open` (`Ctrl+O`) with `-np` (projectless chats), `-p:<project>`, `-wp:<provider>`, or `-a:<account>` in any argument order; `-wp:<provider>` and `-a:<account>` also work in `/project-chat-open` (`Ctrl+X o`). Refresh a single account or chat on demand with `/sync [account]` or `/chat-sync`.
 
 ---
 

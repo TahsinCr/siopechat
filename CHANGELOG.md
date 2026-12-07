@@ -10,6 +10,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Added
 
+- Add reusable position-independent command flag infrastructure (`src/tui/commands/flags.py`) supporting flags before, after, or between query terms (including partial flag typing without dismissing live pickers), with `-np` (no project), `-p:<project>`, `-wp:<provider>`, and `-a:<account>` across `/chat-open`, `/project-chat-open`, all 10 language packs, and READMEs.
 - Add `.github/FUNDING.yml`, `Sponsor` README badges, and 1280x640 GitHub social preview image (`assets/social-preview.png`).
 
 ### Changed
