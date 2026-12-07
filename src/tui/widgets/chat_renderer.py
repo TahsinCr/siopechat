@@ -117,16 +117,20 @@ def build_pane_header_text(
     is_focused: bool,
     pane_index: int,
     spinner: str,
+    multi_pane: bool = True,
 ) -> Text:
     hdr = Text()
-    hdr.append(
-        " ● " if is_focused else " ○ ",
-        style=rich_style(theme.accent if is_focused else theme.text_muted),
-    )
-    hdr.append(
-        f"#{pane_index} ",
-        style=rich_style(theme.accent_dim if is_focused else theme.text_muted),
-    )
+    if multi_pane:
+        hdr.append(
+            " ● " if is_focused else " ○ ",
+            style=rich_style(theme.accent if is_focused else theme.text_muted),
+        )
+        hdr.append(
+            f"#{pane_index} ",
+            style=rich_style(theme.accent_dim if is_focused else theme.text_muted),
+        )
+    else:
+        hdr.append(" ")
     if state.account_key and state.provider:
         icon, p_rgb = PROVIDERS.get(state.provider, ("●", theme.accent))
         hdr.append(f"{icon} ", style=rich_style(p_rgb))

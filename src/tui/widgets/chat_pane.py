@@ -330,6 +330,7 @@ class ChatPaneView(Vertical):
         self._last_turn_offsets: list[int] = []
         self._last_selected_turn_index: int | None = None
         self._target_size: tuple[int, int] | None = None
+        self._has_left_border: bool = False
         self._has_top_border: bool = False
         self._restored_scroll: tuple[bool, float, float] | None = None
         self._follow_bottom: bool = True
@@ -494,10 +495,21 @@ class ChatPaneView(Vertical):
         theme = self._app_theme
         lang = self._lang
 
+        show_single_header = bool(
+            not multi_pane
+            and (
+                state.chat_id
+                or state.messages
+                or state.temporary
+                or (state.chat_title and state.chat_title != "New Chat")
+            )
+        )
         header_sig = (
             multi_pane,
+            show_single_header,
             is_focused,
             pane_index,
+            self._has_left_border,
             self._has_top_border,
             theme.name,
             state.account_key,
@@ -509,8 +521,12 @@ class ChatPaneView(Vertical):
         if header_sig != self._header_sig:
             self._header_sig = header_sig
             if multi_pane:
-                self.add_class("pane-bordered-focus" if is_focused else "pane-bordered")
-                self.remove_class("pane-bordered" if is_focused else "pane-bordered-focus")
+                if self._has_left_border:
+                    self.add_class("pane-bordered-focus" if is_focused else "pane-bordered")
+                    self.remove_class("pane-bordered" if is_focused else "pane-bordered-focus")
+                else:
+                    self.remove_class("pane-bordered")
+                    self.remove_class("pane-bordered-focus")
                 if self._has_top_border:
                     self.add_class("pane-bordered-top-focus" if is_focused else "pane-bordered-top")
                     self.remove_class(
@@ -527,6 +543,7 @@ class ChatPaneView(Vertical):
                         is_focused=is_focused,
                         pane_index=pane_index,
                         spinner=spinner,
+                        multi_pane=True,
                     )
                 )
             else:
@@ -534,7 +551,20 @@ class ChatPaneView(Vertical):
                 self.remove_class("pane-bordered-focus")
                 self.remove_class("pane-bordered-top")
                 self.remove_class("pane-bordered-top-focus")
-                self._header.display = False
+                if show_single_header:
+                    self._header.display = True
+                    self._header.update(
+                        build_pane_header_text(
+                            state,
+                            theme,
+                            is_focused=True,
+                            pane_index=pane_index,
+                            spinner=spinner,
+                            multi_pane=False,
+                        )
+                    )
+                else:
+                    self._header.display = False
 
         pane_w, pane_h, col_width, left_pad = self.layout_metrics(multi_pane=multi_pane)
         if pane_w <= 0 or pane_h <= 0:
