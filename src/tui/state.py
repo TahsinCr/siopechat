@@ -548,16 +548,24 @@ class StreamManager:
     def __init__(self) -> None:
         self._scope = AsyncTaskScope(max_pending=32)
         self._tasks: dict[str, list[asyncio.Task[None]]] = {}
+        self._bound_drafts: dict[str, str] = {}
 
     @property
     def is_closed(self) -> bool:
         return self._scope.closed
 
     def is_streaming(self, chat_id: str | None) -> bool:
-        return chat_id is not None and bool(self._tasks.get(chat_id))
+        return chat_id is not None and bool(
+            self._tasks.get(self._bound_drafts.get(chat_id, chat_id))
+        )
 
     def is_pane_streaming(self, pane: PaneState) -> bool:
-        return self.is_streaming(pane.chat_id) or self.is_streaming(pane.pane_id)
+        return self.is_streaming(pane.chat_id or pane.pane_id)
+
+    def bind_chat(self, pane_id: str, chat_id: str) -> None:
+        """Keep a draft's running and queued requests under one key after it becomes a chat."""
+        if pane_id in self._tasks:
+            self._bound_drafts[chat_id] = pane_id
 
     def start_stream(
         self,
@@ -567,10 +575,12 @@ class StreamManager:
         on_update: Any,
         on_done: Any,
         on_error: Any,
+        on_start: Callable[[], None] | None = None,
     ) -> None:
         """Launch a background stream consumer task detached from any pane lifecycle."""
         if self._scope.closed:
             return
+        chat_id = self._bound_drafts.get(chat_id, chat_id)
         tasks = self._tasks.setdefault(chat_id, [])
         prev_task = tasks[-1] if tasks else None
 
@@ -579,12 +589,17 @@ class StreamManager:
                 tasks.remove(task)
             if not tasks and self._tasks.get(chat_id) is tasks:
                 self._tasks.pop(chat_id)
+                for bound_id, pane_id in tuple(self._bound_drafts.items()):
+                    if pane_id == chat_id:
+                        self._bound_drafts.pop(bound_id)
 
         async def _runner() -> None:
             started = False
             try:
                 if prev_task is not None and not prev_task.done():
                     await asyncio.gather(asyncio.shield(prev_task), return_exceptions=True)
+                if on_start is not None:
+                    on_start()
                 started = True
                 async for upd in coro_factory():
                     await on_update(chat_id, upd)
@@ -593,7 +608,6 @@ class StreamManager:
                             chat_id,
                             upd,
                             provisional=True,
-                            has_queued=len(tasks) > 1,
                         )
             except asyncio.CancelledError:
                 raise
@@ -615,7 +629,7 @@ class StreamManager:
         self, chat_id: str, *, cancel_remote: Callable[[], Awaitable[None]] | None = None
     ) -> None:
         """Cancel the running stream and all waiting requests for this chat."""
-        tasks = self._tasks.get(chat_id)
+        tasks = self._tasks.get(self._bound_drafts.get(chat_id, chat_id))
         if not tasks:
             return
         running, *waiting = tasks
@@ -631,6 +645,7 @@ class StreamManager:
     async def cancel_all(self) -> None:
         """Cancel all active background streams (invoked only on TUI exit)."""
         self._tasks.clear()
+        self._bound_drafts.clear()
         with contextlib.suppress(Exception):
             await self._scope.aclose()
 

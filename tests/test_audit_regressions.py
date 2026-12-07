@@ -97,9 +97,10 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
         async def _noop(*_args: object, **_kwargs: object) -> None:
             return None
 
-        mgr.start_stream("c1", _first, on_update=_noop, on_done=_noop, on_error=_noop)
+        mgr.start_stream("pane_1", _first, on_update=_noop, on_done=_noop, on_error=_noop)
         await asyncio.wait_for(first_started.wait(), timeout=2.0)
 
+        mgr.bind_chat("pane_1", "c1")
         mgr.start_stream("c1", _second, on_update=_noop, on_done=_noop, on_error=_noop)
         await asyncio.sleep(0)
         await asyncio.wait_for(mgr.cancel_stream("c1"), timeout=2.0)

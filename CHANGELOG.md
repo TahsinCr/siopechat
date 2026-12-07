@@ -15,6 +15,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 ### Fixed
 
 - Cancel queued requests along with the running response when stopping a chat. Show the first text chunk immediately and preserve buffered text when an end event has no text of its own.
+- Keep queued prompts and their replies in order when a draft becomes a persistent chat or a previous response is still being finalized.
 - Keep deferred history rendering independent in each pane so opening a second conversation leaves the first pane's history rendering active.
 - Save workspace layouts atomically and fall back to the default workspace when a saved layout is malformed.
 

@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import time
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
 
 from siopechat_backend import (
     MessageRecord,
@@ -183,15 +185,16 @@ class StreamController:
 
         attachments = list(pane.pending_attachments)
         pane.pending_attachments.clear()
-        ordinal = (pane.messages[-1].ordinal + 1) if pane.messages else 0
+        previous = pane.messages[-1] if pane.messages else None
+        queued = app.streams.is_pane_streaming(pane)
         att_records = tuple(
             UserAttachmentRecord(id=f"pending_att_{idx}", name=p.name, local_path=str(p))
             for idx, p in enumerate(attachments)
         )
         user_msg = MessageRecord(
-            id=f"pending_u_{int(time.time() * 1000)}",
+            id=f"pending_u_{uuid4().hex}",
             chat_id=pane.chat_id or "",
-            ordinal=ordinal,
+            ordinal=previous.ordinal + 1 if previous is not None else 0,
             role="user",
             text=prompt,
             parts=(PartRecord(id="text_0", kind="text", text=prompt),),
@@ -199,9 +202,11 @@ class StreamController:
             model=pane.model,
             effort=pane.effort,
         )
-        pane.messages.append(user_msg)
+        if not queued:
+            pane.messages.append(user_msg)
 
         target_chat_id = pane.chat_id
+        was_draft = target_chat_id is None
         account_key = pane.account_key or ""
         project_id = pane.project_id
         project_name = pane.project_name
@@ -214,6 +219,24 @@ class StreamController:
 
         async def _stream_send() -> Any:
             nonlocal target_chat_id
+            if queued:
+                target = app._pane_for_chat(target_chat_id) if target_chat_id else None
+                if (
+                    target_chat_id is None
+                    and app.workspace.panes.get(pane.pane_id) is pane
+                    and previous is not None
+                    and any(item.id == previous.id for item in pane.messages)
+                ):
+                    target = pane
+                    target_chat_id = target.chat_id
+                if target is not None:
+                    if not target.streaming:
+                        self._start_view(target)
+                    ordinal = target.messages[-1].ordinal + 1 if target.messages else 0
+                    target.messages.append(
+                        replace(user_msg, chat_id=target_chat_id or "", ordinal=ordinal)
+                    )
+                    app.sync_ui(pane_id=target.pane_id)
             if target_chat_id is None:
                 if pending_create is not None and not pending_create.done():
                     with contextlib.suppress(Exception):
@@ -236,6 +259,8 @@ class StreamController:
                     ):
                         pane.apply_summary(summary, project_name=project_name)
                         app.sync_ui(pane_id=pane.pane_id)
+            if was_draft:
+                app.streams.bind_chat(pane.pane_id, target_chat_id)
             async for upd in app.backend.messages.send(
                 target_chat_id,
                 prompt,
@@ -248,15 +273,22 @@ class StreamController:
 
         app.start_turn_stream(pane, _stream_send)
 
+    @staticmethod
+    def _start_view(target: PaneState) -> None:
+        target.streaming = True
+        target.clear_live_stream()
+        target.live_tok_s = 0.0
+        target.live_duration = 0.0
+        target.live_spark.clear()
+
     def start_turn_stream(self, pane: PaneState, coro_factory: Any) -> None:
         app = self.app
         stream_key = pane.chat_id or pane.pane_id
-        pane.streaming = True
-        pane.clear_live_stream()
-        pane.live_tok_s = 0.0
-        pane.live_duration = 0.0
-        pane.live_spark = []
-        app.sync_ui(pane_id=pane.pane_id)
+        queued = app.streams.is_streaming(stream_key)
+
+        if not queued:
+            self._start_view(pane)
+            app.sync_ui(pane_id=pane.pane_id)
 
         bound_chat_id: list[str | None] = [pane.chat_id]
         seen_tool_lines: dict[str, str] = {}
@@ -273,6 +305,10 @@ class StreamController:
             if live_pane is not None and live_pane.chat_id is None:
                 return live_pane
             return app._pane_for_chat(cid)
+
+        def _on_start() -> None:
+            if (target := _resolve_target(stream_key)) is not None:
+                self._start_view(target)
 
         async def _on_update(cid: str, upd: StreamUpdate) -> None:
             nonlocal last_ui_sync
@@ -354,16 +390,12 @@ class StreamController:
             upd: StreamUpdate | None,
             *,
             provisional: bool,
-            has_queued: bool = False,
         ) -> None:
             target = _resolve_target(cid, upd)
             effective_cid = bound_chat_id[0] or cid
             if provisional and upd is not None and upd.message is not None and target is not None:
                 target.flush_pending_stream()
-                if has_queued:
-                    target.clear_live_stream()
-                else:
-                    target.streaming = False
+                target.streaming = False
                 self.merge_completed_message(target, upd.message)
                 app.sync_ui(pane_id=target.pane_id)
                 return
@@ -402,6 +434,7 @@ class StreamController:
             on_update=_on_update,
             on_done=_on_done,
             on_error=_on_error,
+            on_start=_on_start if queued else None,
         )
 
     async def cancel_active_stream(self, pane: PaneState) -> None:
@@ -418,18 +451,18 @@ class StreamController:
                 with contextlib.suppress(Exception):
                     await self.app.backend.messages.cancel(cid)
 
-        if cid is not None and streams.is_streaming(cid):
-            await asyncio.gather(
-                streams.cancel_stream(cid, cancel_remote=cancel_remote),
-                streams.cancel_stream(pane.pane_id),
-            )
-        else:
-            await streams.cancel_stream(pane.pane_id, cancel_remote=cancel_remote)
+        await streams.cancel_stream(cid or pane.pane_id, cancel_remote=cancel_remote)
 
     @staticmethod
     def merge_completed_message(pane: PaneState, msg: MessageRecord) -> None:
-        for i, existing in enumerate(pane.messages):
-            if existing.ordinal == msg.ordinal or existing.id == msg.id:
+        for i in range(len(pane.messages) - 1, -1, -1):
+            existing = pane.messages[i]
+            if existing.id == msg.id or (
+                existing.ordinal == msg.ordinal and existing.role == msg.role
+            ):
                 pane.messages[i] = msg
                 return
-        pane.messages.append(msg)
+            if existing.ordinal <= msg.ordinal:
+                pane.messages.insert(i + 1, msg)
+                return
+        pane.messages.insert(0, msg)
