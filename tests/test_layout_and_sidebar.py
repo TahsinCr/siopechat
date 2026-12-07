@@ -7,6 +7,7 @@ import io
 import tempfile
 import unittest
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -22,10 +23,36 @@ from siopechat_backend import (
 from tests.fakes import FakeProviderRegistry
 from tui.app import SiopeApp
 from tui.mascot import MascotRenderer
-from tui.state import WorkspaceManager
+from tui.state import SessionLayoutStore, WorkspaceManager
 
 
 class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
+    async def test_workspace_layout_survives_failed_write_and_invalid_snapshot(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "layout.json"
+            store = SessionLayoutStore(path)
+            workspace = WorkspaceManager()
+            store.save(workspace, sidebar_open=False)
+            original = path.read_bytes()
+            with patch.object(Path, "replace", side_effect=OSError("fixture write failure")):
+                with self.assertRaises(OSError):
+                    store.save(workspace, sidebar_open=True)
+            self.assertEqual(path.read_bytes(), original)
+            self.assertEqual(list(path.parent.iterdir()), [path])
+
+            async with SiopeBackend.open(tmp) as backend:
+                app = SiopeApp(backend)
+                app.layout_store = store
+                self.assertTrue(await app.session.restore_session_layout())
+                workspace = app.workspace
+                path.write_text(
+                    '{"version":1,"root":{"kind":"leaf","pane_id":"pane_1"},'
+                    '"panes":{"pane_1":{"created_seq":"invalid"}}}',
+                    encoding="utf-8",
+                )
+                self.assertFalse(await app.session.restore_session_layout())
+                self.assertIs(app.workspace, workspace)
+
     async def test_local_history_is_rendered_while_model_catalog_is_pending(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:

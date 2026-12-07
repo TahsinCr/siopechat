@@ -7,6 +7,7 @@ import contextlib
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any, Literal
 
 import orjson
@@ -336,21 +337,24 @@ class SplitNode:
         }
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> SplitNode:
-        kind = raw.get("kind", "leaf")
+    def from_dict(cls, raw: object) -> SplitNode:
+        if not isinstance(raw, dict):
+            raise ValueError("Invalid layout node")
+        kind = raw.get("kind")
         if kind == "leaf":
-            return cls(kind="leaf", pane_id=raw.get("pane_id"))
-        raw_children = raw.get("children")
-        if isinstance(raw_children, list):
-            children = [cls.from_dict(c) for c in raw_children if isinstance(c, dict)]
-        else:
-            children = [
-                cls.from_dict(raw[k]) for k in ("first", "second") if isinstance(raw.get(k), dict)
-            ]
-        return cls(
-            kind="horizontal" if kind == "horizontal" else "vertical",
-            children=children,
-        )
+            pane_id = raw.get("pane_id")
+            if not isinstance(pane_id, str) or not pane_id.startswith("pane_"):
+                raise ValueError("Invalid pane ID")
+            suffix = pane_id.removeprefix("pane_")
+            if not suffix.isascii() or not suffix.isdecimal():
+                raise ValueError("Invalid pane ID")
+            return cls(kind="leaf", pane_id=pane_id)
+        children = raw.get("children")
+        if kind not in ("horizontal", "vertical") or not isinstance(children, list):
+            raise ValueError("Invalid split node")
+        if not 2 <= len(children) <= MAX_PANES:
+            raise ValueError("Invalid split size")
+        return cls(kind=kind, children=[cls.from_dict(child) for child in children])
 
 
 class WorkspaceManager:
@@ -658,15 +662,20 @@ class SessionLayoutStore:
             "panes": panes_payload,
         }
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        self._path.write_bytes(orjson.dumps(data, option=orjson.OPT_INDENT_2))
+        staged = NamedTemporaryFile(dir=self._path.parent, prefix=".layout-", delete=False)
+        path = Path(staged.name)
+        try:
+            with staged:
+                staged.write(orjson.dumps(data, option=orjson.OPT_INDENT_2))
+            path.replace(self._path)
+        finally:
+            path.unlink(missing_ok=True)
 
     def load(self) -> dict[str, Any] | None:
         """Load persisted layout snapshot if valid, or return None."""
-        if not self._path.exists():
-            return None
         try:
             raw = orjson.loads(self._path.read_bytes())
-        except Exception:
+        except (OSError, orjson.JSONDecodeError):
             return None
         if not isinstance(raw, dict) or raw.get("version") != 1:
             return None

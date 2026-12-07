@@ -805,6 +805,9 @@ class SiopeApp(App[None]):
         await self._shutdown_runtime()
 
     async def action_quit(self) -> None:
-        self.layout_store.save(self.workspace, sidebar_open=self.sidebar.is_open)
+        try:
+            self.layout_store.save(self.workspace, sidebar_open=self.sidebar.is_open)
+        except OSError as exc:
+            self.log.warning(f"Could not save workspace layout: {exc}")
         await self._shutdown_runtime()
         self.exit()

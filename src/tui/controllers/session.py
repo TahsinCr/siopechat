@@ -12,6 +12,7 @@ from siopechat_backend import EventNames, MessageRecord
 from .. import __version__
 from ..commands.handlers import format_projects_card
 from ..state import (
+    MAX_PANES,
     SIDEBAR_TARGET_WIDTH,
     EphemeralCard,
     PaneState,
@@ -391,15 +392,30 @@ class SessionController:
             return False
         raw_root = snapshot.get("root")
         raw_panes = snapshot.get("panes")
-        if not isinstance(raw_root, dict) or not isinstance(raw_panes, dict) or not raw_panes:
+        if not isinstance(raw_panes, dict) or not 1 <= len(raw_panes) <= MAX_PANES:
             return False
 
         mgr = WorkspaceManager()
-        mgr.root = SplitNode.from_dict(raw_root)
+        try:
+            mgr.root = SplitNode.from_dict(raw_root)
+            leaves = mgr.root.leaves()
+        except (ValueError, RecursionError):
+            return False
+        if len(leaves) != len(raw_panes) or set(leaves) != raw_panes.keys():
+            return False
         mgr.panes = {}
         max_seq = 1
         for pid, pinfo in raw_panes.items():
-            seq = int(pinfo.get("created_seq", 1))
+            if not isinstance(pinfo, dict):
+                return False
+            seq = pinfo.get("created_seq")
+            if type(seq) is not int or seq < 1 or pid != f"pane_{seq}":
+                return False
+            if any(
+                pinfo.get(name) is not None and not isinstance(pinfo[name], str)
+                for name in ("account_key", "provider", "model", "effort", "chat_id")
+            ):
+                return False
             max_seq = max(max_seq, seq)
             mgr.panes[pid] = PaneState(
                 pane_id=pid,
