@@ -81,8 +81,7 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await execute_command(app, f"/attach {local_file}")
                     self.assertEqual(len(app.workspace.focused.pending_attachments), 1)
                     await app._send_prompt(app.workspace.focused, "Explain entanglement")
-                    if task := app.streams._tasks.get(chat.id):
-                        await task
+                    await asyncio.gather(*app.streams._tasks.get(chat.id, ()))
                     await pilot.pause()
 
                     turns = app.workspace.focused.turns()
@@ -118,8 +117,7 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await execute_command(app, "/select 0")
                     self.assertEqual(app.workspace.focused.selected_turn_index, 0)
                     await app._send_prompt(app.workspace.focused, "Follow up question")
-                    if task := app.streams._tasks.get(chat.id):
-                        await task
+                    await asyncio.gather(*app.streams._tasks.get(chat.id, ()))
                     self.assertEqual(app.workspace.focused.selected_turn_index, 0)
                     self.assertEqual(len(app.workspace.focused.turns()), 2)
 
@@ -1103,6 +1101,10 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                             m.role == "assistant" and "Second prompt interrupts" in m.text
                             for m in pane.messages
                         )
+                    )
+                    self.assertEqual(
+                        [prompt.text for prompt, _ in pane.turns() if prompt is not None],
+                        ["First slow prompt", "Second prompt interrupts"],
                     )
 
                     # 2. Unanswered user turn edit mode must cancel on Esc and submit cleanly
