@@ -79,7 +79,11 @@ class SiopeApp(App[None]):
                 self.lang.t("lang_format_error", locale=initial_lang, error=lang_err)
             )
         self.show_thinking: bool = bool(cfg.extra.get("show_thinking", False))
+        raw_shortcuts = cfg.extra.get("shortcuts")
         self.shortcuts = ShortcutManager.from_settings_extra(cfg.extra)
+        self._pending_shortcuts_cleanup: bool = (
+            isinstance(raw_shortcuts, dict) and self.shortcuts.to_settings_dict() != raw_shortcuts
+        )
         self.mascot = MascotRenderer()
         self.workspace = WorkspaceManager()
         self.streams = StreamManager()
@@ -176,6 +180,9 @@ class SiopeApp(App[None]):
             init_lang, init_extra = self._pending_lang_init
             self._pending_lang_init = None
             await self.backend.settings.update(language=init_lang, extra=init_extra)
+        if self._pending_shortcuts_cleanup:
+            self._pending_shortcuts_cleanup = False
+            await self.persist_shortcuts()
         await self.session.refresh_accounts_cache()
         restored = await self.session.restore_session_layout()
         if restored:
