@@ -14,11 +14,11 @@
 
 Stop juggling browser tabs. Manage all of your AI accounts, projects, and chat history from a single screen, compare answers side by side across different models, jump back into past conversations instantly with a local SQLite archive, and run your entire workflow without leaving the keyboard.
 
-![SiopeChat welcome screen](assets/welcome.png)
+![SiopeChat welcome screen, browser authentication, and model picker](assets/auth-and-model.gif)
 
 > **Scope note:** SiopeChat is an independent client for web chat sessions. It uses your existing browser sessions and requires **no API keys or extra subscriptions**. It does not connect to official developer APIs and does not replace coding agents such as Codex, Claude Code, or Google Antigravity CLI. Model availability and usage limits remain governed by your provider accounts.
 
-[Highlights][features] · [SiopeChat Ecosystem][ecosystem] · [Installation][install] · [Quick Start][account] · [Provider Capabilities][providers] · [Shortcuts][shortcuts] · [Updates][updates] · [Architecture & Performance][performance] · [Dependencies][dependencies]
+[Highlights][features] · [SiopeChat Ecosystem][ecosystem] · [Installation][install] · [Updates][updates] · [Quick Start][account] · [Provider Capabilities][providers] · [Shortcuts][shortcuts] · [Architecture & Performance][performance] · [Dependencies][dependencies]
 
 ---
 
@@ -28,7 +28,7 @@ Stop juggling browser tabs. Manage all of your AI accounts, projects, and chat h
 
 Don't lock yourself into a single model when working through a tough problem. Split your terminal horizontally and vertically into **up to 10 panes** (`#0`–`#9`)—discuss architecture with ChatGPT on the left while comparing alternatives from Claude and Gemini on the right.
 
-![SiopeChat 3-pane split workspace](assets/split-3-panes.png)
+![SiopeChat 3-pane split workspace and chat filters](assets/split-panes-and-filters.gif)
 
 - **Instant splitting and navigation:** Open a new pane with `Ctrl+X h` (horizontal) or `Ctrl+X v` (vertical), jump across panes with `Ctrl+X 0..9` or `Alt+Arrow`, and close the active pane with `Ctrl+X w`.
 - **Interactive pane swapping:** Swap the focused pane with any other pane in a single keystroke via `Ctrl+X s` (or `/panel-move`).
@@ -41,7 +41,7 @@ Don't lock yourself into a single model when working through a tough problem. Sp
 
 You are not limited to a single account or a single provider. Connect **as many accounts as you need**—across **different providers** (ChatGPT, Gemini, Claude, Grok) or **multiple accounts on the same provider** (for example, personal + work ChatGPT accounts or separate browser profiles)—and even run two accounts from the same provider side by side in split panes.
 
-![SiopeChat model picker](assets/model-picker.png)
+![SiopeChat browser authentication and model picker](assets/auth-and-model.gif)
 
 - **Unlimited, isolated account management:** Each account has its own label (`chatgpt:personal`, `chatgpt:work`, `claude:pro`, etc.). Switch accounts per pane with `F3` (`/account-list`), rename with `/account-update`, toggle availability with `/account-disable` / `/account-enable`, or inspect session state with `/account-status`.
 - **Models and thinking effort:** Switch models with `Ctrl+N` (`/model`) and adjust thinking effort on supported models with `Ctrl+E` (`/effort`) without leaving your chat. The picker only displays models supported by the focused account.
@@ -54,7 +54,7 @@ You are not limited to a single account or a single provider. Connect **as many 
 
 Follow responses in real time with live token throughput (`tok/s`), a streaming sparkline, and visible reasoning steps—while staying free to work in other panes.
 
-![SiopeChat live streaming and token speed](assets/streaming-speed.png)
+![SiopeChat file attachments, live streaming, sidebar, and artifact preview](assets/streaming-and-artifact.gif)
 
 - **Controlled background streaming:** Live `tok/s` speed and a sparkline appear as tokens arrive; press `Esc×2` anytime to stop generation. Active streams keep running in the background when you switch panes, and you can queue your next message while a reply is still streaming.
 - **Independent fold toggles:** Collapse or expand long user prompts with `Ctrl+R` (`/collapse-prompts`) and model thinking blocks with `Ctrl+X r` (`/thinking`) independently.
@@ -78,6 +78,8 @@ Manage conversations alongside the projects, files, and reusable context they de
 
 Tailor SiopeChat to your terminal aesthetic and muscle memory in seconds:
 
+![SiopeChat themes and live language switching](assets/themes-and-languages.gif)
+
 - **9 built-in themes (`/theme`):** Ships with `amethyst` (default), `amethyst-clear` (transparent terminal background), `amethyst-obsidian`, `amber`, `cyber`, `neon`, `original`, `serika`, and `sunset`. Add your own hex JSON theme packs under `<config_dir>/themes`.
 - **10 built-in languages (`/lang`):** **English** (`en`), **Türkçe** (`tr`), **Русский** (`ru`), **简体中文** (`zh`), **Español** (`es`), **Deutsch** (`de`), **Français** (`fr`), **Português** (`pt`), **日本語** (`ja`), and **한국어** (`ko`). Detects your OS locale automatically on first launch, and supports custom JSON language packs under `<config_dir>/lang`.
 - **Customizable keybindings (`/shortcut-edit`):** Remap any non-system action to your preferred key combination and reset to defaults anytime with `/shortcut-reset`.
@@ -88,11 +90,13 @@ Tailor SiopeChat to your terminal aesthetic and muscle memory in seconds:
 
 SiopeChat is more than a standalone terminal app—it is a modular family sharing the same local database, browser sessions, and project structure:
 
+![Live sync between SiopeChat and Claude Code via SiopeChat MCP](assets/mcp-side-by-side-sync.gif)
+
 | Component | Role | When to Use It |
 | --- | --- | --- |
 | **[SiopeChat][repository]** *(this repo)* | Split-pane Textual terminal workspace | Daily multi-model chatting, side-by-side comparisons, project work, and research |
 | **[SiopeChat Backend][siopechat-backend]** | UI-agnostic, pure-`asyncio` Python core library | Building your own interface, automation scripts, or bots on top of SiopeChat |
-| **[SiopeChat MCP][siopechat-mcp]** | Standard, token-efficient Model Context Protocol (MCP) server | Connecting coding agents like Antigravity, Claude Code, Cursor, Codex, or Gemini CLI directly to your local SiopeChat accounts, chat histories, projects, and Deep Research workflows |
+| **[SiopeChat MCP][siopechat-mcp]** | Standard, token-efficient Model Context Protocol (MCP) server | Connecting coding agents like Antigravity, Claude Code, Cursor, or Codex directly to your local SiopeChat accounts, chat histories, projects, and Deep Research workflows |
 
 All three share the same `siopechat.sqlite3` store and session configuration—an account you connect in the terminal is immediately available to the MCP server as well.
 
@@ -153,6 +157,21 @@ siopechat
 
 ---
 
+## Updates
+
+SiopeChat checks PyPI in the background on startup. When a newer release is available:
+
+- A **`!new vX.Y.Z`** badge appears next to the version on the welcome screen.
+- A localized toast notification alerts you in your active language.
+
+Run `/update` anytime to view your installed version, latest release, detected install method (`SIOPECHAT_INSTALL_METHOD` or auto-detected), and upgrade command:
+
+- **`uv tool` / `pipx` / `pip` (Linux and macOS):** Run `/update apply` inside the app *(or `uv tool upgrade siopechat` / `pipx upgrade siopechat` / `python -m pip install -U siopechat`)*.
+- **Homebrew (macOS and Linux):** `brew upgrade siopechat`
+- **Windows (`winget` / `.msi`):** `winget upgrade TahsinCr.SiopeChat` or install the latest `.msi` from [Latest release][releases].
+
+---
+
 ## Quick Start: Connecting Accounts
 
 Connect as many accounts as you want—across different providers or multiple accounts on the same provider:
@@ -202,21 +221,6 @@ As soon as an account connects, its model catalog and chat list sync automatical
 | **F1** / **F2** / **F3** | Open `/help`, `/shortcut`, or `/account-list` |
 
 On macOS, if your terminal forwards **Command** to the app, you can use **Command** in place of **Ctrl**. Press `F2` (`/shortcut`) to view all bindings or `/shortcut-edit` to customize them.
-
----
-
-## Updates
-
-SiopeChat checks PyPI in the background on startup. When a newer release is available:
-
-- A **`!new vX.Y.Z`** badge appears next to the version on the welcome screen.
-- A localized toast notification alerts you in your active language.
-
-Run `/update` anytime to view your installed version, latest release, detected install method (`SIOPECHAT_INSTALL_METHOD` or auto-detected), and upgrade command:
-
-- **`uv tool` / `pipx` / `pip` (Linux and macOS):** Run `/update apply` inside the app *(or `uv tool upgrade siopechat` / `pipx upgrade siopechat` / `python -m pip install -U siopechat`)*.
-- **Homebrew (macOS and Linux):** `brew upgrade siopechat`
-- **Windows (`winget` / `.msi`):** `winget upgrade TahsinCr.SiopeChat` or install the latest `.msi` from [Latest release][releases].
 
 ---
 

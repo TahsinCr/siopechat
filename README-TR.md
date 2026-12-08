@@ -14,11 +14,11 @@
 
 Tarayıcı sekmeleri arasında kaybolmadan tüm yapay zekâ hesaplarınızı, projelerinizi ve sohbet geçmişinizi tek ekranda yönetin. Aynı soruyu yan yana farklı modellere sorun, yerel SQLite arşivi sayesinde geçmişinize anında dönün ve tüm akışı elinizi klavyeden kaldırmadan kontrol edin.
 
-![SiopeChat karşılama ekranı](assets/welcome.png)
+![SiopeChat karşılama ekranı, tarayıcı oturumu doğrulama ve model seçimi](assets/auth-and-model.gif)
 
 > **Kapsam notu:** SiopeChat, web sohbetleri için bağımsız bir istemcidir. Mevcut tarayıcı oturumunuzu kullanır; **API anahtarı veya ek abonelik gerektirmez**. Resmî geliştirici API’lerine bağlanmaz ve Codex, Claude Code ya da Google Antigravity CLI gibi kodlama ajanlarının yerini almaz. Kullanım haklarınız ve model erişiminiz, ilgili sağlayıcıdaki hesabınızın sınırlarına tabidir.
 
-[Öne Çıkan Özellikler][features] · [SiopeChat Ailesi][ecosystem] · [Kurulum][install] · [Hızlı Başlangıç][account] · [Sağlayıcı Matrisi][providers] · [Kısayollar][shortcuts] · [Güncelleme][updates] · [Teknik Mimari][performance] · [Bağımlılıklar][dependencies]
+[Öne Çıkan Özellikler][features] · [SiopeChat Ailesi][ecosystem] · [Kurulum][install] · [Güncelleme][updates] · [Hızlı Başlangıç][account] · [Sağlayıcı Matrisi][providers] · [Kısayollar][shortcuts] · [Teknik Mimari][performance] · [Bağımlılıklar][dependencies]
 
 ---
 
@@ -28,7 +28,7 @@ Tarayıcı sekmeleri arasında kaybolmadan tüm yapay zekâ hesaplarınızı, pr
 
 Karmaşık bir problemi incelerken tek bir modele bağlı kalmayın. Ekranı yatay ve dikey olarak **10 panele kadar** (`#0`–`#9`) bölün; sol yarıda ChatGPT ile mimariyi tartışırken sağda Claude ve Gemini ile alternatif çözümleri aynı anda takip edin.
 
-![SiopeChat 3 panelli bölünmüş çalışma alanı](assets/split-3-panes.png)
+![SiopeChat 3 panelli bölünmüş çalışma alanı ve sohbet filtreleri](assets/split-panes-and-filters.gif)
 
 - **Anında bölme ve gezinme:** `Ctrl+X h` (yatay) veya `Ctrl+X v` (dikey) ile yeni panel açın; `Ctrl+X 0..9` ya da `Alt+Ok` ile paneller arasında gezinin; `Ctrl+X w` ile kapatın.
 - **Etkileşimli panel yer değiştirme:** `Ctrl+X s` (veya `/panel-move`) ile aktif paneli tek tuşla başka bir panelle takas edin.
@@ -41,7 +41,7 @@ Karmaşık bir problemi incelerken tek bir modele bağlı kalmayın. Ekranı yat
 
 Tek bir hesapla veya tek bir sağlayıcıyla sınırlı değilsiniz. **Farklı sağlayıcılardan** (ChatGPT, Gemini, Claude, Grok) veya **aynı sağlayıcıdan dilediğiniz kadar hesabı** (örneğin kişisel + iş ChatGPT hesapları ya da farklı tarayıcı profilleri) aynı anda SiopeChat’e bağlayabilir, hatta aynı sağlayıcının iki farklı hesabını bölünmüş panellerde yan yana kullanabilirsiniz.
 
-![SiopeChat model seçici ekranı](assets/model-picker.png)
+![SiopeChat tarayıcı oturumu doğrulama ve model seçici](assets/auth-and-model.gif)
 
 - **Sınırsız ve bağımsız hesap yönetimi:** Her hesap kendi etiketiyle (`chatgpt:personal`, `chatgpt:work`, `claude:pro` vb.) ayrılır; `F3` (`/account-list`) ile panel bazında hesap değiştirin, `/account-update` ile yeniden adlandırın, `/account-disable` / `/account-enable` ile geçici olarak devre dışı bırakıp açın veya `/account-status` ile durumlarını izleyin.
 - **Model ve düşünme eforu:** Aktif sohbetten kopmadan `Ctrl+N` (`/model`) ile model, `Ctrl+E` (`/effort`) ile desteklenen modellerde düşünme eforu seçin; model seçici yalnızca odaklanan hesabın desteklediği modelleri listeler.
@@ -54,7 +54,7 @@ Tek bir hesapla veya tek bir sağlayıcıyla sınırlı değilsiniz. **Farklı s
 
 Yanıtlar üretilirken gerçek zamanlı token hızını (`tok/s`), canlı hız grafiğini ve düşünme sürecini kesintisiz izleyin. Bir yanıt bitmeden diğer panellerde çalışmaya devam edebilirsiniz.
 
-![SiopeChat canlı akış ve token hızı ekranı](assets/streaming-speed.png)
+![SiopeChat dosya ekleme, canlı akış, kenar çubuğu ve artifact önizleme](assets/streaming-and-artifact.gif)
 
 - **Kontrollü ve arka planda süren akış:** Yanıt akarken gerçek zamanlı `tok/s` ölçümü ve sparkline grafiği görünür; akışı durdurmak için `Esc×2` basmanız yeterlidir. Başka bir panele geçseniz bile akış arka planda kesintisiz devam eder; aynı sohbette akış sürerken bir sonraki mesajınızı sıraya alabilirsiniz.
 - **Bağımsız görünüm anahtarları:** Uzun kullanıcı istemlerini `Ctrl+R` (`/collapse-prompts`) ile, modelin düşünme bloklarını `Ctrl+X r` (`/thinking`) ile birbirinden bağımsız açıp kapatın.
@@ -78,6 +78,8 @@ Sohbetleri yalnızca düz metin olarak değil, projeleriniz ve belgelerinizle bi
 
 SiopeChat’i kendi terminal estetiğinize ve alışkanlıklarınıza göre saniyeler içinde uyarlayın:
 
+![SiopeChat tema ve anlık dil geçişi](assets/themes-and-languages.gif)
+
 - **9 yerleşik tema (`/theme`):** Varsayılan `amethyst` ile birlikte `amethyst-clear` (şeffaf terminal arka planı), `amethyst-obsidian`, `amber`, `cyber`, `neon`, `original`, `serika` ve `sunset`. Kendi hex JSON tema paketlerinizi `<config_dir>/themes` klasörüne ekleyerek arayüzü genişletebilirsiniz.
 - **10 dil desteği (`/lang`):** **Türkçe** (`tr`), **English** (`en`), **Русский** (`ru`), **简体中文** (`zh`), **Español** (`es`), **Deutsch** (`de`), **Français** (`fr`), **Português** (`pt`), **日本語** (`ja`) ve **한국어** (`ko`). İlk açılışta işletim sisteminizin dilini otomatik algılar; `<config_dir>/lang` altına kendi JSON dil paketinizi de ekleyebilirsiniz.
 - **Esnek klavye kısayolları (`/shortcut-edit`):** Sistem kilitli kısayollar dışındaki tüm eylemleri dilediğiniz tuş kombinasyonuna atayın, `/shortcut-reset` ile varsayılanlara dönün.
@@ -88,11 +90,13 @@ SiopeChat’i kendi terminal estetiğinize ve alışkanlıklarınıza göre sani
 
 SiopeChat tek bir terminal uygulamasından fazlasıdır; aynı yerel veritabanını, hesap oturumlarını ve proje yapısını paylaşan modüler bir ekosistem üzerine kuruludur:
 
+![SiopeChat MCP ile SiopeChat ve Claude Code arasında canlı eşitleme](assets/mcp-side-by-side-sync.gif)
+
 | Bileşen | Rolü | Ne Zaman Kullanılır? |
 | --- | --- | --- |
 | **[SiopeChat][repository]** *(bu depo)* | Bölünmüş panelli Textual terminal çalışma alanı | Günlük çoklu model sohbeti, karşılaştırma, proje yönetimi ve araştırma için |
 | **[SiopeChat Backend][siopechat-backend]** | UI’dan bağımsız, saf `asyncio` Python çekirdek kütüphanesi | Kendi arayüzünü, otomasyonunu veya botunu SiopeChat altyapısıyla geliştirmek için |
-| **[SiopeChat MCP][siopechat-mcp]** | Standart, token-verimli Model Context Protocol (MCP) sunucusu | Antigravity, Claude Code, Cursor, Codex veya Gemini CLI gibi kodlama ajanlarına yerel SiopeChat hesaplarınızı, sohbet geçmişinizi, projelerinizi ve Deep Research akışlarınızı bağlamak için |
+| **[SiopeChat MCP][siopechat-mcp]** | Standart, token-verimli Model Context Protocol (MCP) sunucusu | Antigravity, Claude Code, Cursor veya Codex gibi kodlama ajanlarına yerel SiopeChat hesaplarınızı, sohbet geçmişinizi, projelerinizi ve Deep Research akışlarınızı bağlamak için |
 
 Üç bileşen de ortak `siopechat.sqlite3` yerel deposunu ve oturum yapılandırmasını kullanır; terminalde bağladığınız bir hesaba MCP sunucusu üzerinden de anında erişebilirsiniz.
 
@@ -153,6 +157,21 @@ siopechat
 
 ---
 
+## Güncelleme
+
+SiopeChat her açılışta arka planda PyPI üzerinden yeni sürüm kontrolü yapar. Yeni bir sürüm yayımlandığında:
+
+- Karşılama ekranındaki sürüm numarasının yanında **`!new vX.Y.Z`** göstergesi belirir.
+- Aktif dilinizde bildirim gösterilir.
+
+İstediğiniz zaman uygulama içinden `/update` çalıştırarak mevcut sürümünüzü, son sürümü, algılanan kurulum yöntemini (`SIOPECHAT_INSTALL_METHOD` veya otomatik tespit) ve yükseltme komutunu görebilirsiniz:
+
+- **`uv tool` / `pipx` / `pip` (Linux ve macOS):** Uygulama içinden `/update apply` çalıştırın *(veya `uv tool upgrade siopechat` / `pipx upgrade siopechat` / `python -m pip install -U siopechat`)*.
+- **Homebrew (macOS ve Linux):** `brew upgrade siopechat`
+- **Windows (`winget` / `.msi`):** `winget upgrade TahsinCr.SiopeChat` ya da [Son sürüm][releases] sayfasından güncel `.msi` paketini kurun.
+
+---
+
 ## Hızlı Başlangıç: Hesap Bağlama
 
 Farklı sağlayıcılardan veya aynı sağlayıcıdan birden fazla hesabı dilediğiniz kadar ekleyebilirsiniz:
@@ -202,21 +221,6 @@ Bağlantı kurulduğu anda model kataloğu ve sohbet listesi arka planda otomati
 | **F1** / **F2** / **F3** | `/help`, `/shortcut` veya `/account-list` açar |
 
 macOS’ta terminaliniz **Command** tuşunu uygulamaya iletiyorsa **Ctrl** yerine **Command** kullanabilirsiniz. Tüm kısayolları görmek için `F2` (`/shortcut`), özelleştirmek için `/shortcut-edit` kullanın.
-
----
-
-## Güncelleme
-
-SiopeChat her açılışta arka planda PyPI üzerinden yeni sürüm kontrolü yapar. Yeni bir sürüm yayımlandığında:
-
-- Karşılama ekranındaki sürüm numarasının yanında **`!new vX.Y.Z`** göstergesi belirir.
-- Aktif dilinizde bildirim gösterilir.
-
-İstediğiniz zaman uygulama içinden `/update` çalıştırarak mevcut sürümünüzü, son sürümü, algılanan kurulum yöntemini (`SIOPECHAT_INSTALL_METHOD` veya otomatik tespit) ve yükseltme komutunu görebilirsiniz:
-
-- **`uv tool` / `pipx` / `pip` (Linux ve macOS):** Uygulama içinden `/update apply` çalıştırın *(veya `uv tool upgrade siopechat` / `pipx upgrade siopechat` / `python -m pip install -U siopechat`)*.
-- **Homebrew (macOS ve Linux):** `brew upgrade siopechat`
-- **Windows (`winget` / `.msi`):** `winget upgrade TahsinCr.SiopeChat` ya da [Son sürüm][releases] sayfasından güncel `.msi` paketini kurun.
 
 ---
 
