@@ -8,6 +8,10 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+### Changed
+
+- Update `siopechat.rb`, `winget.yaml`, and `PKGBUILD` SHA256 checksums for `v2.4.2`.
+
 ## [2.4.2] - 2026-12-09
 
 ### Added
