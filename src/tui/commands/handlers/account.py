@@ -180,6 +180,18 @@ def _format_browser_auth_error(app: SiopeApp, error: object) -> str | None:
     return None
 
 
+def _pick_auth_error(app: SiopeApp, errors: list[str]) -> str:
+    locked = next(
+        (
+            localized
+            for err in errors
+            if (localized := _format_browser_auth_error(app, err)) is not None
+        ),
+        None,
+    )
+    return locked or "; ".join(dict.fromkeys(errors))
+
+
 async def _h_auth(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
     if args and args[0].strip().lower() == "login":
         if len(args) < 2:
@@ -235,18 +247,7 @@ async def _h_auth(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) ->
     updated = list(res.get("updated") or ())
     errors = list(res.get("errors") or ())
     if not added and not updated:
-        if errors:
-            locked = next(
-                (
-                    localized
-                    for err in errors
-                    if (localized := _format_browser_auth_error(app, err)) is not None
-                ),
-                None,
-            )
-            msg = locked or errors[0]
-        else:
-            msg = app.lang.t("auth_none_found")
+        msg = _pick_auth_error(app, errors) if errors else app.lang.t("auth_none_found")
         app.notify_toast(msg)
         return
 
@@ -283,6 +284,10 @@ async def _h_auth(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) ->
             accounts=", ".join(connected_keys),
         )
     )
+    if errors:
+        if not app.is_headless:
+            await asyncio.sleep(0.45)
+        app.notify_toast(_pick_auth_error(app, errors))
     app.sync_ui()
 
 
