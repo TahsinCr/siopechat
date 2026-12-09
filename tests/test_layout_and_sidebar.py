@@ -832,6 +832,27 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
                             self.assertEqual(app.composer._visual_line_count(max_lines=4), 4)
                             self.assertEqual(spy_cell.call_count, 4)
 
+    def test_sparkline_proportional_scaling_and_full_history_resampling(self) -> None:
+        from tui.theme import sparkline
+
+        self.assertEqual(sparkline([]), "")
+        self.assertEqual(sparkline([0.0, 0.0]), "")
+
+        # Steady stream stays near the top instead of jittering to '▁' via min-max scaling
+        steady = sparkline([48.0, 50.0, 49.0, 51.0], width=8)
+        self.assertEqual(steady, "████")
+
+        # True ramp-up rises monotonically
+        ramp = sparkline([10.0, 25.0, 50.0, 80.0], width=8)
+        self.assertLess(ramp[0], ramp[-1])
+
+        # Long history (> width) resamples across the full turn rather than keeping only tail
+        full_samples = [10.0] * 12 + [80.0] * 12
+        chart = sparkline(full_samples, width=8)
+        self.assertEqual(len(chart), 8)
+        self.assertEqual(chart[:4], "▂▂▂▂")
+        self.assertEqual(chart[4:], "████")
+
 
 if __name__ == "__main__":
     unittest.main()

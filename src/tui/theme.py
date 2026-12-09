@@ -88,16 +88,28 @@ def rich_style(
 
 
 def sparkline(values: list[float] | tuple[float, ...], width: int = 8) -> str:
-    """Render compact Unicode block sparkline for token throughput."""
+    """Render compact Unicode block sparkline for token throughput across full stream history."""
     if width <= 0 or not values:
         return ""
-    slice_vals = list(values[-width:])
-    lo = min(slice_vals)
-    hi = max(slice_vals)
-    span = hi - lo
+    clean = [max(0.0, float(v)) for v in values]
+    hi = max(clean)
+    if hi <= 1e-9:
+        return ""
+
+    n = len(clean)
+    if n > width:
+        buckets: list[float] = []
+        for i in range(width):
+            start = (i * n) // width
+            end = ((i + 1) * n) // width
+            segment = clean[start:end]
+            buckets.append(sum(segment) / len(segment))
+    else:
+        buckets = clean
+
     out: list[str] = []
-    for v in slice_vals:
-        norm = 0.5 if span <= 1e-9 else (v - lo) / span
+    for v in buckets:
+        norm = max(0.0, min(1.0, v / hi))
         idx = max(0, min(7, int(round(norm * 7))))
         out.append(_SPARK_BLOCKS[idx])
     return "".join(out)

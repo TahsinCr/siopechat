@@ -22,6 +22,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Fixed
 
+- Render proportional, full-history resampled throughput sparklines in `src/tui/theme.py` (`sparkline()`) instead of min-max stretching the final 8 samples, eliminating artificial `▁` cliffs on steady streams and preserving early/mid-stream trends across the response.
 - Refresh `RightSidebar` when message metrics/sources/artifacts finalize or pending attachment names change, resolve provider icons from `account_key` when `pane.provider` is empty, and measure CJK label prefixes with `cell_len()` to avoid sidebar line overflow.
 - Compute right-aligned hint and badge padding using `rich.cells.cell_len()` in `StreamingBarWidget`, `StatusBarWidget`, and `InlinePicker` so wide CJK strings never overflow narrow terminals, and skip redundant status/streaming bar repaints when display state is unchanged.
 - Remove the default 10-item truncation in `/lang` and `/theme` inline autocomplete pickers (`limit=None` in `src/tui/commands/completer/account_system.py`) so all 22 languages and custom themes/locales are listed.
