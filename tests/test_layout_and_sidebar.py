@@ -713,6 +713,49 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(hits_after_second, hits_after_first)
         self.assertEqual([ln.plain for ln in first], [ln.plain for ln in second])
 
+    def test_status_and_stream_bars_align_cjk_and_skip_redundant_updates(self) -> None:
+        from rich.cells import cell_len
+
+        from tui.lang import load_language
+        from tui.mascot import MascotRenderer
+        from tui.state import PaneState
+        from tui.theme import load_theme
+        from tui.widgets.status_bar import StatusBarWidget, StreamingBarWidget
+
+        theme, _ = load_theme("amethyst")
+        lang = load_language("zh-tw")
+        mascot = MascotRenderer()
+        pane = PaneState(
+            pane_id="pane_0", created_seq=0, account_key="chatgpt:work", provider="chatgpt"
+        )
+        pane.streaming = True
+        pane.live_text = "Streaming"
+        pane.live_tok_s = 12.0
+        pane.live_spark = [1.0, 2.0]
+
+        stream_bar = StreamingBarWidget(theme=theme, lang=lang, mascot=mascot)
+        with patch.object(stream_bar, "update") as spy_stream:
+            stream_bar.sync_stream(pane, frame_idx=0, spinner="⠋", width=50)
+            self.assertEqual(spy_stream.call_count, 1)
+            rendered = spy_stream.call_args.args[0]
+            self.assertLessEqual(cell_len(rendered.plain), 50)
+            stream_bar.sync_stream(pane, frame_idx=1, spinner="⠋", width=50)
+            self.assertEqual(spy_stream.call_count, 1)
+
+        status_bar = StatusBarWidget(theme=theme, lang=lang)
+        pane.model = "gpt-5"
+        with patch.object(status_bar, "update") as spy_status:
+            status_bar.sync_status(pane, pane_count=1, focused_idx=0, width=60)
+            self.assertEqual(spy_status.call_count, 1)
+            status_bar.sync_status(pane, pane_count=1, focused_idx=0, width=60)
+            self.assertEqual(spy_status.call_count, 1)
+            status_bar.set_toast("Done")
+            status_bar.sync_status(pane, pane_count=1, focused_idx=0, width=60)
+            self.assertEqual(spy_status.call_count, 2)
+            pane.model = "gpt-5-mini"
+            status_bar.sync_status(pane, pane_count=1, focused_idx=0, width=60)
+            self.assertEqual(spy_status.call_count, 3)
+
 
 if __name__ == "__main__":
     unittest.main()

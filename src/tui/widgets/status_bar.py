@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 
+from rich.cells import cell_len
 from rich.text import Text
 from textual.widgets import Static
 
@@ -29,10 +30,12 @@ class StreamingBarWidget(Static):
         self._app_theme = theme
         self._lang = lang
         self._mascot = mascot
+        self._last_sig: tuple[object, ...] | None = None
 
     def apply_theme_and_lang(self, theme: Theme, lang: LanguageBundle) -> None:
         self._app_theme = theme
         self._lang = lang
+        self._last_sig = None
 
     def sync_stream(
         self,
@@ -43,20 +46,37 @@ class StreamingBarWidget(Static):
         width: int = 80,
     ) -> None:
         if not state.streaming:
+            if self._last_sig == ("hidden",):
+                return
+            self._last_sig = ("hidden",)
             self.remove_class("visible")
             self.update("")
             return
         del frame_idx
-        self.add_class("visible")
         theme = self._app_theme
         lang = self._lang
-        line = Text("  ")
         provider_key = _resolve_provider_key(state)
+        is_thinking = bool(state.live_thinking and not state.live_text)
+        sig: tuple[object, ...] = (
+            provider_key,
+            spinner,
+            is_thinking,
+            round(state.live_tok_s, 1),
+            tuple(state.live_spark[-8:]),
+            width,
+            theme.name,
+            id(lang),
+        )
+        if sig == self._last_sig:
+            return
+        self._last_sig = sig
+        self.add_class("visible")
+        line = Text("  ")
         if provider_key:
             p_icon, p_rgb = PROVIDERS.get(provider_key, ("●", theme.accent))
             line.append(f"{p_icon} ", style=rich_style(p_rgb))
         line.append(f"{spinner} ", style=rich_style(theme.accent_bright))
-        if state.live_thinking and not state.live_text:
+        if is_thinking:
             line.append(f"{lang.t('thinking')}…", style=rich_style(theme.accent))
         else:
             line.append(f"{lang.t('streaming')}…", style=rich_style(theme.accent))
@@ -72,7 +92,7 @@ class StreamingBarWidget(Static):
                     f" {sparkline(state.live_spark, width=8)}", style=rich_style(theme.accent_dim)
                 )
         right = f"{lang.t('esc_stop')}  "
-        gap = width - line.cell_len - len(right)
+        gap = width - line.cell_len - cell_len(right)
         if gap >= 2:
             line.append(" " * gap)
             line.append(right, style=rich_style(theme.text_muted))
@@ -90,14 +110,17 @@ class StatusBarWidget(Static):
         self._lang = lang
         self._toast: str = ""
         self._toast_until: float = 0.0
+        self._last_sig: tuple[object, ...] | None = None
 
     def apply_theme_and_lang(self, theme: Theme, lang: LanguageBundle) -> None:
         self._app_theme = theme
         self._lang = lang
+        self._last_sig = None
 
     def set_toast(self, message: str, *, ttl: float = 4.5) -> None:
         self._toast = message
         self._toast_until = time.monotonic() + ttl
+        self._last_sig = None
 
     def sync_status(
         self,
@@ -111,9 +134,34 @@ class StatusBarWidget(Static):
     ) -> None:
         theme = self._app_theme
         lang = self._lang
+        provider_key = _resolve_provider_key(state)
+        active_toast = self._toast if (self._toast and time.monotonic() < self._toast_until) else ""
+        sig: tuple[object, ...] = (
+            state.account_key,
+            provider_key,
+            state.model,
+            state.effort,
+            state.project_name,
+            state.temporary,
+            pane_count,
+            focused_idx,
+            len(state.pending_attachments),
+            chord_prefix,
+            swap_source_idx,
+            state.editing_turn_index,
+            state.pending_action,
+            state.selected_turn_index,
+            active_toast,
+            width,
+            theme.name,
+            id(lang),
+        )
+        if sig == self._last_sig:
+            return
+        self._last_sig = sig
+
         bar = Text("  ")
 
-        provider_key = _resolve_provider_key(state)
         label = state.model or provider_key
         if state.account_key and label:
             icon, p_rgb = PROVIDERS.get(provider_key, ("●", theme.accent))
@@ -161,11 +209,11 @@ class StatusBarWidget(Static):
                 f"   {lang.t('selection_badge', index=state.selected_turn_index)}",
                 style=rich_style(theme.accent_bright),
             )
-        elif self._toast and time.monotonic() < self._toast_until:
-            bar.append(f"   {self._toast}", style=rich_style(theme.accent_bright))
+        elif active_toast:
+            bar.append(f"   {active_toast}", style=rich_style(theme.accent_bright))
         else:
             right = "ctrl+b sidebar · /help  "
-            gap = width - bar.cell_len - len(right)
+            gap = width - bar.cell_len - cell_len(right)
             if gap >= 3:
                 bar.append(" " * gap)
                 bar.append(right, style=rich_style(theme.text_muted))

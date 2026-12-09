@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from rich.cells import cell_len
 from rich.text import Text
 from textual.widgets import Static
 
@@ -96,7 +97,7 @@ class InlinePicker(Static):
             lines.append(_pad_picker_row(q_line, cols, bg_p))
         else:
             right_hint = " ↑↓ select · tab/enter confirm · esc close "
-            gap = cols - hdr.cell_len - len(right_hint)
+            gap = cols - hdr.cell_len - cell_len(right_hint)
             if gap >= 2:
                 hdr.append(" " * gap, style=rich_style(bg_rgb=bg_p))
                 hdr.append(right_hint, style=rich_style(theme.text_muted, bg_p))
@@ -157,7 +158,7 @@ class InlinePicker(Static):
                     right_badge = f"[{opt.right_hint}] "
 
                 if right_badge and cols >= 40:
-                    gap = cols - row.cell_len - len(right_badge)
+                    gap = cols - row.cell_len - cell_len(right_badge)
                     if gap >= 2:
                         row.append(" " * gap, style=rich_style(bg_rgb=row_bg))
                         row.append(
