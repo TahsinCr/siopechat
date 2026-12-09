@@ -16,7 +16,7 @@ Stop juggling browser tabs. Manage all of your AI accounts, projects, and chat h
 
 ![SiopeChat welcome screen](assets/welcome.gif)
 
-> **Scope note:** SiopeChat is an independent client for web chat sessions. It uses your existing browser sessions and requires **no API keys or extra subscriptions**. It does not connect to official developer APIs and does not replace coding agents such as Codex, Claude Code, or Google Antigravity CLI. Model availability and usage limits remain governed by your provider accounts.
+> **Scope note:** SiopeChat is an independent client for web chat sessions. It uses your existing browser sessions and requires **no API keys or extra subscriptions**. It does not connect to official developer APIs and does not replace coding agents such as Codex, Claude Code, or Google Antigravity CLI. Available models, features, and usage limits depend on your web AI subscription and provider account tier.
 
 [Highlights][features] · [SiopeChat Ecosystem][ecosystem] · [Installation][install] · [Updates][updates] · [Quick Start][account] · [Provider Capabilities][providers] · [Shortcuts][shortcuts] · [Architecture & Performance][performance] · [Dependencies][dependencies]
 
