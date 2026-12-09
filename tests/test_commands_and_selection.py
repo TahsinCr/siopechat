@@ -926,6 +926,8 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await execute_command(app, "/chat-open Proj Thread")
                     if task := app.workspace.focused.loading_task:
                         await task
+                    while app._bg_tasks:
+                        await asyncio.gather(*tuple(app._bg_tasks), return_exceptions=True)
                     await pilot.pause()
                     pane = app.workspace.focused
                     self.assertIsNotNone(pane.chat_id)
@@ -936,6 +938,8 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     op2 = await remote_proj_chat.responses.create("later remote turn")
                     await op2.wait()
                     self.assertTrue(await backend.chats.sync_chat(pane.chat_id))
+                    while app._bg_tasks:
+                        await asyncio.gather(*tuple(app._bg_tasks), return_exceptions=True)
                     await pilot.pause()
                     self.assertEqual(pane.chat_title, "Proj Thread Renamed")
                     self.assertTrue(any("later remote turn" in m.text for m in pane.messages))
