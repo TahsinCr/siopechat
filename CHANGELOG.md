@@ -8,10 +8,6 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
-### Changed
-
-- Clarify in `README.md`, `README-TR.md`, and `README-RU.md` scope notes that available models, features, and usage limits depend on your web AI subscription and provider account tier.
-
 ## [2.4.2] - 2026-12-09
 
 ### Added
@@ -20,6 +16,8 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 - Add 7 terminal showcase GIFs (`welcome.gif`, `auth-and-model.gif`, `streaming-and-artifact.gif`, `projects-and-tags.gif`, `split-panes-and-filters.gif`, `themes-and-languages.gif`, `mcp-side-by-side-sync.gif`) and a refreshed `assets/social-preview.png` across `README.md`, `README-TR.md`, and `README-RU.md`.
 
 ### Changed
+
+- Clarify in `README.md`, `README-TR.md`, and `README-RU.md` scope notes that available models, features, and usage limits depend on your web AI subscription and provider account tier.
 
 - Require `siopechat-backend>=1.3.5,<2` (bringing active-text stopwatch `tokens_per_second`/`spark` metrics excluding thinking and tool pauses, incremental CJK token estimation, and `webai-provider>=2.2.3,<3` with Gemini's updated `otAQ7b` field 25 model policy parsing).
 - Add a 15-minute job timeout (`timeout-minutes: 15`) and verbose test output (`-v`) to `.github/workflows/ci.yml` so hung runners surface the exact test and fail fast.
