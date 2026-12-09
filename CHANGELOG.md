@@ -25,6 +25,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Fixed
 
+- Strip the leading `"4 "` prefix from Gemini model display titles (e.g. `"4 Hydrogen"` -> `"Hydrogen"`) in `CompletionCache` (`src/tui/commands/completer/core.py`).
 - Surface provider errors in `_h_auth` (`src/tui/commands/handlers/account.py`) even when other providers succeed during multi-provider `/auth` imports, instead of silently dropping `errors`.
 - Render proportional, full-history resampled throughput sparklines in `src/tui/theme.py` (`sparkline()`) instead of min-max stretching the final 8 samples, eliminating artificial `▁` cliffs on steady streams and preserving early/mid-stream trends across the response.
 - Refresh `RightSidebar` when message metrics/sources/artifacts finalize or pending attachment names change, resolve provider icons from `account_key` when `pane.provider` is empty, and measure CJK label prefixes with `cell_len()` to avoid sidebar line overflow.

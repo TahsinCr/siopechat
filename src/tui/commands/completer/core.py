@@ -6,8 +6,9 @@ import asyncio
 import os
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, is_dataclass, replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 from ...widgets.picker import PickerModel, PickerOption
@@ -18,6 +19,23 @@ if TYPE_CHECKING:
     from siopechat_backend import BrowserProfileInfo, SiopeBackend
 
     from ...app import SiopeApp
+
+
+def _normalize_gemini_models(models: tuple[Any, ...] | list[Any]) -> tuple[Any, ...]:
+    """Strip the leading '4 ' version prefix from Gemini model display titles."""
+    out: list[Any] = []
+    for m in models:
+        mid = str(getattr(m, "id", ""))
+        title = getattr(m, "title", None)
+        if mid.startswith("gemini-") and isinstance(title, str) and title.startswith("4 "):
+            new_title = title[2:]
+            m = (
+                replace(m, title=new_title)
+                if is_dataclass(m)
+                else SimpleNamespace(**{**vars(m), "title": new_title})
+            )
+        out.append(m)
+    return tuple(out)
 
 
 @dataclass(slots=True)
@@ -40,7 +58,7 @@ class CompletionCache:
         self._accounts = tuple(accounts)
 
     def set_models(self, account_key: str, models: tuple[Any, ...] | list[Any]) -> None:
-        self._models[account_key] = tuple(models)
+        self._models[account_key] = _normalize_gemini_models(models)
 
     def set_projects(self, account_key: str, projects: tuple[Any, ...] | list[Any]) -> None:
         self._projects[account_key] = tuple(projects)
@@ -98,7 +116,7 @@ class CompletionCache:
             return ()
         timeout_s = 2.5 if prefer_cache else 15.0
         try:
-            models = tuple(
+            models = _normalize_gemini_models(
                 await asyncio.wait_for(backend.models.list(account_key), timeout=timeout_s)
             )
             if models:

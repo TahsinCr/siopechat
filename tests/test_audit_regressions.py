@@ -632,6 +632,23 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
         await _h_auth(app_partial, PaneState(pane_id="p1", created_seq=1), "auth", [])
         self.assertIn("Gemini (Default): Chrome profile locked", partial_toasts[-1])
 
+        # Gemini model display titles strip leading "4 " prefix in CompletionCache.
+        from tui.commands.completer.core import CompletionCache
+
+        cache = CompletionCache()
+        cache.set_models(
+            "gemini:main",
+            [
+                SimpleNamespace(id="gemini-hydrogen", title="4 Hydrogen"),
+                SimpleNamespace(id="gemini-neon", title="Neon"),
+                SimpleNamespace(id="gpt-4o", title="4 GPT-4o"),
+            ],
+        )
+        self.assertEqual(
+            [m.title for m in cache.get_models_cached("gemini:main")],
+            ["Hydrogen", "Neon", "4 GPT-4o"],
+        )
+
         # /sync works both globally (no args) and for a specific account (/sync <account>)
         sync_toasts: list[str] = []
         run_sync = MagicMock()
