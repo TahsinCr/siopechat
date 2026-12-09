@@ -48,6 +48,36 @@ def _styles_for_palette(palette: dict[str, RGB]) -> tuple[Style | None, ...]:
     )
 
 
+@lru_cache(maxsize=128)
+def _render_mascot_frame(
+    size: str,
+    idx: int,
+    styles: tuple[Style | None, ...],
+) -> tuple[Text, ...]:
+    asset = load_mascot_asset()
+    width, height, masks, roles = asset.sizes[size]
+    frame_offset = idx * width * height
+    lines: list[Text] = []
+
+    for y in range(height):
+        row_start = frame_offset + y * width
+        row_masks = masks[row_start : row_start + width]
+        row_roles = roles[row_start : row_start + width]
+        line = Text()
+        run_chars: list[str] = []
+        prev_role = 0
+        for mask, role in zip(row_masks, row_roles, strict=False):
+            if role != prev_role and run_chars:
+                line.append("".join(run_chars), style=styles[prev_role])
+                run_chars.clear()
+            prev_role = role
+            run_chars.append(_BRAILLE[mask])
+        if run_chars:
+            line.append("".join(run_chars), style=styles[prev_role])
+        lines.append(line)
+    return tuple(lines)
+
+
 @dataclass(frozen=True, slots=True)
 class MascotAsset:
     """In-memory decoded mascot frames loaded once at startup from assets/mascot.bin."""
@@ -116,29 +146,9 @@ class MascotRenderer:
         size: str = "hero",
     ) -> list[Text]:
         """Render one mascot frame as styled Rich Text lines."""
-        width, height, masks, roles = self._asset.sizes[size]
         idx = frame_index % self._asset.frame_count
-        frame_offset = idx * width * height
         styles = _styles_for_palette(palette)
-        lines: list[Text] = []
-
-        for y in range(height):
-            row_start = frame_offset + y * width
-            row_masks = masks[row_start : row_start + width]
-            row_roles = roles[row_start : row_start + width]
-            line = Text()
-            run_chars: list[str] = []
-            prev_role = 0
-            for mask, role in zip(row_masks, row_roles, strict=False):
-                if role != prev_role and run_chars:
-                    line.append("".join(run_chars), style=styles[prev_role])
-                    run_chars.clear()
-                prev_role = role
-                run_chars.append(_BRAILLE[mask])
-            if run_chars:
-                line.append("".join(run_chars), style=styles[prev_role])
-            lines.append(line)
-        return lines
+        return list(_render_mascot_frame(size, idx, styles))
 
     def mini_badge(self, frame_index: int, palette: dict[str, RGB]) -> Text:
         """Render a 1-line animated 5-cell Braille badge."""

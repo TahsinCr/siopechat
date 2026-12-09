@@ -696,6 +696,23 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
                                 app.grid.pane_views[first.pane_id]._defer_uncached_turns
                             )
 
+    def test_mascot_frame_cache_reuses_rendered_lines(self) -> None:
+        from tui.mascot import MascotRenderer, _render_mascot_frame
+        from tui.theme import load_theme, rich_style
+
+        theme, _ = load_theme("amethyst")
+        self.assertIs(rich_style(theme.accent, bold=True), rich_style(theme.accent, bold=True))
+
+        _render_mascot_frame.cache_clear()
+        mascot = MascotRenderer()
+        first = mascot.render_rich(0, theme.mascot, size="hero")
+        hits_after_first = _render_mascot_frame.cache_info().hits
+        second = mascot.render_rich(mascot.frame_count, theme.mascot, size="hero")
+        hits_after_second = _render_mascot_frame.cache_info().hits
+
+        self.assertGreater(hits_after_second, hits_after_first)
+        self.assertEqual([ln.plain for ln in first], [ln.plain for ln in second])
+
 
 if __name__ == "__main__":
     unittest.main()

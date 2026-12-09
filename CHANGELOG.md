@@ -15,6 +15,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Changed
 
+- Memoize rendered Braille mascot frames in `src/tui/mascot.py` (`_render_mascot_frame`) so welcome-screen animation loops reuse cached `Rich.Text` lines across frames.
 - Remove hardcoded locale codes from `src/tui/commands/registry.py` (`CommandDef("lang", is_picker=True)`) so `src/tui/lang/__init__.py` remains the single source of truth for locale discovery, and normalize case/underscore variants (e.g. `/lang zh-TW`, `/lang zh_TW`) in `_h_lang`.
 - Reorganize `README.md`, `README-TR.md`, and `README-RU.md` Highlights to align 1-to-1 with each showcase GIF, expand `/auth login` and Windows `v20`/App-Bound Encryption guidance, move `Updates` under `Installation`, remove legacy static PNGs and `tools/generate_screenshots.py`, and update `siopechat.rb`, `PKGBUILD`, and `winget.yaml` for `v2.4.1`.
 
