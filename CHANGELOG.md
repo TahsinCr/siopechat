@@ -32,7 +32,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 - Refresh `RightSidebar` when message metrics/sources/artifacts finalize or pending attachment names change, resolve provider icons from `account_key` when `pane.provider` is empty, and measure CJK label prefixes with `cell_len()` to avoid sidebar line overflow.
 - Compute right-aligned hint and badge padding using `rich.cells.cell_len()` in `StreamingBarWidget`, `StatusBarWidget`, and `InlinePicker` so wide CJK strings never overflow narrow terminals, and skip redundant status/streaming bar repaints when display state is unchanged.
 - Remove the default 10-item truncation in `/lang` and `/theme` inline autocomplete pickers (`limit=None` in `src/tui/commands/completer/account_system.py`) so all 22 languages and custom themes/locales are listed.
-- Drain background `safe_sync_chat` tasks after `/chat-open` in `tests/test_commands_and_selection.py` to prevent a Windows CI timing race in `test_background_sync_project_info_and_live_ui_updates`.
+- Drain background `safe_sync_chat` tasks without busy-spinning on already-completed tasks whose done callbacks are queued in Python 3.14 (`_drain_bg_tasks` in `tests/test_commands_and_selection.py`), preventing Windows 3.14 CI hangs in `test_background_sync_project_info_and_live_ui_updates`.
 
 ## [2.4.1] - 2026-12-07
 

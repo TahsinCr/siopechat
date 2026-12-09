@@ -746,6 +746,15 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
 
         from tui.commands.completer import build_slash_picker
 
+        async def _drain_bg_tasks(target_app: SiopeApp) -> None:
+            for _ in range(20):
+                pending = tuple(t for t in target_app._bg_tasks if not t.done())
+                if pending:
+                    await asyncio.gather(*pending, return_exceptions=True)
+                await asyncio.sleep(0)
+                if not target_app._bg_tasks:
+                    break
+
         os.environ["SIOPECHAT_NO_BROWSER"] = "1"
         registry = FakeProviderRegistry(stream_delay=0.005)
         with tempfile.TemporaryDirectory() as tmp:
@@ -775,8 +784,7 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                         ):
                             break
                         await asyncio.sleep(0.02)
-                    while app._bg_tasks:
-                        await asyncio.gather(*tuple(app._bg_tasks), return_exceptions=True)
+                    await _drain_bg_tasks(app)
                     await pilot.pause()
 
                     cached_projs = app.completion_cache.get_projects_cached(acc.key)
@@ -875,8 +883,7 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(app.workspace.focused.project_name, "Remote Workspace")
 
                     # Ensure any pending background tasks/events have settled before asserting
-                    while app._bg_tasks:
-                        await asyncio.gather(*tuple(app._bg_tasks), return_exceptions=True)
+                    await _drain_bg_tasks(app)
                     await pilot.pause()
 
                     # An unchanged sync leaves the completion catalog populated.
@@ -926,8 +933,7 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     await execute_command(app, "/chat-open Proj Thread")
                     if task := app.workspace.focused.loading_task:
                         await task
-                    while app._bg_tasks:
-                        await asyncio.gather(*tuple(app._bg_tasks), return_exceptions=True)
+                    await _drain_bg_tasks(app)
                     await pilot.pause()
                     pane = app.workspace.focused
                     self.assertIsNotNone(pane.chat_id)
@@ -938,8 +944,7 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     op2 = await remote_proj_chat.responses.create("later remote turn")
                     await op2.wait()
                     self.assertTrue(await backend.chats.sync_chat(pane.chat_id))
-                    while app._bg_tasks:
-                        await asyncio.gather(*tuple(app._bg_tasks), return_exceptions=True)
+                    await _drain_bg_tasks(app)
                     await pilot.pause()
                     self.assertEqual(pane.chat_title, "Proj Thread Renamed")
                     self.assertTrue(any("later remote turn" in m.text for m in pane.messages))
