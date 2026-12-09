@@ -8,6 +8,8 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+## [2.4.2] - 2026-12-09
+
 ### Added
 
 - Add 12 natural-language localization packs (`it` Italian, `pl` Polish, `uk` Ukrainian, `id` Indonesian, `nl` Dutch, `vi` Vietnamese, `zh-tw` Traditional Chinese, `sv` Swedish, `cs` Czech, `ro` Romanian, `hu` Hungarian, `fi` Finnish), expanding built-in UI and command-help coverage from 10 to 22 languages with regional `zh-tw` / `zh_HK` / `zh_MO` / `zh-Hant` OS locale detection and base-language fallback.
@@ -15,6 +17,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Changed
 
+- Require `siopechat-backend>=1.3.5,<2` (bringing active-text stopwatch `tokens_per_second`/`spark` metrics excluding thinking and tool pauses, incremental CJK token estimation, and `webai-provider>=2.2.3,<3` with Gemini's updated `otAQ7b` field 25 model policy parsing).
 - Use incremental FIFO strip-cache eviction in `ChatBodyView`, avoid redundant cache resets on welcome animation ticks, and short-circuit `ComposerWidget.sync_height()` once the 4-line cap is reached.
 - Memoize rendered Braille mascot frames in `src/tui/mascot.py` (`_render_mascot_frame`) so welcome-screen animation loops reuse cached `Rich.Text` lines across frames.
 - Remove hardcoded locale codes from `src/tui/commands/registry.py` (`CommandDef("lang", is_picker=True)`) so `src/tui/lang/__init__.py` remains the single source of truth for locale discovery, and normalize case/underscore variants (e.g. `/lang zh-TW`, `/lang zh_TW`) in `_h_lang`.
