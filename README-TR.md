@@ -14,7 +14,7 @@
 
 Tarayıcı sekmeleri arasında kaybolmadan tüm yapay zekâ hesaplarınızı, projelerinizi ve sohbet geçmişinizi tek ekranda yönetin. Aynı soruyu yan yana farklı modellere sorun, yerel SQLite arşivi sayesinde geçmişinize anında dönün ve tüm akışı elinizi klavyeden kaldırmadan kontrol edin.
 
-![SiopeChat karşılama ekranı, tarayıcı oturumu doğrulama ve model seçimi](assets/auth-and-model.gif)
+![SiopeChat karşılama ekranı](assets/welcome.gif)
 
 > **Kapsam notu:** SiopeChat, web sohbetleri için bağımsız bir istemcidir. Mevcut tarayıcı oturumunuzu kullanır; **API anahtarı veya ek abonelik gerektirmez**. Resmî geliştirici API’lerine bağlanmaz ve Codex, Claude Code ya da Google Antigravity CLI gibi kodlama ajanlarının yerini almaz. Kullanım haklarınız ve model erişiminiz, ilgili sağlayıcıdaki hesabınızın sınırlarına tabidir.
 
@@ -24,53 +24,53 @@ Tarayıcı sekmeleri arasında kaybolmadan tüm yapay zekâ hesaplarınızı, pr
 
 ## Öne Çıkan Özellikler
 
-### Bölünmüş Panel Çalışma Alanı (10 Panele Kadar)
+### Çoklu Hesap Bağlama (`/auth`, `/auth login`), Model Seçici ve Sağlayıcı Araçları
 
-Karmaşık bir problemi incelerken tek bir modele bağlı kalmayın. Ekranı yatay ve dikey olarak **10 panele kadar** (`#0`–`#9`) bölün; sol yarıda ChatGPT ile mimariyi tartışırken sağda Claude ve Gemini ile alternatif çözümleri aynı anda takip edin.
-
-![SiopeChat 3 panelli bölünmüş çalışma alanı ve sohbet filtreleri](assets/split-panes-and-filters.gif)
-
-- **Anında bölme ve gezinme:** `Ctrl+X h` (yatay) veya `Ctrl+X v` (dikey) ile yeni panel açın; `Ctrl+X 0..9` ya da `Alt+Ok` ile paneller arasında gezinin; `Ctrl+X w` ile kapatın.
-- **Etkileşimli panel yer değiştirme:** `Ctrl+X s` (veya `/panel-move`) ile aktif paneli tek tuşla başka bir panelle takas edin.
-- **Bağımsız hesap ve proje bağlamı:** Her panel kendi hesabını, modelini, düşünme eforunu ve aktif sohbetini ayrı tutar; düzeniniz uygulama yeniden başlatıldığında korunur.
-- **Sağ detay kenar çubuğu (`Ctrl+B`):** Aktif sohbetin projelerini, kaynaklarını, ekli dosyalarını ve üretilen artifact’larını ana sohbeti bölmeden inceleyin.
-
----
-
-### Çoklu Hesap, Model Seçimi, Düşünme Eforu ve Araçlar
-
-Tek bir hesapla veya tek bir sağlayıcıyla sınırlı değilsiniz. **Farklı sağlayıcılardan** (ChatGPT, Gemini, Claude, Grok) veya **aynı sağlayıcıdan dilediğiniz kadar hesabı** (örneğin kişisel + iş ChatGPT hesapları ya da farklı tarayıcı profilleri) aynı anda SiopeChat’e bağlayabilir, hatta aynı sağlayıcının iki farklı hesabını bölünmüş panellerde yan yana kullanabilirsiniz.
+**Farklı sağlayıcılardan** (ChatGPT, Gemini, Claude, Grok) veya **aynı sağlayıcıdan dilediğiniz kadar web hesabını** (örneğin kişisel + iş ChatGPT hesapları) API anahtarı veya ek abonelik olmadan bağlayın ve modeller arasında anında geçiş yapın.
 
 ![SiopeChat tarayıcı oturumu doğrulama ve model seçici](assets/auth-and-model.gif)
 
-- **Sınırsız ve bağımsız hesap yönetimi:** Her hesap kendi etiketiyle (`chatgpt:personal`, `chatgpt:work`, `claude:pro` vb.) ayrılır; `F3` (`/account-list`) ile panel bazında hesap değiştirin, `/account-update` ile yeniden adlandırın, `/account-disable` / `/account-enable` ile geçici olarak devre dışı bırakıp açın veya `/account-status` ile durumlarını izleyin.
-- **Model ve düşünme eforu:** Aktif sohbetten kopmadan `Ctrl+N` (`/model`) ile model, `Ctrl+E` (`/effort`) ile desteklenen modellerde düşünme eforu seçin; model seçici yalnızca odaklanan hesabın desteklediği modelleri listeler.
-- **Yerleşik araçlar ve Deep Research:** `/tool` (`none`, `web`, `research`, `image`) ile web araması, görsel üretimi veya derin araştırma modunu seçin; uzun süren araştırmaları `/research` (`start`, `pause`, `cancel`, `wait`) ile kontrol edin.
-- **Akıllı sohbet filtreleme ve eşitleme:** `/chat-open` (`Ctrl+O`) içinde `-np` (projesiz sohbetler), `-p:<proje>`, `-wp:<sağlayıcı>` ve `-a:<hesap>` bayraklarını istediğiniz sırada kullanın; `-wp:<sağlayıcı>` ve `-a:<hesap>` filtreleri proje sohbetlerinde (`/project-chat-open`, `Ctrl+X o`) de çalışır. İhtiyaç duyduğunuzda `/sync [hesap]` veya `/chat-sync` ile yalnızca ilgili hesabı ya da sohbeti güncelleyin.
+- **Tarayıcıdan otomatik oturum çekme (`/auth`):** Firefox ve şifresiz/kilitsiz Chromium tabanlı tarayıcılardaki (Chrome, Edge, Brave, Chromium, Vivaldi, Arc) açık oturumları otomatik algılayıp içeri aktarır. Belirli bir sağlayıcı, tarayıcı veya profil hedeflemek için `/auth [sağlayıcı] [tarayıcı] [profil]` kullanabilirsiniz.
+- **Geçici tarayıcıyla giriş (`/auth login <sağlayıcı> [tarayıcı]`):** Windows’ta güncel Chromium tarayıcıları (Chrome, Edge, Brave vb.) çerezleri **`v20` / App-Bound Encryption** ile şifrelediği için doğrudan çevrimdışı çerez okuma engellenir; ayrıca **Safari** gibi desteklenmeyen veya çalışırken kilitli kalan tarayıcı profillerinden otomatik çekim yapılamaz. `/auth login chatgpt` *(`chrome`, `edge`, `brave`, `chromium`, `vivaldi`, `arc` desteklenir)* temiz bir geçici tarayıcı penceresi açarak tek seferde güvenli giriş yapmanızı sağlar — aynı sağlayıcıya ikinci bir hesap eklemek için de en pratik yöntemdir.
+- **Manuel yedek ve sınırsız hesap yönetimi:** Desteklenmeyen başka bir tarayıcı (ör. Safari) veya özel kurulum kullanıyorsanız çerezleri JSON olarak dışa aktarıp `/account-add <ad> <sağlayıcı> <çerez_yolu>` ile özel etiket altında ekleyebilirsiniz. Her hesap kendi etiketiyle (`chatgpt:personal`, `chatgpt:work`, `claude:pro` vb.) ayrılır; `F3` (`/account-list`) ile panel bazında hesap değiştirin, `/account-verify` ile oturumu doğrulayıp yenileyin, `/account-update` ile yeniden adlandırın, `/account-disable` / `/account-enable` ile duraklatıp açın veya `/account-status` ile durumunu izleyin.
+- **Model seçici, düşünme eforu ve yerleşik araçlar:** `Ctrl+N` (`/model`) ile bağlı hesaplarınızdaki modeller arasında geçin, desteklenen modellerde `Ctrl+E` (`/effort`) ile düşünme eforunu ayarlayın. `/tool` (`none`, `web`, `research`, `image`) ile web araması, görsel üretimi veya Deep Research seçin; uzun süren araştırmaları `/research` (`start`, `pause`, `cancel`, `wait`) ile kontrol edin.
 
 ---
 
-### Canlı Akış, Düşünme Süreci ve Tur İşlemleri
+### Canlı Akış, Dosya Ekleme, Detay Kenar Çubuğu ve Artifact Önizleme
 
-Yanıtlar üretilirken gerçek zamanlı token hızını (`tok/s`), canlı hız grafiğini ve düşünme sürecini kesintisiz izleyin. Bir yanıt bitmeden diğer panellerde çalışmaya devam edebilirsiniz.
+Sohbete yerel dosyalar ekleyin, yanıtları gerçek zamanlı token hızı (`tok/s`) ve düşünme bloklarıyla takip edin, sağ detay kenar çubuğundan kaynakları inceleyin ve üretilen kod artifact’larını terminalden ayrılmadan açın.
 
 ![SiopeChat dosya ekleme, canlı akış, kenar çubuğu ve artifact önizleme](assets/streaming-and-artifact.gif)
 
-- **Kontrollü ve arka planda süren akış:** Yanıt akarken gerçek zamanlı `tok/s` ölçümü ve sparkline grafiği görünür; akışı durdurmak için `Esc×2` basmanız yeterlidir. Başka bir panele geçseniz bile akış arka planda kesintisiz devam eder; aynı sohbette akış sürerken bir sonraki mesajınızı sıraya alabilirsiniz.
-- **Bağımsız görünüm anahtarları:** Uzun kullanıcı istemlerini `Ctrl+R` (`/collapse-prompts`) ile, modelin düşünme bloklarını `Ctrl+X r` (`/thinking`) ile birbirinden bağımsız açıp kapatın.
-- **Tur seçimi ve düzenleme (`Ctrl+S`):** Sohbetteki herhangi bir turu seçip `/copy` (`response`, `prompt`, `think`) ile panoya kopyalayın, `/edit` ile düzenleyin, `/retry` ile yeniden üretin ya da `/branch` / `/branch-split` ile mevcut akışı bozmadan yan panelde dallandırın.
-- **Anlaşılır durum bildirimleri:** Hız sınırı (rate limit), uzun istem veya duraklatılmış hesap gibi sağlayıcı hataları aktif dilinizde net bildirimlere dönüştürülür.
+- **Dosya ekleme ve arka planda süren kontrollü akış:** `/attach` ile sohbete yerel dosya ekleyin; yanıt akarken gerçek zamanlı `tok/s` ölçümü ve sparkline grafiğini izleyin, akışı durdurmak için `Esc×2` basın. Başka bir panele geçseniz bile akış arka planda devam eder ve yanıt sürerken bir sonraki mesajınızı sıraya alabilirsiniz.
+- **Sağ detay kenar çubuğu (`Ctrl+B`) ve terminal içi artifact önizleme:** Sohbet bilgilerini, projeleri, alıntılanan kaynakları, ekli dosyaları ve üretilen artifact’ları ana sohbeti bölmeden sağ kenar çubuğunda inceleyin. Üretilen kod ve belgeleri `/artifact-open` ile doğrudan terminalde önizleyin, dosya/görselleri `/artifact-download` (`/download-list`) ile indirin.
+- **Bağımsız daraltma ve tur işlemleri (`Ctrl+S`):** Uzun kullanıcı istemlerini `Ctrl+R` (`/collapse-prompts`) ile, düşünme bloklarını `Ctrl+X r` (`/thinking`) ile ayrı ayrı açıp kapatın. Herhangi bir turu `Ctrl+S` ile seçip `/copy` (`response`, `prompt`, `think`) ile kopyalayın, `/edit` ile düzenleyin, `/retry` ile yeniden üretin ya da `/branch` / `/branch-split` ile mevcut akışı bozmadan yan panelde dallandırın.
+- **Anlaşılır yerelleştirilmiş bildirimler:** Hız sınırı (rate limit), uzun istem veya duraklatılmış hesap gibi sağlayıcı hataları aktif dilinizde net bildirimlere dönüştürülür.
 
 ---
 
-### Projeler, `@` Bağlam Etiketleri, Hazır Prompt’lar ve Dosya Akışı
+### Projeler, `@` Bağlam Etiketleri, Hazır Prompt’lar ve Sohbet Yaşam Döngüsü
 
-Sohbetleri yalnızca düz metin olarak değil, projeleriniz ve belgelerinizle birlikte yönetin:
+Uzun soluklu çalışmalarınızı projeler, yeniden kullanılabilir bağlam referansları, arşiv araması ve esnek sohbet araçlarıyla düzenli tutun:
+
+![SiopeChat projeler, @ bağlam etiketleri, hazır prompt şablonları, arşiv araması ve geçici sohbet](assets/projects-and-tags.gif)
 
 - **Birleşik proje yönetimi:** ChatGPT ve Claude projeleri, Gemini not defterleri ve Grok çalışma alanlarında talimatları güncelleyin (`/project-instructions`), kaynak dosya ekleyin/çıkarın (`/project-attach`, `/project-detach`), yeni proje sohbeti başlatın (`Ctrl+P`) veya mevcut sohbeti taşıyın (`/chat-move`).
-- **Zincirlenebilir `@` bağlam etiketleri ve hazır prompt şablonları:** Mesaj yazarken `@chat`, `@project`, `@attach`, `@artifact` ve `@sources` etiketleriyle önceki sohbetlere, projelere veya dosyalara atomik ve otomatik tamamlamalı referans verin. Sık kullandığınız **hazır prompt’ları**, sistem yönergelerini veya metin şablonlarını `/tag-add <etiket> <metin>` ile kaydedip (`/tag-list`, `/tag-remove`) istediğiniz sohbette `@<etiket>` yazarak tek hamlede çağırın.
-- **Arama, dosya ekleme, artifact önizleme ve dışa aktarım:** `Ctrl+F` (`/search`) ile sohbetlerde, mesajlarda, kaynaklarda ve artifact’larda arama yapın; `/attach` ile sohbete dosya ekleyin, `/artifact-open` ile üretilen artifact’ları doğrudan terminalde inceleyin, konuşmaları Markdown veya JSON olarak dışa aktarın (`/chat-download`) ve üretilen dosya/görselleri indirin (`/artifact-download`, `/download-list`).
-- **Esnek sohbet yönetimi:** `/chat-temp` (`Ctrl+X t`) ile yerel arşive yazılmayan geçici sohbetler başlatın; `/chat-rename`, `/chat-delete`, `/chat-copy` ve eski geçmişi getiren `/chat-older` ile sohbetlerinizi terminalden ayrılmadan düzenleyin.
+- **Zincirlenebilir `@` bağlam etiketleri ve hazır prompt şablonları:** Mesaj yazarken `@chat`, `@project`, `@attach`, `@artifact` ve `@sources` etiketleriyle önceki sohbetlere, projelere, dosyalara veya kaynaklara atomik ve otomatik tamamlamalı referans verin. Sık kullandığınız **hazır prompt’ları**, sistem yönergelerini veya metin şablonlarını `/tag-add <etiket> <metin>` ile kaydedip (`/tag-list`, `/tag-remove`) istediğiniz sohbette `@<etiket>` ile tek hamlede çağırın.
+- **Arşiv araması, dışa aktarım ve esnek sohbet yönetimi:** `Ctrl+F` (`/search`) ile sohbetlerde, mesajlarda, kaynaklarda ve artifact’larda arama yapın; konuşmaları Markdown veya JSON olarak dışa aktarın (`/chat-download`), `/chat-temp` (`Ctrl+X t`) ile yerel arşive yazılmayan geçici sohbetler başlatın ve `/chat-rename`, `/chat-delete`, `/chat-copy`, `/chat-older` ile sohbetlerinizi terminalden ayrılmadan yönetin.
+
+---
+
+### Bölünmüş Panel Çalışma Alanı ve Akıllı Sohbet Filtreleri
+
+Karmaşık bir problemi incelerken tek bir modele bağlı kalmayın. Ekranı yatay ve dikey olarak **10 panele kadar** (`#0`–`#9`) bölün; ChatGPT, Claude ve Gemini yanıtlarını yan yana takip edin ve akıllı filtrelerle istediğiniz sohbete anında geçin.
+
+![SiopeChat 3 panelli bölünmüş çalışma alanı ve sohbet filtreleri](assets/split-panes-and-filters.gif)
+
+- **Anında bölme, gezinme ve takas:** `Ctrl+X h` (yatay) veya `Ctrl+X v` (dikey) ile yeni panel açın; `Ctrl+X 0..9` ya da `Alt+Ok` ile paneller arasında gezinin, `Ctrl+X s` (`/panel-move`) ile aktif paneli tek tuşla başka bir panelle takas edin ve `Ctrl+X w` ile kapatın.
+- **Panel başına bağımsız bağlam:** Her panel kendi hesabını, modelini, düşünme eforunu ve aktif sohbetini ayrı tutar — aynı sağlayıcının iki farklı hesabını bile yan yana kullanabilirsiniz; düzeniniz uygulama yeniden başlatıldığında otomatik korunur.
+- **Akıllı sohbet filtreleme ve anlık eşitleme:** `/chat-open` (`Ctrl+O`) içinde `-np` (projesiz sohbetler), `-p:<proje>`, `-wp:<sağlayıcı>` ve `-a:<hesap>` bayraklarını istediğiniz sırada kullanın; `-wp:<sağlayıcı>` ve `-a:<hesap>` filtreleri proje sohbetlerinde (`/project-chat-open`, `Ctrl+X o`) de çalışır. İhtiyaç duyduğunuzda `/sync [hesap]` veya `/chat-sync` ile yalnızca ilgili hesabı ya da sohbeti güncelleyin.
 
 ---
 

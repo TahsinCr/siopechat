@@ -14,7 +14,7 @@
 
 Stop juggling browser tabs. Manage all of your AI accounts, projects, and chat history from a single screen, compare answers side by side across different models, jump back into past conversations instantly with a local SQLite archive, and run your entire workflow without leaving the keyboard.
 
-![SiopeChat welcome screen, browser authentication, and model picker](assets/auth-and-model.gif)
+![SiopeChat welcome screen](assets/welcome.gif)
 
 > **Scope note:** SiopeChat is an independent client for web chat sessions. It uses your existing browser sessions and requires **no API keys or extra subscriptions**. It does not connect to official developer APIs and does not replace coding agents such as Codex, Claude Code, or Google Antigravity CLI. Model availability and usage limits remain governed by your provider accounts.
 
@@ -24,57 +24,57 @@ Stop juggling browser tabs. Manage all of your AI accounts, projects, and chat h
 
 ## Highlights
 
-### Split-Pane Workspace (Up to 10 Panes)
+### Multi-Account Auth (`/auth`, `/auth login`), Model Picker & Provider Tools
 
-Don't lock yourself into a single model when working through a tough problem. Split your terminal horizontally and vertically into **up to 10 panes** (`#0`–`#9`)—discuss architecture with ChatGPT on the left while comparing alternatives from Claude and Gemini on the right.
-
-![SiopeChat 3-pane split workspace and chat filters](assets/split-panes-and-filters.gif)
-
-- **Instant splitting and navigation:** Open a new pane with `Ctrl+X h` (horizontal) or `Ctrl+X v` (vertical), jump across panes with `Ctrl+X 0..9` or `Alt+Arrow`, and close the active pane with `Ctrl+X w`.
-- **Interactive pane swapping:** Swap the focused pane with any other pane in a single keystroke via `Ctrl+X s` (or `/panel-move`).
-- **Independent account and project context:** Every pane tracks its own account, model, thinking effort, and active chat, and your layout is restored on restart.
-- **Right detail sidebar (`Ctrl+B`):** Inspect projects, cited sources, uploaded attachments, and generated artifacts without crowding the active conversation.
-
----
-
-### Multi-Account, Model Picker, Thinking Effort, and Tools
-
-You are not limited to a single account or a single provider. Connect **as many accounts as you need**—across **different providers** (ChatGPT, Gemini, Claude, Grok) or **multiple accounts on the same provider** (for example, personal + work ChatGPT accounts or separate browser profiles)—and even run two accounts from the same provider side by side in split panes.
+Connect **as many web accounts as you need**—across different providers (ChatGPT, Gemini, Claude, Grok) or **multiple accounts on the same provider** (such as personal + work ChatGPT accounts)—without API keys or extra subscriptions, and switch models across them instantly.
 
 ![SiopeChat browser authentication and model picker](assets/auth-and-model.gif)
 
-- **Unlimited, isolated account management:** Each account has its own label (`chatgpt:personal`, `chatgpt:work`, `claude:pro`, etc.). Switch accounts per pane with `F3` (`/account-list`), rename with `/account-update`, toggle availability with `/account-disable` / `/account-enable`, or inspect session state with `/account-status`.
-- **Models and thinking effort:** Switch models with `Ctrl+N` (`/model`) and adjust thinking effort on supported models with `Ctrl+E` (`/effort`) without leaving your chat. The picker only displays models supported by the focused account.
-- **Built-in tools and Deep Research:** Select web search, image generation, or deep research via `/tool` (`none`, `web`, `research`, `image`), and manage long-running research jobs with `/research` (`start`, `pause`, `cancel`, `wait`).
-- **Smart chat filtering and syncing:** Filter `/chat-open` (`Ctrl+O`) with `-np` (projectless chats), `-p:<project>`, `-wp:<provider>`, or `-a:<account>` in any argument order; `-wp:<provider>` and `-a:<account>` also work in `/project-chat-open` (`Ctrl+X o`). Refresh a single account or chat on demand with `/sync [account]` or `/chat-sync`.
+- **Automatic browser import (`/auth`):** Automatically detects and imports logged-in sessions from Firefox and unlocked Chromium-based browsers (Chrome, Edge, Brave, Chromium, Vivaldi, Arc). Target a specific provider, browser, or profile anytime with `/auth [provider] [browser] [profile]`.
+- **Temporary browser login (`/auth login <provider> [browser]`):** On Windows, modern Chromium browsers protect cookies with **`v20` / App-Bound Encryption**, which blocks direct offline cookie extraction; some browsers (such as **Safari** or locked running profiles) also cannot be auto-imported. Run `/auth login chatgpt` *(supports `chrome`, `edge`, `brave`, `chromium`, `vivaldi`, `arc`)* to sign in once through a clean temporary browser window—also ideal for adding a second account on the same provider.
+- **Manual fallback & unlimited account control:** Using an unsupported browser (e.g. Safari) or custom setup? Export cookies as JSON and import them under any label via `/account-add <name> <provider> <cookies_path>`. Switch accounts per pane with `F3` (`/account-list`), verify/refresh sessions with `/account-verify`, rename with `/account-update`, toggle with `/account-disable` / `/account-enable`, or inspect state with `/account-status`.
+- **Model picker, thinking effort & built-in tools:** Switch models across your connected accounts with `Ctrl+N` (`/model`) and adjust thinking effort on supported models with `Ctrl+E` (`/effort`). Enable provider web search, image generation, or Deep Research via `/tool` (`none`, `web`, `research`, `image`), and manage long-running research jobs with `/research` (`start`, `pause`, `cancel`, `wait`).
 
 ---
 
-### Live Streaming, Thinking Blocks, and Turn Actions
+### Live Streaming, Attachments, Detail Sidebar & Artifact Preview
 
-Follow responses in real time with live token throughput (`tok/s`), a streaming sparkline, and visible reasoning steps—while staying free to work in other panes.
+Attach local files, follow responses in real time with live token throughput (`tok/s`) and reasoning blocks, inspect sources in the right detail sidebar, and preview generated code artifacts directly inside your terminal.
 
 ![SiopeChat file attachments, live streaming, sidebar, and artifact preview](assets/streaming-and-artifact.gif)
 
-- **Controlled background streaming:** Live `tok/s` speed and a sparkline appear as tokens arrive; press `Esc×2` anytime to stop generation. Active streams keep running in the background when you switch panes, and you can queue your next message while a reply is still streaming.
-- **Independent fold toggles:** Collapse or expand long user prompts with `Ctrl+R` (`/collapse-prompts`) and model thinking blocks with `Ctrl+X r` (`/thinking`) independently.
-- **Turn selection and editing (`Ctrl+S`):** Select any turn in a conversation to copy it with `/copy` (`response`, `prompt`, `think`), edit with `/edit`, regenerate with `/retry`, or fork into a side pane without interrupting your current thread via `/branch` / `/branch-split`.
+- **File attachments & controlled background streaming:** Attach local files with `/attach` and watch live `tok/s` speed with a streaming sparkline as tokens arrive; press `Esc×2` anytime to stop generation. Active streams keep running in the background when you switch panes, and you can queue your next message while a reply is still streaming.
+- **Right detail sidebar (`Ctrl+B`) & in-terminal artifact preview:** Toggle the right sidebar to inspect chat info, projects, cited sources, uploaded attachments, and generated artifacts without leaving your thread. Preview generated code or documents right inside the terminal with `/artifact-open`, or save generated files and images via `/artifact-download` (`/download-list`).
+- **Independent folding & turn actions (`Ctrl+S`):** Collapse or expand long user prompts (`Ctrl+R`, `/collapse-prompts`) and model thinking blocks (`Ctrl+X r`, `/thinking`) independently. Select any turn with `Ctrl+S` to copy (`/copy response|prompt|think`), edit (`/edit`), regenerate (`/retry`), or fork into a side pane without interrupting your current thread (`/branch`, `/branch-split`).
 - **Clear localized error notices:** Rate limits, overly long prompts, and paused accounts surface as readable notifications in your active language.
 
 ---
 
-### Projects, `@` Context Tags, Prompt Templates, and Files
+### Projects, `@` Context Tags, Prompt Templates & Chat Lifecycle
 
-Manage conversations alongside the projects, files, and reusable context they depend on:
+Manage long-running work alongside the projects, reusable context, full-archive search, and chat controls it depends on:
+
+![SiopeChat projects, @ context tags, prompt templates, archive search, and temporary chat](assets/projects-and-tags.gif)
 
 - **Unified project management:** Update instructions (`/project-instructions`), attach or detach reference files (`/project-attach`, `/project-detach`), start a new project chat (`Ctrl+P`), or move an existing conversation into a project (`/chat-move`) across ChatGPT and Claude projects, Gemini notebooks, and Grok workspaces.
-- **Chainable `@` context tags and reusable prompt templates:** Reference previous chats, projects, files, artifacts, or sources inline with autocompleted, atomic `@chat`, `@project`, `@attach`, `@artifact`, and `@sources` tags. Save frequently used **prompt templates**, system instructions, or text snippets with `/tag-add <tag> <text>` (`/tag-list`, `/tag-remove`) and insert them in any chat with `@<tag>`.
-- **Search, attachments, artifact previews, and exports:** Search across chats, messages, sources, and artifacts with `Ctrl+F` (`/search`), attach files with `/attach`, preview generated artifacts directly inside the terminal with `/artifact-open`, export conversations as Markdown or JSON (`/chat-download`), and download generated files or images (`/artifact-download`, `/download-list`).
-- **Flexible chat lifecycle:** Start temporary chats that stay out of your local archive with `/chat-temp` (`Ctrl+X t`), and manage conversations with `/chat-rename`, `/chat-delete`, `/chat-copy`, and `/chat-older` without leaving the terminal.
+- **Chainable `@` context tags & reusable prompt templates:** Reference previous chats, projects, attachments, artifacts, or sources inline with autocompleted, atomic `@chat`, `@project`, `@attach`, `@artifact`, and `@sources` tags. Save frequently used **prompt templates**, system instructions, or text snippets with `/tag-add <tag> <text>` (`/tag-list`, `/tag-remove`) and insert them in any chat with `@<tag>`.
+- **Archive search, exports & flexible chat lifecycle:** Search across chats, messages, sources, and artifacts with `Ctrl+F` (`/search`), export conversations as Markdown or JSON (`/chat-download`), start temporary chats that stay out of your local archive with `/chat-temp` (`Ctrl+X t`), and manage conversations with `/chat-rename`, `/chat-delete`, `/chat-copy`, and `/chat-older` without leaving the terminal.
 
 ---
 
-### 9 Built-In Themes, 10 Languages, and Custom Shortcuts
+### Split-Pane Workspace & Smart Chat Filters
+
+Don't lock yourself into a single model when working through a tough problem. Split your terminal horizontally and vertically into **up to 10 panes** (`#0`–`#9`), compare answers from ChatGPT, Claude, and Gemini side by side, and jump straight to any conversation with smart filters.
+
+![SiopeChat 3-pane split workspace and chat filters](assets/split-panes-and-filters.gif)
+
+- **Instant splitting, navigation, and swapping:** Open a new pane with `Ctrl+X h` (horizontal) or `Ctrl+X v` (vertical), jump across panes with `Ctrl+X 0..9` or `Alt+Arrow`, swap the focused pane in one keystroke via `Ctrl+X s` (`/panel-move`), and close with `Ctrl+X w`.
+- **Independent context per pane:** Every pane tracks its own account, model, thinking effort, and active chat—even running two accounts from the same provider side by side—and your layout is restored automatically on restart.
+- **Smart chat filtering and on-demand sync:** Filter `/chat-open` (`Ctrl+O`) with `-np` (projectless chats), `-p:<project>`, `-wp:<provider>`, or `-a:<account>` in any argument order; `-wp:<provider>` and `-a:<account>` also work in `/project-chat-open` (`Ctrl+X o`). Refresh a single account or chat anytime with `/sync [account]` or `/chat-sync`.
+
+---
+
+### 9 Built-In Themes, 10 Languages & Custom Shortcuts
 
 Tailor SiopeChat to your terminal aesthetic and muscle memory in seconds:
 
