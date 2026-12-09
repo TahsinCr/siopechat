@@ -276,7 +276,7 @@ async def _complete_theme(ctx: ArgCtx) -> PickerModel | None:
                     payload=ctx.payload(name),
                 )
             )
-    return ctx.make_picker("/theme options", items)
+    return ctx.make_picker("/theme options", items, limit=None)
 
 
 async def _complete_lang(ctx: ArgCtx) -> PickerModel | None:
@@ -295,7 +295,7 @@ async def _complete_lang(ctx: ArgCtx) -> PickerModel | None:
                     payload=ctx.payload(c),
                 )
             )
-    return ctx.make_picker("/lang options", items)
+    return ctx.make_picker("/lang options", items, limit=None)
 
 
 async def _complete_help(ctx: ArgCtx) -> PickerModel | None:

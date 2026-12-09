@@ -239,10 +239,16 @@ async def _h_theme(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) 
 
 async def _h_lang(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
     if args:
-        if args[0] not in available_locales(extra_dirs=app._lang_dirs):
-            app.notify_toast(app.lang.t("unknown_lang", locale=args[0]))
-            return
-        await app.set_language(args[0])
+        locales = available_locales(extra_dirs=app._lang_dirs)
+        target = args[0]
+        if target not in locales:
+            normalized = target.strip().lower().replace("_", "-")
+            if normalized in locales:
+                target = normalized
+            else:
+                app.notify_toast(app.lang.t("unknown_lang", locale=args[0]))
+                return
+        await app.set_language(target)
     else:
         app.open_language_picker()
 

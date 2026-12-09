@@ -20,12 +20,24 @@ _KNOWN_LOCALE_LABELS: dict[str, str] = {
     "tr": "Türkçe",
     "ru": "Русский",
     "zh": "简体中文",
+    "zh-tw": "繁體中文",
     "es": "Español",
     "de": "Deutsch",
     "fr": "Français",
     "pt": "Português",
     "ja": "日本語",
     "ko": "한국어",
+    "it": "Italiano",
+    "pl": "Polski",
+    "uk": "Українська",
+    "id": "Bahasa Indonesia",
+    "nl": "Nederlands",
+    "vi": "Tiếng Việt",
+    "sv": "Svenska",
+    "cs": "Čeština",
+    "ro": "Română",
+    "hu": "Magyar",
+    "fi": "Suomi",
 }
 _LANG_CACHE: dict[Path, tuple[int, dict[str, Any]]] = {}
 
@@ -175,9 +187,21 @@ def load_language_checked(
         except Exception as exc:
             en_error = str(exc)
 
-    norm = locale.strip().lower().split("-")[0] or "en"
-    if not _is_safe_locale(norm):
+    raw_norm = locale.strip().lower() or "en"
+    if not _is_safe_locale(raw_norm):
         return LanguageBundle("en", {}, fallback), f"Invalid locale name: {locale!r}"
+
+    if raw_norm == "en":
+        return LanguageBundle("en", {}, fallback), en_error
+
+    if _resolve_locale_path(raw_norm, extra_dirs) is not None:
+        norm = raw_norm
+    else:
+        hyphenated = raw_norm.replace("_", "-")
+        if _resolve_locale_path(hyphenated, extra_dirs) is not None:
+            norm = hyphenated
+        else:
+            norm = hyphenated.split("-")[0] or "en"
 
     if norm == "en":
         return LanguageBundle("en", {}, fallback), en_error
@@ -200,7 +224,21 @@ def _extract_lang_code(raw: str | None) -> str:
     upper = cleaned.upper()
     if upper in {"C", "POSIX", ""}:
         return ""
-    primary = cleaned.replace("-", "_").split("_")[0].lower()
+    lowered = cleaned.lower().replace("_", "-")
+    if lowered in {
+        "zh-tw",
+        "zh-hk",
+        "zh-mo",
+        "zh-hant",
+        "zh-hant-tw",
+        "zh-hant-hk",
+        "zh-hant-mo",
+        "chinese-taiwan",
+        "chinese-hong kong",
+        "chinese (traditional)",
+    }:
+        return "zh-tw"
+    primary = lowered.split("-")[0]
     return {
         "turkish": "tr",
         "russian": "ru",
@@ -212,6 +250,17 @@ def _extract_lang_code(raw: str | None) -> str:
         "portuguese": "pt",
         "japanese": "ja",
         "korean": "ko",
+        "italian": "it",
+        "polish": "pl",
+        "ukrainian": "uk",
+        "indonesian": "id",
+        "dutch": "nl",
+        "vietnamese": "vi",
+        "swedish": "sv",
+        "czech": "cs",
+        "romanian": "ro",
+        "hungarian": "hu",
+        "finnish": "fi",
     }.get(primary, primary)
 
 
@@ -260,8 +309,14 @@ def detect_system_locale(
 
     for cand in candidates:
         code = _extract_lang_code(cand)
-        if code and code in avail_set:
+        if not code:
+            continue
+        if code in avail_set:
             return code
+        if "-" in code:
+            base = code.split("-")[0]
+            if base in avail_set:
+                return base
     return "en"
 
 

@@ -74,14 +74,14 @@ Don't lock yourself into a single model when working through a tough problem. Sp
 
 ---
 
-### 9 Built-In Themes, 10 Languages & Custom Shortcuts
+### 9 Built-In Themes, 22 Languages & Custom Shortcuts
 
 Tailor SiopeChat to your terminal aesthetic and muscle memory in seconds:
 
 ![SiopeChat themes and live language switching](assets/themes-and-languages.gif)
 
 - **9 built-in themes (`/theme`):** Ships with `amethyst` (default), `amethyst-clear` (transparent terminal background), `amethyst-obsidian`, `amber`, `cyber`, `neon`, `original`, `serika`, and `sunset`. Add your own hex JSON theme packs under `<config_dir>/themes`.
-- **10 built-in languages (`/lang`):** **English** (`en`), **Türkçe** (`tr`), **Русский** (`ru`), **简体中文** (`zh`), **Español** (`es`), **Deutsch** (`de`), **Français** (`fr`), **Português** (`pt`), **日本語** (`ja`), and **한국어** (`ko`). Detects your OS locale automatically on first launch, and supports custom JSON language packs under `<config_dir>/lang`.
+- **22 built-in languages (`/lang`):** **English** (`en`), **Türkçe** (`tr`), **Русский** (`ru`), **简体中文** (`zh`), **繁體中文** (`zh-tw`), **Español** (`es`), **Deutsch** (`de`), **Français** (`fr`), **Português** (`pt`), **日本語** (`ja`), **한국어** (`ko`), **Italiano** (`it`), **Polski** (`pl`), **Українська** (`uk`), **Bahasa Indonesia** (`id`), **Nederlands** (`nl`), **Tiếng Việt** (`vi`), **Svenska** (`sv`), **Čeština** (`cs`), **Română** (`ro`), **Magyar** (`hu`), and **Suomi** (`fi`). Detects your OS locale automatically on first launch, and supports custom JSON language packs under `<config_dir>/lang`.
 - **Customizable keybindings (`/shortcut-edit`):** Remap any non-system action to your preferred key combination and reset to defaults anytime with `/shortcut-reset`.
 
 ---

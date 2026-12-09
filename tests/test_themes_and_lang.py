@@ -59,7 +59,7 @@ class ThemeAndLangPacksTests(unittest.IsolatedAsyncioTestCase):
             (themes_dir / "ocean.json").write_text(
                 '{"label": "Ocean Deep Custom"}\n', encoding="utf-8"
             )
-            (lang_dir / "it.json").write_text('{"ui": {}}\n', encoding="utf-8")
+            (lang_dir / "eo.json").write_text('{"ui": {}}\n', encoding="utf-8")
 
             with patch.object(
                 Path, "read_bytes", side_effect=AssertionError("read_bytes called during scan")
@@ -68,12 +68,35 @@ class ThemeAndLangPacksTests(unittest.IsolatedAsyncioTestCase):
                 locales = available_locales(extra_dirs=(lang_dir,))
 
             self.assertIn("ocean", themes)
-            self.assertIn("it", locales)
+            self.assertIn("eo", locales)
             self.assertEqual(locales[0], "en")
             self.assertEqual(theme_label("ocean", extra_dirs=(themes_dir,)), "Ocean Deep Custom")
 
     def test_all_builtin_language_packs_have_full_parity_and_placeholders(self) -> None:
-        expected_locales = ("en", "tr", "ru", "zh", "es", "de", "fr", "pt", "ja", "ko")
+        expected_locales = (
+            "en",
+            "tr",
+            "ru",
+            "zh",
+            "zh-tw",
+            "es",
+            "de",
+            "fr",
+            "pt",
+            "ja",
+            "ko",
+            "it",
+            "pl",
+            "uk",
+            "id",
+            "nl",
+            "vi",
+            "sv",
+            "cs",
+            "ro",
+            "hu",
+            "fi",
+        )
         discovered = available_locales()
         self.assertEqual(set(discovered), set(expected_locales))
 
@@ -109,15 +132,36 @@ class ThemeAndLangPacksTests(unittest.IsolatedAsyncioTestCase):
 
         for env_val, expected in (
             ("zh_CN.UTF-8", "zh"),
+            ("zh_TW.UTF-8", "zh-tw"),
+            ("zh_HK.UTF-8", "zh-tw"),
+            ("zh-Hant", "zh-tw"),
             ("es_ES.UTF-8", "es"),
             ("de_DE.UTF-8", "de"),
             ("fr_FR.UTF-8", "fr"),
             ("pt_BR.UTF-8", "pt"),
             ("ja_JP.UTF-8", "ja"),
             ("ko_KR.UTF-8", "ko"),
+            ("it_IT.UTF-8", "it"),
+            ("pl_PL.UTF-8", "pl"),
+            ("uk_UA.UTF-8", "uk"),
+            ("id_ID.UTF-8", "id"),
+            ("nl_NL.UTF-8", "nl"),
+            ("vi_VN.UTF-8", "vi"),
+            ("sv_SE.UTF-8", "sv"),
+            ("cs_CZ.UTF-8", "cs"),
+            ("ro_RO.UTF-8", "ro"),
+            ("hu_HU.UTF-8", "hu"),
+            ("fi_FI.UTF-8", "fi"),
         ):
             with patch.dict("os.environ", {"LC_ALL": env_val}, clear=True):
                 self.assertEqual(detect_system_locale(available=expected_locales), expected)
+
+        zh_bundle, zh_err = load_language_checked("zh")
+        zh_tw_bundle, zh_tw_err = load_language_checked("zh_TW")
+        self.assertIsNone(zh_err)
+        self.assertIsNone(zh_tw_err)
+        self.assertEqual(zh_tw_bundle.locale, "zh-tw")
+        self.assertNotEqual(zh_tw_bundle.t("welcome_subtitle"), zh_bundle.t("welcome_subtitle"))
 
     def test_partial_lang_pack_falls_back_to_english_without_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

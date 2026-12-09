@@ -6,6 +6,23 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 Release versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html);
 Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.2-beta`).
 
+## [Unreleased]
+
+### Added
+
+- Add 12 natural-language localization packs (`it` Italian, `pl` Polish, `uk` Ukrainian, `id` Indonesian, `nl` Dutch, `vi` Vietnamese, `zh-tw` Traditional Chinese, `sv` Swedish, `cs` Czech, `ro` Romanian, `hu` Hungarian, `fi` Finnish), expanding built-in UI and command-help coverage from 10 to 22 languages with regional `zh-tw` / `zh_HK` / `zh_MO` / `zh-Hant` OS locale detection and base-language fallback.
+- Add 7 terminal showcase GIFs (`welcome.gif`, `auth-and-model.gif`, `streaming-and-artifact.gif`, `projects-and-tags.gif`, `split-panes-and-filters.gif`, `themes-and-languages.gif`, `mcp-side-by-side-sync.gif`) and a refreshed `assets/social-preview.png` across `README.md`, `README-TR.md`, and `README-RU.md`.
+
+### Changed
+
+- Remove hardcoded locale codes from `src/tui/commands/registry.py` (`CommandDef("lang", is_picker=True)`) so `src/tui/lang/__init__.py` remains the single source of truth for locale discovery, and normalize case/underscore variants (e.g. `/lang zh-TW`, `/lang zh_TW`) in `_h_lang`.
+- Reorganize `README.md`, `README-TR.md`, and `README-RU.md` Highlights to align 1-to-1 with each showcase GIF, expand `/auth login` and Windows `v20`/App-Bound Encryption guidance, move `Updates` under `Installation`, remove legacy static PNGs and `tools/generate_screenshots.py`, and update `siopechat.rb`, `PKGBUILD`, and `winget.yaml` for `v2.4.1`.
+
+### Fixed
+
+- Remove the default 10-item truncation in `/lang` and `/theme` inline autocomplete pickers (`limit=None` in `src/tui/commands/completer/account_system.py`) so all 22 languages and custom themes/locales are listed.
+- Drain background `safe_sync_chat` tasks after `/chat-open` in `tests/test_commands_and_selection.py` to prevent a Windows CI timing race in `test_background_sync_project_info_and_live_ui_updates`.
+
 ## [2.4.1] - 2026-12-07
 
 ### Added

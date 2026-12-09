@@ -251,11 +251,7 @@ COMMANDS: tuple[CommandDef, ...] = (
     CommandDef("shortcut-edit", parent="shortcut", is_picker=True, min_args=2),
     CommandDef("shortcut-list", parent="shortcut"),
     CommandDef("shortcut-reset", parent="shortcut"),
-    CommandDef(
-        "lang",
-        fixed_args=("en", "tr", "ru", "zh", "es", "de", "fr", "pt", "ja", "ko"),
-        is_picker=True,
-    ),
+    CommandDef("lang", is_picker=True),
     CommandDef("sync"),
     CommandDef("chat-sync"),
     CommandDef("update"),
