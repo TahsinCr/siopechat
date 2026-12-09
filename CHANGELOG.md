@@ -8,6 +8,10 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+### Added
+
+- Add Azerbaijani (`az`, Azərbaycanca) and Turkmen (`tk`, Türkmençe) localization packs, expanding built-in UI and command-help coverage from 22 to 24 languages across `src/tui/lang/`, `README.md`, `README-TR.md`, and `README-RU.md`.
+
 ### Changed
 
 - Update `siopechat.rb`, `winget.yaml`, and `PKGBUILD` SHA256 checksums for `v2.4.2`.

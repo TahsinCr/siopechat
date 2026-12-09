@@ -74,14 +74,14 @@ Karmaşık bir problemi incelerken tek bir modele bağlı kalmayın. Ekranı yat
 
 ---
 
-### 9 Yerleşik Tema, 22 Dil Desteği ve Özelleştirilebilir Kısayollar
+### 9 Yerleşik Tema, 24 Dil Desteği ve Özelleştirilebilir Kısayollar
 
 SiopeChat’i kendi terminal estetiğinize ve alışkanlıklarınıza göre saniyeler içinde uyarlayın:
 
 ![SiopeChat tema ve anlık dil geçişi](assets/themes-and-languages.gif)
 
 - **9 yerleşik tema (`/theme`):** Varsayılan `amethyst` ile birlikte `amethyst-clear` (şeffaf terminal arka planı), `amethyst-obsidian`, `amber`, `cyber`, `neon`, `original`, `serika` ve `sunset`. Kendi hex JSON tema paketlerinizi `<config_dir>/themes` klasörüne ekleyerek arayüzü genişletebilirsiniz.
-- **22 dil desteği (`/lang`):** **Türkçe** (`tr`), **English** (`en`), **Русский** (`ru`), **简体中文** (`zh`), **繁體中文** (`zh-tw`), **Español** (`es`), **Deutsch** (`de`), **Français** (`fr`), **Português** (`pt`), **日本語** (`ja`), **한국어** (`ko`), **Italiano** (`it`), **Polski** (`pl`), **Українська** (`uk`), **Bahasa Indonesia** (`id`), **Nederlands** (`nl`), **Tiếng Việt** (`vi`), **Svenska** (`sv`), **Čeština** (`cs`), **Română** (`ro`), **Magyar** (`hu`) ve **Suomi** (`fi`). İlk açılışta işletim sisteminizin dilini otomatik algılar; `<config_dir>/lang` altına kendi JSON dil paketinizi de ekleyebilirsiniz.
+- **24 dil desteği (`/lang`):** **Türkçe** (`tr`), **Azərbaycanca** (`az`), **Türkmençe** (`tk`), **English** (`en`), **Русский** (`ru`), **简体中文** (`zh`), **繁體中文** (`zh-tw`), **Español** (`es`), **Deutsch** (`de`), **Français** (`fr`), **Português** (`pt`), **日本語** (`ja`), **한국어** (`ko`), **Italiano** (`it`), **Polski** (`pl`), **Українська** (`uk`), **Bahasa Indonesia** (`id`), **Nederlands** (`nl`), **Tiếng Việt** (`vi`), **Svenska** (`sv`), **Čeština** (`cs`), **Română** (`ro`), **Magyar** (`hu`) ve **Suomi** (`fi`). İlk açılışta işletim sisteminizin dilini otomatik algılar; `<config_dir>/lang` altına kendi JSON dil paketinizi de ekleyebilirsiniz.
 - **Esnek klavye kısayolları (`/shortcut-edit`):** Sistem kilitli kısayollar dışındaki tüm eylemleri dilediğiniz tuş kombinasyonuna atayın, `/shortcut-reset` ile varsayılanlara dönün.
 
 ---

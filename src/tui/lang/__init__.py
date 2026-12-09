@@ -38,6 +38,8 @@ _KNOWN_LOCALE_LABELS: dict[str, str] = {
     "ro": "Română",
     "hu": "Magyar",
     "fi": "Suomi",
+    "az": "Azərbaycanca",
+    "tk": "Türkmençe",
 }
 _LANG_CACHE: dict[Path, tuple[int, dict[str, Any]]] = {}
 

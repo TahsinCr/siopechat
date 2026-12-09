@@ -96,6 +96,8 @@ class ThemeAndLangPacksTests(unittest.IsolatedAsyncioTestCase):
             "ro",
             "hu",
             "fi",
+            "az",
+            "tk",
         )
         discovered = available_locales()
         self.assertEqual(set(discovered), set(expected_locales))
