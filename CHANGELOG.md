@@ -18,6 +18,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 ### Changed
 
 - Require `siopechat-backend>=1.3.5,<2` (bringing active-text stopwatch `tokens_per_second`/`spark` metrics excluding thinking and tool pauses, incremental CJK token estimation, and `webai-provider>=2.2.3,<3` with Gemini's updated `otAQ7b` field 25 model policy parsing).
+- Add a 15-minute job timeout (`timeout-minutes: 15`) and verbose test output (`-v`) to `.github/workflows/ci.yml` so hung runners surface the exact test and fail fast.
 - Use incremental FIFO strip-cache eviction in `ChatBodyView`, avoid redundant cache resets on welcome animation ticks, and short-circuit `ComposerWidget.sync_height()` once the 4-line cap is reached.
 - Memoize rendered Braille mascot frames in `src/tui/mascot.py` (`_render_mascot_frame`) so welcome-screen animation loops reuse cached `Rich.Text` lines across frames.
 - Remove hardcoded locale codes from `src/tui/commands/registry.py` (`CommandDef("lang", is_picker=True)`) so `src/tui/lang/__init__.py` remains the single source of truth for locale discovery, and normalize case/underscore variants (e.g. `/lang zh-TW`, `/lang zh_TW`) in `_h_lang`.

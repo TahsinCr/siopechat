@@ -8,6 +8,7 @@ permissions:
   contents: read
 jobs:
   tests:
+    timeout-minutes: 15
     env:
       PYTHONUTF8: '1'
       PYTHONIOENCODING: utf-8
@@ -28,7 +29,7 @@ jobs:
       - run: uv sync --locked --all-groups
       - run: uv run --locked python -m ruff check .
       - run: uv run --locked python -m ruff format --check .
-      - run: uv run --locked python -m unittest discover -s tests -q
+      - run: uv run --locked python -m unittest discover -s tests -v
         env:
           PYTHONPATH: src
       - run: uv run --locked python -m build
@@ -40,6 +41,7 @@ jobs:
           path: dist/
   latest-dependencies:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       PYTHONUTF8: '1'
       PYTHONIOENCODING: utf-8
@@ -54,6 +56,6 @@ jobs:
       - run: uv lock --upgrade
       - run: uv sync --locked --all-groups
       - run: uv run --locked python -m ruff check .
-      - run: uv run --locked python -m unittest discover -s tests -q
+      - run: uv run --locked python -m unittest discover -s tests -v
         env:
           PYTHONPATH: src
