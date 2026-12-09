@@ -756,6 +756,52 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
             status_bar.sync_status(pane, pane_count=1, focused_idx=0, width=60)
             self.assertEqual(spy_status.call_count, 3)
 
+    def test_sidebar_refreshes_on_metadata_and_attachment_name_and_resolves_icon(self) -> None:
+        from dataclasses import replace
+
+        from siopechat_backend import MessageMetrics, SourceRecord
+
+        from tui.lang import load_language
+        from tui.state import PaneState
+        from tui.theme import PROVIDERS, load_theme
+        from tui.widgets.sidebar import RightSidebar
+
+        theme, _ = load_theme("amethyst")
+        lang = load_language("zh-tw")
+        sidebar = RightSidebar(theme=theme, lang=lang)
+        pane = PaneState(pane_id="pane_0", created_seq=0, account_key="claude:work", provider="")
+        pane.pending_attachments = [Path("/tmp/first.py")]
+        msg = MessageRecord("m1", "c1", 0, "assistant", "Ready")
+        pane.messages = [msg]
+
+        with patch.object(sidebar._content, "update") as spy_update:
+            sidebar.sync_state(pane)
+            self.assertEqual(spy_update.call_count, 1)
+            rendered_first = spy_update.call_args.args[0].plain
+            self.assertIn(f"{PROVIDERS['claude'][0]} claude:work", rendered_first)
+
+            # Replacing pending attachment (same count, different name) must refresh sidebar
+            pane.pending_attachments = [Path("/tmp/second.py")]
+            sidebar.sync_state(pane)
+            self.assertEqual(spy_update.call_count, 2)
+            self.assertIn("second.py", spy_update.call_args.args[0].plain)
+
+            # Finalizing metrics / sources on same-length last message must refresh sidebar
+            pane.messages = [
+                replace(
+                    msg,
+                    metrics=MessageMetrics(
+                        tokens_per_second=42.0, token_count=100, duration_seconds=2.4
+                    ),
+                    sources=(SourceRecord(id="s1", title="Docs", url="https://example.com"),),
+                )
+            ]
+            sidebar.sync_state(pane)
+            self.assertEqual(spy_update.call_count, 3)
+            rendered_final = spy_update.call_args.args[0].plain
+            self.assertIn("42.0 tok/s", rendered_final)
+            self.assertIn("Docs", rendered_final)
+
 
 if __name__ == "__main__":
     unittest.main()

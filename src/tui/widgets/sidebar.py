@@ -5,6 +5,7 @@ from __future__ import annotations
 import textwrap
 from collections.abc import Callable
 
+from rich.cells import cell_len
 from rich.text import Text
 from textual.containers import VerticalScroll
 from textual.widgets import Static
@@ -74,7 +75,10 @@ class RightSidebar(VerticalScroll):
             len(state.messages),
             last_msg.id if last_msg else None,
             len(last_msg.text) if last_msg else 0,
-            len(state.pending_attachments),
+            len(last_msg.sources) if last_msg else 0,
+            len(last_msg.artifacts) if last_msg else 0,
+            last_msg.metrics if last_msg else None,
+            tuple(a.name for a in state.pending_attachments),
             theme.name,
             id(lang),
         )
@@ -92,13 +96,14 @@ class RightSidebar(VerticalScroll):
 
         def _kv(label: str, value: str, *, val_style=None) -> None:
             prefix = f" {label}: "
-            avail = max(8, inner_w - len(prefix))
+            prefix_w = cell_len(prefix)
+            avail = max(8, inner_w - prefix_w)
             wrapped = textwrap.wrap(value, width=avail) or ["-"]
             st_lbl = rich_style(theme.text_muted)
             st_val = val_style or rich_style(theme.text_dim)
             for idx, part in enumerate(wrapped):
                 row = Text()
-                row.append(prefix if idx == 0 else " " * len(prefix), style=st_lbl)
+                row.append(prefix if idx == 0 else " " * prefix_w, style=st_lbl)
                 row.append(part, style=st_val)
                 blocks.append(row)
 
@@ -158,7 +163,12 @@ class RightSidebar(VerticalScroll):
                 state.chat_title or "New Chat",
                 val_style=rich_style(theme.text, bold=True),
             )
-            icon, _ = PROVIDERS.get(state.provider, ("●", theme.accent))
+            provider_key = state.provider or (
+                state.account_key.split(":", 1)[0]
+                if state.account_key and ":" in state.account_key
+                else ""
+            )
+            icon, _ = PROVIDERS.get(provider_key.strip().lower(), ("●", theme.accent))
             acc_display = f"{icon} {state.account_key}" if state.account_key else "-"
             _kv(lang.t("sidebar_field_account"), acc_display)
             if state.project_name:
