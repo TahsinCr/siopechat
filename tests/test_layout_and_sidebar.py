@@ -802,6 +802,36 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("42.0 tok/s", rendered_final)
             self.assertIn("Docs", rendered_final)
 
+    async def test_strip_cache_fifo_eviction_and_composer_height_short_circuit(self) -> None:
+        from tui.widgets.chat_pane import ChatBodyView
+
+        registry = FakeProviderRegistry()
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
+                app = SiopeApp(backend)
+                with patch.object(app, "_startup_catalogs_and_sync", new_callable=AsyncMock):
+                    async with app.run_test(size=(100, 30)) as pilot:
+                        await pilot.pause()
+                        body = ChatBodyView()
+                        await app.mount(body)
+                        from rich.text import Text
+
+                        body.set_lines([Text(f"line {i}") for i in range(600)], width=40)
+                        for y in range(520):
+                            body.render_line(y)
+                        self.assertEqual(len(body._strip_cache), 512)
+                        self.assertNotIn((0, 40), body._strip_cache)
+                        self.assertIn((519, 40), body._strip_cache)
+
+                        app.composer.load_text("a\nb")
+                        self.assertEqual(app.composer._visual_line_count(max_lines=4), 2)
+                        app.composer.load_text("\n".join(f"line {i}" for i in range(200)))
+                        with patch(
+                            "tui.widgets.composer.cell_len", side_effect=lambda s: len(s)
+                        ) as spy_cell:
+                            self.assertEqual(app.composer._visual_line_count(max_lines=4), 4)
+                            self.assertEqual(spy_cell.call_count, 4)
+
 
 if __name__ == "__main__":
     unittest.main()

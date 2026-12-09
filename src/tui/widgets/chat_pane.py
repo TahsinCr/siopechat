@@ -90,8 +90,8 @@ class ChatBodyView(Widget):
         cache_key = (y, width)
         strip = self._strip_cache.get(cache_key)
         if strip is None:
-            if len(self._strip_cache) > 512:
-                self._strip_cache.clear()
+            if len(self._strip_cache) >= 512:
+                self._strip_cache.pop(next(iter(self._strip_cache)))
             line = self._lines[y]
             console = self.app.console
             options = console.options.update_width(width)
@@ -653,7 +653,8 @@ class ChatPaneView(Vertical):
 
         # Start screen with centered side-by-side mascot when no turns AND no temporary card active
         if is_welcome:
-            self.clear_chat_caches(chat_id=state.chat_id)
+            if self._turn_cache or self._last_turn_lines or self._cache_chat_id != state.chat_id:
+                self.clear_chat_caches(chat_id=state.chat_id)
             self._minimap.display = False
             self._body.set_lines(
                 build_welcome_lines(

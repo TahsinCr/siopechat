@@ -528,17 +528,19 @@ class ComposerWidget(TextArea):
         self._history_anchor_idx = None
         return False
 
-    def _visual_line_count(self) -> int:
+    def _visual_line_count(self, *, max_lines: int | None = None) -> int:
         avail_w = max(10, self.size.width or 76)
         total = 0
         for ln in self.text.split("\n"):
             w = max(1, cell_len(ln) + 1)
             total += (w + avail_w - 1) // avail_w
+            if max_lines is not None and total >= max_lines:
+                return max_lines
         return max(1, total)
 
     def sync_height(self) -> None:
         """Grow composer height 1..4 lines on soft wrap or newlines; scroll beyond 4 lines."""
-        target = min(4, self._visual_line_count())
+        target = self._visual_line_count(max_lines=4)
         if target != self._last_height:
             self._last_height = target
             self.styles.height = target
