@@ -8,12 +8,22 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-12
+
 ### Added
 
+- Add modular cross-platform voice dictation and transcription package (`src/tui/audio/`):
+  - `capture.py`: `SoundDeviceCapture` (PortAudio `RawInputStream` with zero `numpy` dependency and automatic mono 16 kHz resampling when hardware rejects 16 kHz) plus `SubprocessCapture` fallback (`pw-record`, `parecord`, `arecord`, `ffmpeg`, `rec`), paired with pure-stdlib PCM16 RMS level & zero-crossing tone analysis (`analyze_pcm16_frame`, `AudioLevelMeter`).
+  - `routing.py`: `resolve_voice_target` and `match_voice_account` defaulting `voice_account_key` and `voice_language` to `auto` (following the active chat account and forwarding `chat_id` context when matching) while letting users pin a specific STT account via `/voice-provider` (and cleanly omitting mismatched `chat_id`).
+  - `controller.py`: `VoiceController` (`app.voice`) coordinating microphone capture, `backend.audio.session()`, recording duration limits, partial event previews, `Enter` cursor-exact insertion, `Esc` cancellation, and local audio file transcription (`/voice-file`).
+- Add `/voice [account] [-lang:<code>]`, `/voice-provider [auto|account]`, `/voice-lang [auto|<code>]`, and `/voice-file <path> [account] [-lang:<code>]` slash commands with live inline autocomplete pickers, no-arg current-default toasts, and flag completion (`-lang:`).
+- Add default `ctrl+h` shortcut to start/finish `/voice` dictation (`Enter` inserts transcript at `ComposerWidget.insert_at_cursor()` without touching surrounding text; `Esc` cancels), a vocal-tone-reactive 14-bar equalizer in `StreamingBarWidget`, and full natural translations across all 24 language packs (`src/tui/lang/*.json`).
 - Add Azerbaijani (`az`, Azərbaycanca) and Turkmen (`tk`, Türkmençe) localization packs, expanding built-in UI and command-help coverage from 22 to 24 languages across `src/tui/lang/`, `README.md`, `README-TR.md`, and `README-RU.md`.
+- Add offline voice unit and Textual integration tests (`tests/test_voice.py`) and fake audio collection/session doubles (`tests/fakes.py`).
 
 ### Changed
 
+- Require `siopechat-backend>=1.4.0,<2` and `sounddevice>=0.5,<1` in `pyproject.toml`, include `tui.audio` in packaged modules, update `README.md`, `README-TR.md`, and `README-RU.md` for voice dictation, and reassign `ctrl+h` from backward word-deletion to `/voice` (`ctrl+backspace` and `alt+backspace` remain word-delete).
 - Update `siopechat.rb`, `winget.yaml`, and `PKGBUILD` SHA256 checksums for `v2.4.2`.
 
 ## [2.4.2] - 2026-12-09
