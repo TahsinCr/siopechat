@@ -410,15 +410,13 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.pause()
                     self.assertEqual(app.composer._last_height, 1)
 
-                    # Word deletion: ctrl+backspace, ctrl+h, ctrl+\x08, ctrl+\x7f, alt+backspace
+                    # Word deletion: ctrl+backspace, ctrl+\x08, ctrl+\x7f, alt+backspace
+                    # (ctrl+h is bound to /voice dictation by default)
                     from textual import events
 
-                    app.composer.load_text("zero one two three four five")
+                    app.composer.load_text("zero one two three four")
                     app.composer.set_cursor_from_offset(len(app.composer.text))
                     await pilot.press("ctrl+backspace")
-                    await pilot.pause()
-                    self.assertEqual(app.composer.text, "zero one two three four ")
-                    await pilot.press("ctrl+h")
                     await pilot.pause()
                     self.assertEqual(app.composer.text, "zero one two three ")
                     await app.composer._on_key(events.Key("ctrl+\x08", "\x08"))

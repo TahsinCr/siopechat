@@ -1,0 +1,299 @@
+"""Offline unit and Textual integration tests for `src/tui/audio` and `/voice*` commands."""
+
+from __future__ import annotations
+
+import asyncio
+import math
+import tempfile
+import unittest
+import wave
+from array import array
+from collections.abc import AsyncIterator
+from pathlib import Path
+
+from siopechat_backend import AccountInfo, SiopeBackend, WebAIProviderType
+from webaiprovider import Capability
+
+from tests.fakes import FakeProviderRegistry
+from tui.app import SiopeApp
+from tui.audio import (
+    CHUNK_SAMPLES,
+    TARGET_SAMPLE_RATE,
+    AudioLevelMeter,
+    analyze_pcm16_frame,
+    resample_pcm16_mono,
+    resolve_voice_target,
+)
+from tui.audio.routing import VoiceRoutingError
+
+
+def _sine_pcm16(
+    freq_hz: float,
+    *,
+    amplitude: int = 9000,
+    samples: int = CHUNK_SAMPLES,
+    rate: int = TARGET_SAMPLE_RATE,
+    channels: int = 1,
+) -> bytes:
+    arr = array("h")
+    for idx in range(samples):
+        sample = int(amplitude * math.sin(2.0 * math.pi * freq_hz * idx / rate))
+        for _ in range(channels):
+            arr.append(sample)
+    return arr.tobytes()
+
+
+class FakeCaptureBackend:
+    """In-memory PCM16 capture stub streaming realistic vocal tone frames."""
+
+    backend_name = "fake"
+
+    def __init__(self) -> None:
+        self.started = False
+        self.stopped = False
+        self._queue: asyncio.Queue[bytes | None] = asyncio.Queue()
+
+    async def start(self) -> None:
+        self.started = True
+        await self._queue.put(_sine_pcm16(240.0, amplitude=7500))
+        await self._queue.put(_sine_pcm16(1800.0, amplitude=5500))
+
+    async def stop(self) -> None:
+        self.stopped = True
+        await self._queue.put(None)
+
+    async def chunks(self) -> AsyncIterator[bytes]:
+        while True:
+            item = await self._queue.get()
+            if item is None:
+                break
+            yield item
+
+
+class VoiceUnitAndIntegrationTests(unittest.IsolatedAsyncioTestCase):
+    def test_pcm16_metering_tone_and_resampling(self) -> None:
+        silent_lvl, silent_tone = analyze_pcm16_frame(b"\x00\x00" * 400)
+        self.assertEqual(silent_lvl, 0.0)
+        self.assertEqual(silent_tone, 0.0)
+
+        low_lvl, low_tone = analyze_pcm16_frame(_sine_pcm16(220.0, amplitude=9000))
+        high_lvl, high_tone = analyze_pcm16_frame(_sine_pcm16(2200.0, amplitude=9000))
+        self.assertGreater(low_lvl, 0.5)
+        self.assertGreater(high_lvl, 0.5)
+        self.assertGreater(high_tone, low_tone)
+
+        meter = AudioLevelMeter(width=8)
+        meter.push(_sine_pcm16(800.0, amplitude=6000))
+        snap = meter.snapshot()
+        self.assertEqual(len(snap), 8)
+        self.assertGreater(snap[-1][0], 0.3)
+
+        # 48 kHz stereo -> 16 kHz mono resampler preserves expected duration length
+        stereo_48k = _sine_pcm16(440.0, amplitude=4000, samples=4800, rate=48000, channels=2)
+        mono_16k = resample_pcm16_mono(stereo_48k, 48000, 16000, src_channels=2)
+        self.assertEqual(len(mono_16k), 1600 * 2)
+
+    def test_voice_routing_auto_vs_fixed_account_and_chat_context(self) -> None:
+        caps = (Capability.CHAT.value, Capability.TRANSCRIBE.value)
+        accs = (
+            AccountInfo(
+                key="chatgpt:personal",
+                provider="chatgpt",
+                label="personal",
+                enabled=True,
+                capabilities=caps,
+            ),
+            AccountInfo(
+                key="gemini:work", provider="gemini", label="work", enabled=True, capabilities=caps
+            ),
+            AccountInfo(
+                key="gemini:alt", provider="gemini", label="alt", enabled=True, capabilities=caps
+            ),
+        )
+
+        # Auto follows focused chat account and forwards chat_id
+        r_auto = resolve_voice_target(
+            accs,
+            focused_account_key="chatgpt:personal",
+            focused_chat_id="chat_123",
+            default_account_key="gemini:work",
+            configured_account_key=None,
+            configured_language=None,
+        )
+        self.assertEqual(r_auto.account_key, "chatgpt:personal")
+        self.assertEqual(r_auto.chat_id, "chat_123")
+        self.assertTrue(r_auto.is_auto_account)
+        self.assertIsNone(r_auto.language)
+
+        # Fixed account keeps pinned STT account and suppresses mismatched chat_id
+        r_fixed = resolve_voice_target(
+            accs,
+            focused_account_key="chatgpt:personal",
+            focused_chat_id="chat_123",
+            default_account_key="chatgpt:personal",
+            configured_account_key="gemini:work",
+            configured_language="tr",
+        )
+        self.assertEqual(r_fixed.account_key, "gemini:work")
+        self.assertIsNone(r_fixed.chat_id)
+        self.assertFalse(r_fixed.is_auto_account)
+        self.assertEqual(r_fixed.language, "tr")
+
+        # Ambiguous provider name raises VoiceRoutingError when focused account doesn't disambiguate
+        with self.assertRaises(VoiceRoutingError) as amb:
+            resolve_voice_target(
+                accs,
+                focused_account_key="chatgpt:personal",
+                focused_chat_id=None,
+                default_account_key=None,
+                configured_account_key="gemini",
+                configured_language=None,
+            )
+        self.assertEqual(amb.exception.msg_key, "voice_account_ambiguous")
+
+    async def test_ctrl_h_dictation_enter_inserts_at_cursor_and_esc_cancels(self) -> None:
+        registry = FakeProviderRegistry()
+        captures: list[FakeCaptureBackend] = []
+
+        def _cap_factory() -> FakeCaptureBackend:
+            c = FakeCaptureBackend()
+            captures.append(c)
+            return c
+
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
+                acc = await backend.accounts.add_from_cookies(
+                    WebAIProviderType.CHATGPT, {"session": "tok1"}, label="personal"
+                )
+                registry.created[acc.key].audio.result_text = "voice insert"
+
+                app = SiopeApp(backend)
+                app.voice._capture_factory = _cap_factory
+                async with app.run_test(size=(110, 32)) as pilot:
+                    await pilot.pause()
+
+                    # Pre-populate composer with surrounding text and place cursor cleanly in the middle
+                    app.composer.load_text("Hello [] world")
+                    app.composer.set_cursor_from_offset(len("Hello ["))
+                    app.composer.focus()
+                    await pilot.pause()
+
+                    # Ctrl+H starts recording without deleting characters
+                    await pilot.press("ctrl+h")
+                    await pilot.pause()
+                    self.assertTrue(app.voice.is_recording)
+                    self.assertTrue(captures[-1].started)
+                    self.assertEqual(app.composer.text, "Hello [] world")
+
+                    # Waveform indicator renders visibly in StreamingBarWidget
+                    app._on_animation_tick()
+                    await pilot.pause()
+                    bar_plain = app.streaming_bar.render().plain
+                    self.assertIn("chatgpt", bar_plain)
+                    self.assertTrue(any(g in bar_plain for g in "▁▂▃▄▅▆▇█"))
+
+                    # Enter finishes recording and inserts strictly at cursor position
+                    await pilot.press("enter")
+                    await pilot.pause()
+                    await asyncio.sleep(0.05)
+                    await pilot.pause()
+                    self.assertFalse(app.voice.is_active)
+                    self.assertTrue(captures[-1].stopped)
+                    self.assertEqual(app.composer.text, "Hello [voice insert] world")
+
+                    # Start again via Ctrl+H and cancel with Escape -> composer unchanged
+                    await pilot.press("ctrl+h")
+                    await pilot.pause()
+                    self.assertTrue(app.voice.is_recording)
+                    await pilot.press("escape")
+                    await pilot.pause()
+                    self.assertFalse(app.voice.is_active)
+                    self.assertEqual(app.composer.text, "Hello [voice insert] world")
+
+    async def test_voice_commands_settings_completers_and_voice_file(self) -> None:
+        registry = FakeProviderRegistry()
+        captures: list[FakeCaptureBackend] = []
+
+        with tempfile.TemporaryDirectory() as tmp:
+            wav_path = Path(tmp) / "clip.wav"
+            with wave.open(str(wav_path), "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(16000)
+                wf.writeframes(_sine_pcm16(330.0, samples=3200))
+
+            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
+                acc_cg = await backend.accounts.add_from_cookies(
+                    WebAIProviderType.CHATGPT, {"session": "tok1"}, label="personal"
+                )
+                acc_gm = await backend.accounts.add_from_cookies(
+                    WebAIProviderType.GEMINI, {"session": "tok2"}, label="work"
+                )
+                registry.created[acc_cg.key].audio.result_text = "chatgpt file text"
+                registry.created[acc_gm.key].audio.result_text = "gemini pinned text"
+
+                app = SiopeApp(backend)
+                app.voice._capture_factory = lambda: (
+                    captures.append(FakeCaptureBackend()) or captures[-1]
+                )
+                async with app.run_test(size=(120, 34)) as pilot:
+                    await pilot.pause()
+
+                    # No-arg queries show current auto defaults via toast
+                    app.composer.load_text("/voice-provider")
+                    await pilot.press("enter")
+                    await pilot.pause()
+                    self.assertIn("auto", app.status_bar._toast.lower())
+
+                    app.composer.load_text("/voice-lang")
+                    await pilot.press("enter")
+                    await pilot.pause()
+                    self.assertIn("auto", app.status_bar._toast.lower())
+
+                    # Pin exact account and language
+                    app.composer.load_text(f"/voice-provider {acc_gm.key}")
+                    await pilot.press("enter")
+                    await pilot.pause()
+                    app.composer.load_text("/voice-lang tr")
+                    await pilot.press("enter")
+                    await pilot.pause()
+
+                    extra = backend.settings.get().extra
+                    self.assertEqual(extra["voice_account_key"], acc_gm.key)
+                    self.assertEqual(extra["voice_language"], "tr")
+
+                    # /voice with -lang: override uses pinned account + explicit lang
+                    app.composer.load_text("/voice -lang:de")
+                    await pilot.press("enter")
+                    await pilot.pause()
+                    self.assertTrue(app.voice.is_recording)
+                    snap = app.voice.snapshot()
+                    self.assertEqual(snap.account_key, acc_gm.key)
+                    self.assertEqual(snap.language, "de")
+                    await pilot.press("enter")
+                    await pilot.pause()
+                    await asyncio.sleep(0.05)
+                    await pilot.pause()
+                    self.assertEqual(app.composer.text, "gemini pinned text")
+
+                    # /voice-file transcribes WAV file cleanly at cursor
+                    app.composer.load_text("Note: ")
+                    app.composer.set_cursor_from_offset(len("Note: "))
+                    from tui.commands.handlers import execute_command
+
+                    await execute_command(app, f"/voice-file `{wav_path}` {acc_cg.key} -lang:en")
+                    await pilot.pause()
+                    self.assertEqual(app.composer.text, "Note: chatgpt file text")
+                    last_op, last_kwargs = registry.created[acc_cg.key].audio.calls[-1]
+                    self.assertEqual(last_op, "transcribe")
+                    self.assertEqual(last_kwargs["language"], "en")
+
+                    # Autocomplete pickers work cleanly
+                    app.composer.load_text("/voice-provider ")
+                    app.composer.set_cursor_from_offset(len(app.composer.text))
+                    await pilot.pause()
+                    await asyncio.sleep(0.05)
+                    self.assertIsNotNone(app.picker.model)
+                    ids = [o.id for o in app.picker.model.items]
+                    self.assertIn("auto", ids)
+                    self.assertIn(acc_gm.key, ids)
