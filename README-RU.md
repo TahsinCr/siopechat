@@ -83,6 +83,7 @@
 - **9 встроенных тем (`/theme`):** `amethyst` (по умолчанию), `amethyst-clear` (прозрачный фон терминала), `amethyst-obsidian`, `amber`, `cyber`, `neon`, `original`, `serika` и `sunset`. Собственные JSON-темы с hex-палитрами можно добавить в каталог `<config_dir>/themes`.
 - **24 языка интерфейса (`/lang`):** **Русский** (`ru`), **English** (`en`), **Türkçe** (`tr`), **Azərbaycanca** (`az`), **Türkmençe** (`tk`), **简体中文** (`zh`), **繁體中文** (`zh-tw`), **Español** (`es`), **Deutsch** (`de`), **Français** (`fr`), **Português** (`pt`), **日本語** (`ja`), **한국어** (`ko`), **Italiano** (`it`), **Polski** (`pl`), **Українська** (`uk`), **Bahasa Indonesia** (`id`), **Nederlands** (`nl`), **Tiếng Việt** (`vi`), **Svenska** (`sv`), **Čeština** (`cs`), **Română** (`ro`), **Magyar** (`hu`) и **Suomi** (`fi`). При первом запуске язык ОС определяется автоматически; пользовательские JSON-локализации поддерживаются в `<config_dir>/lang`.
 - **Гибкие сочетания клавиш (`/shortcut-edit`):** Переназначайте любые несистемные действия на удобные комбинации и при необходимости сбрасывайте настройки к значениям по умолчанию через `/shortcut-reset`.
+- **Голосовой ввод и расшифровка аудио (`Ctrl+H` / `/voice`):** Нажмите `Ctrl+H` для диктовки с живым эквалайзером, реагирующим на тон голоса (`Enter` вставляет текст строго в позицию курсора без изменения окружающего текста, `Esc` отменяет запись), или используйте `/voice-file <путь>` для аудиофайлов. И `/voice-provider` *(выбор конкретного аккаунта или `auto` по активному чату)*, и `/voice-lang` по умолчанию установлены в `auto`.
 
 ---
 
@@ -218,6 +219,7 @@ siopechat
 | **Ctrl+B** | Показать или скрыть правую панель деталей |
 | **Ctrl+R** / **Ctrl+X r** | Свернуть/развернуть запросы пользователя / Блоки рассуждений |
 | **Ctrl+S** / **Ctrl+F** | Выбрать шаг (`/copy`, `/edit`, `/retry`, `/branch`) / Поиск по архиву |
+| **Ctrl+H** | Начать или завершить голосовой ввод (`/voice` · `Enter` вставит в курсор, `Esc` отменит) |
 | **F1** / **F2** / **F3** | Открыть `/help`, `/shortcut` или `/account-list` |
 
 На macOS, если терминал передаёт приложению клавишу **Command**, её можно использовать вместо **Ctrl**. Полный список сочетаний доступен по `F2` (`/shortcut`), а настройка — через `/shortcut-edit`.
@@ -256,6 +258,7 @@ SiopeChat построен на чёткой многослойной архит
   - **Семейство Flow** — [FlowCoord][flowcoord] *(конкурентность, отказоустойчивость, планирование и владение ресурсами)*, [FlowEvent][flowevent] *(внутрипроцессная доставка событий)* и [FlowPipeline][flowpipeline] *(синхронные и асинхронные конвейеры данных и потоков)*
 - **[Textual][textual]** — Терминальный интерфейс с разделением панелей, расширенный протокол клавиатуры, выделение мышью и отображение Markdown
 - **[FlowCoord][flowcoord]** — Координация фоновых задач и жизненного цикла на уровне TUI
+- **[sounddevice][sounddevice]** — Кроссплатформенный захват звука с низкой задержкой (с резервом через системные утилиты)
 - **[orjson][orjson]** — Быстрая JSON-сериализация для настроек, пакетов тем/языков и экспорта
 
 [ci-shield]: https://img.shields.io/github/actions/workflow/status/TahsinCr/siopechat/ci.yml?branch=main&style=for-the-badge&label=CI
@@ -281,6 +284,7 @@ SiopeChat построен на чёткой многослойной архит
 [flowevent]: https://github.com/TahsinCr/python-flowevent
 [flowpipeline]: https://github.com/TahsinCr/python-flowpipeline
 [orjson]: https://github.com/ijl/orjson
+[sounddevice]: https://python-sounddevice.readthedocs.io/
 [features]: #ключевые-возможности
 [ecosystem]: #экосистема-siopechat
 [install]: #установка

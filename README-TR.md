@@ -83,6 +83,7 @@ SiopeChat’i kendi terminal estetiğinize ve alışkanlıklarınıza göre sani
 - **9 yerleşik tema (`/theme`):** Varsayılan `amethyst` ile birlikte `amethyst-clear` (şeffaf terminal arka planı), `amethyst-obsidian`, `amber`, `cyber`, `neon`, `original`, `serika` ve `sunset`. Kendi hex JSON tema paketlerinizi `<config_dir>/themes` klasörüne ekleyerek arayüzü genişletebilirsiniz.
 - **24 dil desteği (`/lang`):** **Türkçe** (`tr`), **Azərbaycanca** (`az`), **Türkmençe** (`tk`), **English** (`en`), **Русский** (`ru`), **简体中文** (`zh`), **繁體中文** (`zh-tw`), **Español** (`es`), **Deutsch** (`de`), **Français** (`fr`), **Português** (`pt`), **日本語** (`ja`), **한국어** (`ko`), **Italiano** (`it`), **Polski** (`pl`), **Українська** (`uk`), **Bahasa Indonesia** (`id`), **Nederlands** (`nl`), **Tiếng Việt** (`vi`), **Svenska** (`sv`), **Čeština** (`cs`), **Română** (`ro`), **Magyar** (`hu`) ve **Suomi** (`fi`). İlk açılışta işletim sisteminizin dilini otomatik algılar; `<config_dir>/lang` altına kendi JSON dil paketinizi de ekleyebilirsiniz.
 - **Esnek klavye kısayolları (`/shortcut-edit`):** Sistem kilitli kısayollar dışındaki tüm eylemleri dilediğiniz tuş kombinasyonuna atayın, `/shortcut-reset` ile varsayılanlara dönün.
+- **Sesli dikte ve ses dosyası çözümü (`Ctrl+H` / `/voice`):** `Ctrl+H` ile ses tonuna duyarlı canlı dalga göstergesi eşliğinde konuşarak yazın (`Enter` mevcut metne dokunmadan doğrudan imlecin olduğu yere ekler, `Esc` iptal eder) veya `/voice-file <yol>` ile ses dosyalarını metne dönüştürün. Hem `/voice-provider` *(belirli bir hesabı veya aktif sohbeti izleyen `auto` modunu seçer)* hem `/voice-lang` varsayılan olarak `auto` gelir.
 
 ---
 
@@ -218,6 +219,7 @@ Bağlantı kurulduğu anda model kataloğu ve sohbet listesi arka planda otomati
 | **Ctrl+B** | Sağ detay kenar çubuğunu açar/kapar |
 | **Ctrl+R** / **Ctrl+X r** | Kullanıcı istemlerini / Düşünme bloklarını daraltıp açar |
 | **Ctrl+S** / **Ctrl+F** | Tur seçer (`/copy`, `/edit`, `/retry`, `/branch`) / Arşivde arar |
+| **Ctrl+H** | Sesli dikteyi başlatır/bitirir (`/voice` · `Enter` imlece yazar, `Esc` iptal eder) |
 | **F1** / **F2** / **F3** | `/help`, `/shortcut` veya `/account-list` açar |
 
 macOS’ta terminaliniz **Command** tuşunu uygulamaya iletiyorsa **Ctrl** yerine **Command** kullanabilirsiniz. Tüm kısayolları görmek için `F2` (`/shortcut`), özelleştirmek için `/shortcut-edit` kullanın.
@@ -256,6 +258,7 @@ SiopeChat katmanlı bir mimariyle geliştirilmiştir:
   - **Flow Ailesi** — [FlowCoord][flowcoord] *(eşzamanlılık, dayanıklılık, zamanlama ve kaynak sahipliği)*, [FlowEvent][flowevent] *(süreç içi olay dağıtımı)* ve [FlowPipeline][flowpipeline] *(senkron/asenkron veri ve akış boru hatları)*
 - **[Textual][textual]** — Bölünmüş panel terminal arayüzü, genişletilmiş klavye protokolü, fare seçimi ve Markdown gösterimi
 - **[FlowCoord][flowcoord]** — Terminal arayüzünde arka plan görev kapsamları ve yaşam döngüsü eşgüdümü
+- **[sounddevice][sounddevice]** — Platformlar arası düşük gecikmeli mikrofon yakalama (yerel CLI kaydedici yedeği ile)
 - **[orjson][orjson]** — Ayarlar, tema/dil paketleri ve dışa aktarım için yüksek hızlı JSON serileştirme
 
 [ci-shield]: https://img.shields.io/github/actions/workflow/status/TahsinCr/siopechat/ci.yml?branch=main&style=for-the-badge&label=CI
@@ -281,6 +284,7 @@ SiopeChat katmanlı bir mimariyle geliştirilmiştir:
 [flowevent]: https://github.com/TahsinCr/python-flowevent
 [flowpipeline]: https://github.com/TahsinCr/python-flowpipeline
 [orjson]: https://github.com/ijl/orjson
+[sounddevice]: https://python-sounddevice.readthedocs.io/
 [features]: #öne-çıkan-özellikler
 [ecosystem]: #siopechat-ailesi
 [install]: #kurulum

@@ -83,6 +83,7 @@ Tailor SiopeChat to your terminal aesthetic and muscle memory in seconds:
 - **9 built-in themes (`/theme`):** Ships with `amethyst` (default), `amethyst-clear` (transparent terminal background), `amethyst-obsidian`, `amber`, `cyber`, `neon`, `original`, `serika`, and `sunset`. Add your own hex JSON theme packs under `<config_dir>/themes`.
 - **24 built-in languages (`/lang`):** **English** (`en`), **Türkçe** (`tr`), **Azərbaycanca** (`az`), **Türkmençe** (`tk`), **Русский** (`ru`), **简体中文** (`zh`), **繁體中文** (`zh-tw`), **Español** (`es`), **Deutsch** (`de`), **Français** (`fr`), **Português** (`pt`), **日本語** (`ja`), **한국어** (`ko`), **Italiano** (`it`), **Polski** (`pl`), **Українська** (`uk`), **Bahasa Indonesia** (`id`), **Nederlands** (`nl`), **Tiếng Việt** (`vi`), **Svenska** (`sv`), **Čeština** (`cs`), **Română** (`ro`), **Magyar** (`hu`), and **Suomi** (`fi`). Detects your OS locale automatically on first launch, and supports custom JSON language packs under `<config_dir>/lang`.
 - **Customizable keybindings (`/shortcut-edit`):** Remap any non-system action to your preferred key combination and reset to defaults anytime with `/shortcut-reset`.
+- **Voice dictation & audio transcription (`Ctrl+H` / `/voice`):** Press `Ctrl+H` to dictate with a live vocal-tone-reactive equalizer (`Enter` inserts strictly at the cursor without altering existing text, `Esc` cancels) or run `/voice-file <path>` for audio files. Both `/voice-provider` *(selects a specific account or `auto` to match the focused chat)* and `/voice-lang` default to `auto`.
 
 ---
 
@@ -218,6 +219,7 @@ As soon as an account connects, its model catalog and chat list sync automatical
 | **Ctrl+B** | Toggle right detail sidebar |
 | **Ctrl+R** / **Ctrl+X r** | Collapse/expand user prompts / Thinking blocks |
 | **Ctrl+S** / **Ctrl+F** | Select turn (`/copy`, `/edit`, `/retry`, `/branch`) / Search archive |
+| **Ctrl+H** | Start or finish voice dictation (`/voice` · `Enter` inserts at cursor, `Esc` cancels) |
 | **F1** / **F2** / **F3** | Open `/help`, `/shortcut`, or `/account-list` |
 
 On macOS, if your terminal forwards **Command** to the app, you can use **Command** in place of **Ctrl**. Press `F2` (`/shortcut`) to view all bindings or `/shortcut-edit` to customize them.
@@ -256,6 +258,7 @@ SiopeChat is built as a clean layered stack:
   - **Flow Family** — [FlowCoord][flowcoord] *(concurrency, resilience, scheduling, and resource ownership)*, [FlowEvent][flowevent] *(in-process event delivery)*, and [FlowPipeline][flowpipeline] *(synchronous and asynchronous data/stream pipelines)*
 - **[Textual][textual]** — Split-pane terminal UI, extended keyboard protocol, mouse selection, and Markdown rendering
 - **[FlowCoord][flowcoord]** — Background task scopes and lifecycle coordination in the TUI layer
+- **[sounddevice][sounddevice]** — Low-latency cross-platform microphone capture (with native CLI recorder fallback)
 - **[orjson][orjson]** — Fast JSON serialization for settings, theme/language packs, and exports
 
 [ci-shield]: https://img.shields.io/github/actions/workflow/status/TahsinCr/siopechat/ci.yml?branch=main&style=for-the-badge&label=CI
@@ -281,6 +284,7 @@ SiopeChat is built as a clean layered stack:
 [flowevent]: https://github.com/TahsinCr/python-flowevent
 [flowpipeline]: https://github.com/TahsinCr/python-flowpipeline
 [orjson]: https://github.com/ijl/orjson
+[sounddevice]: https://python-sounddevice.readthedocs.io/
 [features]: #highlights
 [ecosystem]: #the-siopechat-ecosystem
 [install]: #installation
