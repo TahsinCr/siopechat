@@ -17,6 +17,7 @@ from .system import (
     format_shortcuts_card,
 )
 from .turn import TURN_HANDLERS, apply_turn_action, trim_pane_messages_for_turn
+from .voice import VOICE_HANDLERS
 
 if TYPE_CHECKING:
     from ...app import SiopeApp
@@ -28,6 +29,7 @@ HANDLERS: dict[str, CommandHandler] = {
     **CHAT_HANDLERS,
     **TURN_HANDLERS,
     **PROJECT_HANDLERS,
+    **VOICE_HANDLERS,
 }
 
 

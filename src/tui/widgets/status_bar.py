@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from typing import TYPE_CHECKING
 
 from rich.cells import cell_len
 from rich.text import Text
@@ -12,6 +13,30 @@ from ..lang import LanguageBundle
 from ..mascot import MascotRenderer
 from ..state import PaneState
 from ..theme import PROVIDERS, Theme, rich_style, sparkline
+
+if TYPE_CHECKING:
+    from ..audio import VoiceSnapshot
+
+_VOICE_GLYPHS = ("▁", "▂", "▃", "▄", "▅", "▆", "▇", "█")
+
+
+def _format_voice_duration(seconds: float) -> str:
+    total = max(0, int(seconds))
+    return f"{total // 60:02d}:{total % 60:02d}"
+
+
+def _tone_bar_style(theme: Theme, level: float, tone: float):  # type: ignore[no-untyped-def]
+    if level < 0.08:
+        return rich_style(theme.text_muted)
+    if level >= 0.78:
+        return rich_style(theme.err, bold=True)
+    if level >= 0.56:
+        return rich_style(theme.warn if tone >= 0.45 else theme.accent_bright, bold=True)
+    if tone >= 0.50:
+        return rich_style(theme.ok)
+    if tone >= 0.22:
+        return rich_style(theme.accent_bright)
+    return rich_style(theme.accent_dim)
 
 
 def _resolve_provider_key(state: PaneState) -> str:
@@ -44,7 +69,105 @@ class StreamingBarWidget(Static):
         frame_idx: int,
         spinner: str,
         width: int = 80,
+        voice: VoiceSnapshot | None = None,
     ) -> None:
+        if voice is not None and voice.state != "idle":
+            theme = self._app_theme
+            lang = self._lang
+            bars_sig = tuple(
+                (min(7, int(lvl * 7.99)), int(tone * 4.99)) for lvl, tone in voice.bars[-14:]
+            )
+            elapsed_sec = int(voice.elapsed_seconds)
+            pulse = (frame_idx // 3) % 2 if voice.state == "recording" else 0
+            sig: tuple[object, ...] = (
+                "voice",
+                voice.state,
+                voice.mode,
+                voice.provider,
+                voice.account_label,
+                voice.is_auto_account,
+                voice.language,
+                elapsed_sec,
+                voice.max_duration_seconds,
+                bars_sig,
+                voice.partial_text,
+                pulse,
+                spinner if voice.state != "recording" else "",
+                width,
+                theme.name,
+                id(lang),
+            )
+            if sig == self._last_sig:
+                return
+            self._last_sig = sig
+            self.add_class("visible")
+
+            line = Text("  ")
+            if voice.state == "recording":
+                dot = "◉ " if pulse == 0 else "● "
+                line.append(dot, style=rich_style(theme.err, bold=True))
+            else:
+                line.append(f"{spinner} ", style=rich_style(theme.accent_bright))
+
+            if voice.provider:
+                p_icon, p_rgb = PROVIDERS.get(voice.provider.lower(), ("●", theme.accent))
+                line.append(f"{p_icon} ", style=rich_style(p_rgb))
+            acc_tag = voice.provider if voice.is_auto_account else voice.account_label
+            if acc_tag:
+                if voice.language:
+                    line.append(f"{acc_tag}({voice.language}) ", style=rich_style(theme.text_dim))
+                else:
+                    line.append(f"{acc_tag} ", style=rich_style(theme.text_dim))
+
+            if voice.state == "recording":
+                near_limit = (
+                    voice.max_duration_seconds is not None
+                    and (voice.max_duration_seconds - voice.elapsed_seconds) <= 15.0
+                )
+                line.append(
+                    f"{_format_voice_duration(voice.elapsed_seconds)} ",
+                    style=rich_style(theme.warn if near_limit else theme.text),
+                )
+                for lvl, tone in voice.bars[-14:]:
+                    idx = max(0, min(7, int(lvl * 7.99)))
+                    line.append(_VOICE_GLYPHS[idx], style=_tone_bar_style(theme, lvl, tone))
+                line.append(" ")
+                status_text = (
+                    voice.partial_text.strip()
+                    if voice.partial_text.strip()
+                    else lang.t("voice_listening")
+                )
+                right = f"{lang.t('voice_hint_recording')}  "
+            elif voice.state == "starting":
+                status_text = lang.t("voice_starting")
+                right = f"{lang.t('voice_hint_transcribing')}  "
+            else:
+                if voice.mode == "file" and voice.partial_text:
+                    status_text = lang.t("voice_transcribing_file", path=voice.partial_text)
+                else:
+                    status_text = lang.t("voice_transcribing")
+                right = f"{lang.t('voice_hint_transcribing')}  "
+
+            max_status_cols = max(8, width - line.cell_len - cell_len(right) - 2)
+            if cell_len(status_text) > max_status_cols:
+                status_text = "…" + status_text[-(max(1, max_status_cols - 1)) :]
+            line.append(
+                status_text,
+                style=rich_style(
+                    theme.text
+                    if (voice.partial_text and voice.state == "recording")
+                    else theme.accent
+                ),
+            )
+            gap = width - line.cell_len - cell_len(right)
+            if gap >= 2:
+                line.append(" " * gap)
+                line.append(right, style=rich_style(theme.text_muted))
+            else:
+                line.append(f"   {right.strip()}", style=rich_style(theme.text_muted))
+            self.update(line)
+            return
+
         if not state.streaming:
             if self._last_sig == ("hidden",):
                 return

@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+from ...audio import (
+    eligible_voice_accounts,
+    get_voice_account_setting,
+    get_voice_language_setting,
+)
 from ...lang import available_locales, locale_label
 from ...shortcuts import EXTRA_BINDABLE_ACTIONS
 from ...theme import available_theme_names, theme_label
 from ...widgets.picker import PickerModel, PickerOption
+from ..flags import parse_flags_for_command
 from ..registry import available_commands
 from .core import (
     ArgCompleter,
@@ -365,6 +371,137 @@ async def _complete_tag_remove(ctx: ArgCtx) -> PickerModel | None:
     return ctx.make_picker("/tag-remove options", filter_candidates(ctx, cands))
 
 
+async def _complete_voice_lang_values(ctx: ArgCtx, *, flag_prefix: str = "") -> list[PickerOption]:
+    cfg = ctx.app.backend.settings.get()
+    configured = get_voice_language_setting(cfg.extra)
+    q = ctx.q[len(flag_prefix) :] if (flag_prefix and ctx.q.startswith(flag_prefix)) else ctx.q
+    items: list[PickerOption] = []
+    if not q or "auto".startswith(q):
+        val = f"{flag_prefix}auto"
+        items.append(
+            PickerOption(
+                id="auto",
+                label=val,
+                detail="auto-detect language",
+                active=(configured is None),
+                payload=ctx.payload(val),
+            )
+        )
+    for code in available_locales(extra_dirs=ctx.app._lang_dirs):
+        label = locale_label(code)
+        if not q or code.startswith(q) or q in label.lower():
+            val = f"{flag_prefix}{code}"
+            items.append(
+                PickerOption(
+                    id=code,
+                    label=val,
+                    detail=label,
+                    active=(configured == code),
+                    payload=ctx.payload(val),
+                )
+            )
+    return items
+
+
+async def _complete_voice_provider(ctx: ArgCtx) -> PickerModel | None:
+    if ctx.arg_index != 0:
+        return None
+    accs = eligible_voice_accounts(await ctx.app.completion_cache.get_accounts(ctx.app.backend))
+    cfg = ctx.app.backend.settings.get()
+    configured = get_voice_account_setting(cfg.extra)
+    items: list[PickerOption] = []
+    if not ctx.q or "auto".startswith(ctx.q):
+        items.append(
+            PickerOption(
+                id="auto",
+                label="auto",
+                detail="follow focused chat account",
+                active=(configured is None),
+                payload=ctx.payload("auto"),
+            )
+        )
+    for a in accs:
+        if not ctx.q or ctx.q in a.key.lower() or ctx.q in (a.label or "").lower():
+            items.append(
+                PickerOption(
+                    id=a.key,
+                    label=a.key,
+                    detail=a.label or a.provider,
+                    provider=a.provider,
+                    active=(configured == a.key),
+                    payload=ctx.payload(a.key),
+                )
+            )
+    return ctx.make_picker("/voice-provider default STT account", items, limit=None)
+
+
+async def _complete_voice_lang(ctx: ArgCtx) -> PickerModel | None:
+    if ctx.arg_index != 0:
+        return None
+    items = await _complete_voice_lang_values(ctx)
+    return ctx.make_picker("/voice-lang default STT language", items, limit=None)
+
+
+async def _complete_voice(ctx: ArgCtx) -> PickerModel | None:
+    if ctx.raw_q.startswith("-"):
+        items = await _complete_voice_lang_values(ctx, flag_prefix="-lang:")
+        return ctx.make_picker("/voice -lang:<code>", items, limit=12)
+    parsed = parse_flags_for_command("voice", ctx.prefix_tokens)
+    if len(parsed.positional) >= 1:
+        items = await _complete_voice_lang_values(ctx, flag_prefix="-lang:")
+        return ctx.make_picker("/voice optional -lang:<code>", items, limit=12)
+    accs = eligible_voice_accounts(await ctx.app.completion_cache.get_accounts(ctx.app.backend))
+    items: list[PickerOption] = []
+    for a in accs:
+        if not ctx.q or ctx.q in a.key.lower() or ctx.q in (a.label or "").lower():
+            items.append(
+                PickerOption(
+                    id=a.key,
+                    label=a.key,
+                    detail=a.label or a.provider,
+                    provider=a.provider,
+                    active=(a.key == ctx.pane.account_key),
+                    payload=ctx.payload(a.key),
+                )
+            )
+    if not ctx.q or "-lang:".startswith(ctx.q):
+        items.append(
+            PickerOption(
+                id="__flag_lang__",
+                label="-lang:<code>",
+                detail="override STT language hint for this recording",
+                payload=ctx.payload("-lang:"),
+            )
+        )
+    return ctx.make_picker("/voice account or -lang:<code>", items, limit=None)
+
+
+async def _complete_voice_file(ctx: ArgCtx) -> PickerModel | None:
+    if ctx.raw_q.startswith("-"):
+        items = await _complete_voice_lang_values(ctx, flag_prefix="-lang:")
+        return ctx.make_picker("/voice-file -lang:<code>", items, limit=12)
+    parsed = parse_flags_for_command("voice-file", ctx.prefix_tokens)
+    pos_idx = len(parsed.positional)
+    if pos_idx == 0:
+        return path_picker(ctx, title="/voice-file audio path")
+    if pos_idx == 1:
+        accs = eligible_voice_accounts(await ctx.app.completion_cache.get_accounts(ctx.app.backend))
+        items = [
+            PickerOption(
+                id=a.key,
+                label=a.key,
+                detail=a.label or a.provider,
+                provider=a.provider,
+                active=(a.key == ctx.pane.account_key),
+                payload=ctx.payload(a.key),
+            )
+            for a in accs
+            if not ctx.q or ctx.q in a.key.lower() or ctx.q in (a.label or "").lower()
+        ]
+        return ctx.make_picker("/voice-file optional STT account", items, limit=None)
+    return None
+
+
 ACCOUNT_SYSTEM_COMPLETERS: dict[str, ArgCompleter] = {
     "account-add": _complete_account_add,
     "account-update": _complete_account_name,
@@ -379,6 +516,10 @@ ACCOUNT_SYSTEM_COMPLETERS: dict[str, ArgCompleter] = {
     "effort": _complete_effort,
     "theme": _complete_theme,
     "lang": _complete_lang,
+    "voice": _complete_voice,
+    "voice-provider": _complete_voice_provider,
+    "voice-lang": _complete_voice_lang,
+    "voice-file": _complete_voice_file,
     "help": _complete_help,
     "search": _complete_search,
     "select": _complete_select,

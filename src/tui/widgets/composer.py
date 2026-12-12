@@ -21,7 +21,7 @@ from ..shortcuts import terminal_key
 from ..theme import Theme, rgb_hex
 
 _NEWLINE_KEYS = {"shift+enter", "alt+enter", "meta+enter", "super+enter", "ctrl+j"}
-_WORD_LEFT_KEYS = {"ctrl+backspace", "ctrl+h", "alt+backspace"}
+_WORD_LEFT_KEYS = {"ctrl+backspace", "alt+backspace"}
 _WORD_RIGHT_KEYS = {"ctrl+delete", "alt+delete"}
 _COMPOSER_KEYS = (
     (_NEWLINE_KEYS - {"ctrl+j"})
@@ -78,6 +78,7 @@ class ComposerWidget(TextArea):
         on_shortcut_key: Callable[[str], bool] | None = None,
         on_capture_key: Callable[[str], bool] | None = None,
         on_escape_key: Callable[[], bool] | None = None,
+        on_voice_enter: Callable[[], bool] | None = None,
         chord_active_fn: Callable[[], bool] | None = None,
         placeholder: str = "",
     ) -> None:
@@ -102,6 +103,7 @@ class ComposerWidget(TextArea):
         self._on_shortcut_key = on_shortcut_key
         self._on_capture_key = on_capture_key
         self._on_escape_key = on_escape_key
+        self._on_voice_enter = on_voice_enter
         self._chord_active_fn = chord_active_fn
         self._last_height = 1
         self._history: list[str] = []
@@ -302,6 +304,19 @@ class ComposerWidget(TextArea):
         self.sync_height()
         self._rebuild_highlights()
 
+    def insert_at_cursor(self, text: str) -> None:
+        """Insert normalized text strictly at the current cursor location without altering existing text."""
+        if self.read_only or not text:
+            return
+        clean = text.replace("\r\n", "\n").replace("\r", "\n")
+        if not clean:
+            return
+        loc = self.cursor_location
+        if result := self._replace_via_keyboard(clean, loc, loc):
+            self.move_cursor(result.end_location)
+        self.sync_height()
+        self._rebuild_highlights()
+
     async def _on_paste(self, event: events.Paste) -> None:
         if self.read_only:
             return
@@ -454,6 +469,10 @@ class ComposerWidget(TextArea):
             return
 
         if key == "enter":
+            if self._on_voice_enter is not None and self._on_voice_enter():
+                event.prevent_default()
+                event.stop()
+                return
             text = self.text
             self.post_message(self.Submitted(text))
             event.prevent_default()

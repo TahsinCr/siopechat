@@ -385,10 +385,22 @@ class ActionsController:
                 app.copy_to_clipboard(ai_msgs[-1].text)
                 app.notify_toast(app.lang.t("toast_copied", what="response"))
 
+    def handle_voice_enter(self) -> bool:
+        app = self.app
+        if app.voice.is_recording:
+            app._spawn_bg(app.voice.finish())
+            return True
+        if app.voice.is_transcribing:
+            return True
+        return False
+
     def handle_escape_stack(self) -> bool:
         app = self.app
         pane = app.workspace.focused
         now = time.monotonic()
+        if app.voice.is_active:
+            app._spawn_bg(app.voice.cancel())
+            return True
         if app._swap_source_pane_id is not None:
             app._swap_source_pane_id = None
             app.sync_ui()
@@ -474,6 +486,11 @@ class ActionsController:
             event.prevent_default()
             event.stop()
             self.handle_escape_stack()
+            return
+
+        if key == "enter" and self.handle_voice_enter():
+            event.prevent_default()
+            event.stop()
             return
 
         if pane.selected_turn_index is not None and app.picker.model is None:

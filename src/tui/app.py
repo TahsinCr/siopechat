@@ -15,6 +15,7 @@ from textual.app import App, ComposeResult
 from textual.containers import Horizontal
 from textual.widgets import Static
 
+from .audio import VoiceController
 from .commands.completer import CompletionCache
 from .controllers import (
     ActionsController,
@@ -115,6 +116,7 @@ class SiopeApp(App[None]):
         self.session = SessionController(self)
         self.pickers = PickerController(self)
         self.actions = ActionsController(self)
+        self.voice = VoiceController(self)
 
         self.grid = WorkspaceGrid()
         self.sidebar = RightSidebar(theme=self.app_theme, lang=self.lang)
@@ -137,6 +139,7 @@ class SiopeApp(App[None]):
             on_shortcut_key=self.actions.dispatch_shortcut,
             on_capture_key=self.pickers.handle_shortcut_capture_key,
             on_escape_key=self.actions.handle_escape_stack,
+            on_voice_enter=self.actions.handle_voice_enter,
             chord_active_fn=lambda: self._chord_prefix is not None,
             placeholder=self.lang.t("composer_placeholder"),
         )
@@ -344,28 +347,37 @@ class SiopeApp(App[None]):
         if not self.screen_stack:
             return
         pane = self.workspace.focused
+        voice_active = self.voice.is_active
         any_streaming = any(p.streaming for p in self.workspace.panes.values())
         any_welcome = any(
             not p.messages and p.ephemeral_card is None for p in self.workspace.panes.values()
         )
-        if not any_streaming and not any_welcome:
+        if not any_streaming and not any_welcome and not voice_active:
             return
         drained = False
         if any_streaming:
             for p in self.workspace.panes.values():
                 if p.streaming and p.drain_pending_stream():
                     drained = True
+        if voice_active:
+            self.voice.tick_meter()
         self._anim_half_tick = not self._anim_half_tick
         if self._anim_half_tick:
             self._frame_idx = (self._frame_idx + 1) % self.mascot.frame_count
-        elif not drained:
+        elif not drained and not voice_active:
             return
         spinner = _SPINNER[self._frame_idx % len(_SPINNER)]
         cols = max(20, self.size.width or 80)
-        if pane.streaming and self._anim_half_tick:
+        if voice_active or (pane.streaming and self._anim_half_tick):
             self.streaming_bar.sync_stream(
-                pane, frame_idx=self._frame_idx, spinner=spinner, width=cols
+                pane,
+                frame_idx=self._frame_idx,
+                spinner=spinner,
+                width=cols,
+                voice=self.voice.snapshot(),
             )
+        if not any_streaming and not any_welcome:
+            return
         self.grid.sync_all(
             self.workspace,
             has_accounts=bool(self._accounts_cache),
@@ -665,8 +677,16 @@ class SiopeApp(App[None]):
             self.top_rule.update("─" * cols)
             self.bot_rule.update("─" * cols)
             self.picker.set_width(cols)
-        self.top_rule.set_class(pane.streaming or self.picker.model is not None, "focused")
-        self.streaming_bar.sync_stream(pane, frame_idx=self._frame_idx, spinner=spinner, width=cols)
+        self.top_rule.set_class(
+            pane.streaming or self.picker.model is not None or self.voice.is_active, "focused"
+        )
+        self.streaming_bar.sync_stream(
+            pane,
+            frame_idx=self._frame_idx,
+            spinner=spinner,
+            width=cols,
+            voice=self.voice.snapshot(),
+        )
         ids = self.workspace.pane_ids()
         focused_pos = ids.index(pane.pane_id) if pane.pane_id in ids else 0
         swap_idx: int | None = None
@@ -813,6 +833,8 @@ class SiopeApp(App[None]):
             task.cancel()
         for pane in self.workspace.panes.values():
             pane.cancel_background_tasks()
+        with contextlib.suppress(Exception):
+            await self.voice.shutdown()
         with contextlib.suppress(Exception):
             await self.streams.cancel_all()
 

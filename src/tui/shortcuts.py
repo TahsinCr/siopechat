@@ -58,6 +58,7 @@ DEFAULT_EFFORT_SHORTCUTS: dict[str, str] = {
 # Default action bindings (all customizable via /shortcut-edit; combos use ctrl+x <key>)
 DEFAULT_ACTION_SHORTCUTS: dict[str, str] = {
     "sidebar": "ctrl+b",
+    "voice": "ctrl+h",
     "collapse-prompts": "ctrl+r",
     "thinking": "ctrl+x r",
     "select": "ctrl+s",

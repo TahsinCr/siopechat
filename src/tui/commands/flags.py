@@ -20,10 +20,13 @@ FLAG_NO_PROJECT = FlagSpec("np", takes_value=False)
 FLAG_PROJECT = FlagSpec("p", takes_value=True)
 FLAG_WEB_PROVIDER = FlagSpec("wp", takes_value=True)
 FLAG_ACCOUNT = FlagSpec("a", takes_value=True)
+FLAG_LANG = FlagSpec("lang", takes_value=True)
 
 COMMAND_FLAGS: dict[str, tuple[FlagSpec, ...]] = {
     "chat-open": (FLAG_NO_PROJECT, FLAG_PROJECT, FLAG_WEB_PROVIDER, FLAG_ACCOUNT),
     "project-chat-open": (FLAG_WEB_PROVIDER, FLAG_ACCOUNT),
+    "voice": (FLAG_LANG,),
+    "voice-file": (FLAG_LANG,),
 }
 
 
