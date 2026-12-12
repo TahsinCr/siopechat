@@ -563,6 +563,8 @@ class ComposerWidget(TextArea):
         if target != self._last_height:
             self._last_height = target
             self.styles.height = target
+            if self.parent is not None:
+                self.parent.refresh(layout=True)
 
     def on_resize(self, event: events.Resize) -> None:
         del event

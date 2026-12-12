@@ -415,7 +415,8 @@ class ActionsController:
             return True
         if pane.cancel_edit():
             app.composer.load_text("")
-            app.composer.styles.height = 1
+            app.composer.sync_height()
+            app.composer_sigil.refresh()
             app.sync_ui()
             app.notify_toast(app.lang.t("toast_edit_cancelled"))
             return True

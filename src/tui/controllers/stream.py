@@ -69,7 +69,8 @@ class StreamController:
         atoms = app.composer.current_atoms()
         app.composer.load_text("")
         app.composer.accepted_tag_raws.clear()
-        app.composer.styles.height = 1
+        app.composer.sync_height()
+        app.composer_sigil.refresh()
 
         stripped = raw_text.strip()
         if stripped:

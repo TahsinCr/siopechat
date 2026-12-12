@@ -110,7 +110,8 @@ class PickerController:
         app._dismissed_ac_text = None
         app.composer.load_text("")
         app.composer.accepted_tag_raws.clear()
-        app.composer.styles.height = 1
+        app.composer.sync_height()
+        app.composer_sigil.refresh()
         app.picker.show_model(None)
 
     def handle_picker_key(self, key: str) -> bool:

@@ -490,11 +490,14 @@ InlinePicker.visible {{
 
 #composer-sigil {{
     width: 3;
+    min-width: 3;
     height: 1;
+    min-height: 1;
     color: {accent_bright};
     text-style: bold;
     background: {bg_base};
     padding: 0;
+    content-align: left top;
 }}
 
 ComposerWidget, ComposerWidget:focus {{
