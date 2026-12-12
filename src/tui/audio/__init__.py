@@ -15,6 +15,7 @@ from .capture import (
     analyze_pcm16_frame,
     create_capture,
     resample_pcm16_mono,
+    warmup_sounddevice,
 )
 from .controller import VoiceController, VoiceSnapshot, VoiceState
 from .routing import (
@@ -58,4 +59,5 @@ __all__ = [
     "normalize_voice_language",
     "resample_pcm16_mono",
     "resolve_voice_target",
+    "warmup_sounddevice",
 ]

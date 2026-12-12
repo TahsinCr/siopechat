@@ -15,7 +15,7 @@ from textual.app import App, ComposeResult
 from textual.containers import Horizontal
 from textual.widgets import Static
 
-from .audio import VoiceController
+from .audio import VoiceController, warmup_sounddevice
 from .commands.completer import CompletionCache
 from .controllers import (
     ActionsController,
@@ -203,6 +203,7 @@ class SiopeApp(App[None]):
         self._tick_timer = self.set_interval(0.06, self._on_animation_tick)
         self._event_sub = await self.backend.events.subscribe(self.session.handle_backend_event)
         self._spawn_bg(self._startup_catalogs_and_sync())
+        self._spawn_bg(asyncio.to_thread(warmup_sounddevice))
 
     # ------------------------------------------------------------------
     # Thin delegation helpers preserving public/test method signatures

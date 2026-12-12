@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import importlib.util
 import math
 import shutil
 import sys
 from array import array
 from collections import deque
 from collections.abc import AsyncIterator
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Protocol
 
 TARGET_SAMPLE_RATE = 16000
@@ -161,13 +163,19 @@ def _classify_portaudio_error(exc: Exception) -> MicCaptureError:
     return MicCaptureError(text, code="stream_error")
 
 
+_portaudio_spec_present: bool | None = None
+_portaudio_usable: bool | None = None
+_cached_stream_spec: tuple[int, int] | None = None
+
+
 class SoundDeviceCapture:
-    """Low-latency PortAudio/sounddevice RawInputStream capture (no numpy required)."""
+    """Low-latency PortAudio/sounddevice RawInputStream capture on a dedicated cleaned-up thread."""
 
     backend_name = "sounddevice"
 
     def __init__(self) -> None:
         self._loop: asyncio.AbstractEventLoop | None = None
+        self._executor: ThreadPoolExecutor | None = None
         self._queue: asyncio.Queue[bytes | None] = asyncio.Queue(maxsize=128)
         self._stream: Any = None
         self._running = False
@@ -197,67 +205,94 @@ class SoundDeviceCapture:
         with contextlib.suppress(RuntimeError):
             self._loop.call_soon_threadsafe(self._enqueue_threadsafe, pcm)
 
-    def _open_stream(self, sd: Any) -> tuple[Any, int, int]:
-        candidates: list[tuple[int, int]] = [(TARGET_SAMPLE_RATE, TARGET_CHANNELS)]
-        with contextlib.suppress(Exception):
-            dev = sd.query_devices(kind="input")
-            default_sr = int(round(float(dev.get("default_samplerate") or 0)))
-            max_ch = int(dev.get("max_input_channels") or 1)
-            fallback_ch = 1 if max_ch >= 1 else 1
-            if default_sr > 0 and default_sr != TARGET_SAMPLE_RATE:
-                candidates.append((default_sr, fallback_ch))
-            if max_ch >= 2:
-                candidates.append((default_sr or TARGET_SAMPLE_RATE, 2))
+    def _open_stream(self) -> tuple[Any, int, int]:
+        global _portaudio_usable, _cached_stream_spec
+        try:
+            import sounddevice as sd
+        except Exception as exc:
+            _portaudio_usable = False
+            raise MicCaptureError(f"sounddevice unavailable: {exc}", code="no_backend") from exc
+
+        candidates: list[tuple[int, int]] = []
+        if _cached_stream_spec is not None:
+            candidates.append(_cached_stream_spec)
+        if (TARGET_SAMPLE_RATE, TARGET_CHANNELS) not in candidates:
+            candidates.append((TARGET_SAMPLE_RATE, TARGET_CHANNELS))
+        if _cached_stream_spec is None:
+            with contextlib.suppress(Exception):
+                dev = sd.query_devices(kind="input")
+                default_sr = int(round(float(dev.get("default_samplerate") or 0)))
+                max_ch = int(dev.get("max_input_channels") or 1)
+                if default_sr > 0 and (default_sr, 1) not in candidates:
+                    candidates.append((default_sr, 1))
+                if max_ch >= 2 and (default_sr or TARGET_SAMPLE_RATE, 2) not in candidates:
+                    candidates.append((default_sr or TARGET_SAMPLE_RATE, 2))
 
         last_exc: Exception | None = None
         for rate, ch in candidates:
             blocksize = max(160, (rate * CHUNK_DURATION_MS) // 1000)
-            try:
-                stream = sd.RawInputStream(
-                    samplerate=rate,
-                    blocksize=blocksize,
-                    channels=ch,
-                    dtype="int16",
-                    callback=self._on_audio,
-                )
-                stream.start()
-                return stream, rate, ch
-            except Exception as exc:
-                last_exc = exc
+            for extra_kwargs in ({"latency": "low"}, {}):
+                try:
+                    stream = sd.RawInputStream(
+                        samplerate=rate,
+                        blocksize=blocksize,
+                        channels=ch,
+                        dtype="int16",
+                        callback=self._on_audio,
+                        **extra_kwargs,
+                    )
+                    stream.start()
+                    _portaudio_usable = True
+                    _cached_stream_spec = (rate, ch)
+                    return stream, rate, ch
+                except Exception as exc:
+                    last_exc = exc
         assert last_exc is not None
         raise _classify_portaudio_error(last_exc) from last_exc
 
     async def start(self) -> None:
-        try:
-            import sounddevice as sd
-        except Exception as exc:
-            raise MicCaptureError(f"sounddevice unavailable: {exc}", code="no_backend") from exc
-
         self._loop = asyncio.get_running_loop()
         self._running = True
+        executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="siopechat-mic")
+        self._executor = executor
         try:
-            stream, rate, ch = await asyncio.to_thread(self._open_stream, sd)
+            stream, rate, ch = await self._loop.run_in_executor(executor, self._open_stream)
         except Exception:
             self._running = False
+            self._executor = None
+            executor.shutdown(wait=False, cancel_futures=True)
             raise
         self._stream = stream
         self._src_rate = rate
         self._src_channels = ch
 
-    async def stop(self) -> None:
+    def signal_stop(self) -> None:
+        """Non-blocking cutoff: stop enqueueing chunks and release `chunks()` immediately."""
         self._running = False
-        stream = self._stream
-        self._stream = None
-        if stream is not None:
-            with contextlib.suppress(Exception):
-                await asyncio.to_thread(stream.stop)
-            with contextlib.suppress(Exception):
-                await asyncio.to_thread(stream.close)
         if self._queue.full():
             with contextlib.suppress(asyncio.QueueEmpty):
                 self._queue.get_nowait()
         with contextlib.suppress(asyncio.QueueFull):
             self._queue.put_nowait(None)
+
+    def _close_stream(self, stream: Any) -> None:
+        with contextlib.suppress(Exception):
+            stream.stop()
+        with contextlib.suppress(Exception):
+            stream.close()
+
+    async def stop(self) -> None:
+        self.signal_stop()
+        stream = self._stream
+        self._stream = None
+        executor = self._executor
+        self._executor = None
+        if stream is not None and executor is not None:
+            loop = self._loop or asyncio.get_running_loop()
+            with contextlib.suppress(Exception):
+                await loop.run_in_executor(executor, self._close_stream, stream)
+        if executor is not None:
+            executor.shutdown(wait=True, cancel_futures=True)
 
     async def chunks(self) -> AsyncIterator[bytes]:
         while True:
@@ -437,7 +472,6 @@ class SubprocessCapture:
         except OSError as exc:
             raise MicCaptureError(f"{self.backend_name}: {exc}", code="stream_error") from exc
         self._running = True
-        await asyncio.sleep(0.05)
         if self._proc.returncode is not None:
             err_bytes = await self._proc.stderr.read() if self._proc.stderr else b""
             detail = (
@@ -446,6 +480,9 @@ class SubprocessCapture:
             )
             self._running = False
             raise MicCaptureError(f"{self.backend_name}: {detail}", code="stream_error")
+
+    def signal_stop(self) -> None:
+        self._running = False
 
     async def stop(self) -> None:
         self._running = False
@@ -477,19 +514,27 @@ class SubprocessCapture:
             yield data
 
 
-def _portaudio_available() -> bool:
-    try:
-        import sounddevice as sd
+def _has_sounddevice_module() -> bool:
+    global _portaudio_spec_present
+    if _portaudio_spec_present is None:
+        _portaudio_spec_present = importlib.util.find_spec("sounddevice") is not None
+    return _portaudio_spec_present
 
-        _ = sd.query_devices()
-        return True
+
+def warmup_sounddevice() -> None:
+    """Pre-import `sounddevice` in the background so the first `/voice` press has zero import lag."""
+    global _portaudio_spec_present, _portaudio_usable
+    if not _has_sounddevice_module():
+        return
+    try:
+        import sounddevice  # noqa: F401
     except Exception:
-        return False
+        _portaudio_usable = False
 
 
 def create_capture() -> AudioCaptureBackend:
-    """Create the highest-performance available microphone capture backend for this OS."""
-    if _portaudio_available():
+    """Create the highest-performance capture backend without blocking the asyncio loop."""
+    if _portaudio_usable is not False and _has_sounddevice_module():
         return SoundDeviceCapture()
     candidates = _subprocess_candidates()
     if candidates:

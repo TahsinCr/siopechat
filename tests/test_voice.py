@@ -297,3 +297,109 @@ class VoiceUnitAndIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     ids = [o.id for o in app.picker.model.items]
                     self.assertIn("auto", ids)
                     self.assertIn(acc_gm.key, ids)
+
+    async def test_sounddevice_worker_thread_cleanup_and_parallel_lifecycle(self) -> None:
+        from unittest.mock import patch
+
+        from tui.audio.capture import SoundDeviceCapture
+
+        cap = SoundDeviceCapture()
+        fake_stream_calls: list[str] = []
+
+        class _FakeRawStream:
+            def __init__(self, **_kwargs):
+                fake_stream_calls.append("init")
+
+            def start(self) -> None:
+                fake_stream_calls.append("start")
+
+            def stop(self) -> None:
+                fake_stream_calls.append("stop")
+
+            def close(self) -> None:
+                fake_stream_calls.append("close")
+
+        class _FakeSD:
+            @staticmethod
+            def query_devices(kind: str = "input"):
+                del kind
+                return {"default_samplerate": 16000, "max_input_channels": 1}
+
+            RawInputStream = _FakeRawStream
+
+        with (
+            patch.dict("sys.modules", {"sounddevice": _FakeSD}),
+            patch("tui.audio.capture._cached_stream_spec", None),
+        ):
+            await cap.start()
+            self.assertIsNotNone(cap._executor)
+            await cap.stop()
+            self.assertIsNone(cap._executor)
+            self.assertIsNone(cap._stream)
+            self.assertEqual(fake_stream_calls, ["init", "start", "stop", "close"])
+
+        # Instant recording start: capture opens and records pre-roll BEFORE session handshake completes
+        sess_gate = asyncio.Event()
+        sent_chunks: list[bytes] = []
+
+        class _PreRollCapture:
+            backend_name = "preroll"
+
+            def __init__(self) -> None:
+                self._queue: asyncio.Queue[bytes | None] = asyncio.Queue()
+
+            async def start(self) -> None:
+                await self._queue.put(_sine_pcm16(440.0, amplitude=7000))
+
+            def signal_stop(self) -> None:
+                self._queue.put_nowait(None)
+
+            async def stop(self) -> None:
+                self._queue.put_nowait(None)
+
+            async def chunks(self) -> AsyncIterator[bytes]:
+                while True:
+                    item = await self._queue.get()
+                    if item is None:
+                        break
+                    yield item
+
+        registry = FakeProviderRegistry()
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
+                acc = await backend.accounts.add_from_cookies(
+                    WebAIProviderType.CHATGPT, {"session": "tok1"}, label="personal"
+                )
+                orig_session = registry.created[acc.key].audio.session
+
+                def _delayed_session(**kwargs):
+                    sess = orig_session(**kwargs)
+                    orig_enter = sess.__aenter__
+                    orig_send = sess.send
+
+                    async def _enter():
+                        await sess_gate.wait()
+                        return await orig_enter()
+
+                    async def _send(chunk: bytes) -> None:
+                        sent_chunks.append(chunk)
+                        await orig_send(chunk)
+
+                    sess.__aenter__ = _enter
+                    sess.send = _send
+                    return sess
+
+                registry.created[acc.key].audio.session = _delayed_session
+                app = SiopeApp(backend)
+                app.voice._capture_factory = _PreRollCapture
+                async with app.run_test(size=(100, 30)) as pilot:
+                    await pilot.pause()
+                    # start() returns immediately even though session.__aenter__ is still blocked!
+                    await asyncio.wait_for(app.voice.start(), timeout=0.5)
+                    self.assertTrue(app.voice.is_recording)
+                    await pilot.pause()
+                    # Release session handshake and finish; pre-roll chunk MUST have been flushed!
+                    sess_gate.set()
+                    await app.voice.finish()
+                    self.assertFalse(app.voice.is_active)
+                    self.assertGreaterEqual(len(sent_chunks), 1)

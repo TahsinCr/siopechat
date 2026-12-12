@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import os
 import time
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -77,12 +78,22 @@ class VoiceController:
         self._session: ManagedAudioSession | None = None
         self._pump_task: asyncio.Task[None] | None = None
         self._events_task: asyncio.Task[None] | None = None
+        self._session_task: asyncio.Task[Any] | None = None
         self._file_task: asyncio.Task[Any] | None = None
         self._meter = AudioLevelMeter(width=14)
         self._started_at: float = 0.0
         self._max_duration_seconds: float | None = None
         self._partial_text: str = ""
         self._finishing_guard = False
+        self._limits_cache: dict[str, Any] = {}
+
+    async def _get_limits(self, account_key: str, provider: str) -> Any:
+        cached = self._limits_cache.get(provider)
+        if cached is not None:
+            return cached
+        limits = await self.app.backend.audio.get_limits(account_key)
+        self._limits_cache[provider] = limits
+        return limits
 
     @property
     def state(self) -> VoiceState:
@@ -205,7 +216,7 @@ class VoiceController:
         app._sync_chrome_only()
 
         try:
-            limits = await app.backend.audio.get_limits(target.account_key)
+            limits = await self._get_limits(target.account_key, target.provider)
             self._max_duration_seconds = limits.max_duration_seconds
             eff_lang = target.language if limits.supports_language_hint else None
             if eff_lang != target.language:
@@ -221,9 +232,7 @@ class VoiceController:
                 self._resolution = target
 
             capture = self._capture_factory()
-            await capture.start()
             self._capture = capture
-
             session = app.backend.audio.session(
                 target.account_key,
                 language=eff_lang,
@@ -233,8 +242,14 @@ class VoiceController:
                 chat_id=target.chat_id,
                 replace_active=True,
             )
-            await session.__aenter__()
             self._session = session
+
+            # Start microphone capture and provider session handshake in parallel.
+            # Transition to "recording" immediately once the mic is open (~15 ms) and
+            # buffer initial PCM chunks in a pre-roll queue until the session finishes opening.
+            session_task = asyncio.create_task(session.__aenter__())
+            self._session_task = session_task
+            await capture.start()
         except asyncio.CancelledError:
             await self.cancel(silent=True)
             raise
@@ -245,23 +260,44 @@ class VoiceController:
 
         self._state = "recording"
         self._started_at = time.monotonic()
-        self._pump_task = asyncio.create_task(self._pump_audio())
-        self._events_task = asyncio.create_task(self._pump_events())
+        self._pump_task = asyncio.create_task(self._pump_audio(session_task, capture, session))
         app._sync_chrome_only()
 
-    async def _pump_audio(self) -> None:
-        capture = self._capture
-        session = self._session
-        if capture is None or session is None:
-            return
+    async def _pump_audio(
+        self,
+        session_task: asyncio.Task[Any],
+        capture: AudioCaptureBackend,
+        session: ManagedAudioSession,
+    ) -> None:
+        pre_roll: deque[bytes] = deque(maxlen=200)
+        session_ready = False
+
+        async def _ensure_session() -> bool:
+            nonlocal session_ready
+            if session_ready:
+                return True
+            if not session_task.done():
+                return False
+            await session_task
+            session_ready = True
+            if self._session is session and self._events_task is None:
+                self._events_task = asyncio.create_task(self._pump_events())
+            while pre_roll:
+                await session.send(pre_roll.popleft())
+            return True
+
         try:
             async for chunk in capture.chunks():
-                if self._state != "recording" or self._session is not session:
+                if self._session is not session or self._state not in {"recording", "transcribing"}:
                     break
                 self._meter.push(chunk)
-                await session.send(chunk)
+                if await _ensure_session():
+                    await session.send(chunk)
+                else:
+                    pre_roll.append(chunk)
                 if (
-                    self._max_duration_seconds is not None
+                    self._state == "recording"
+                    and self._max_duration_seconds is not None
                     and not self._finishing_guard
                     and (time.monotonic() - self._started_at) >= self._max_duration_seconds
                 ):
@@ -269,10 +305,20 @@ class VoiceController:
                     self.app.notify_toast(self.app.lang.t("voice_limit_reached"))
                     self.app._spawn_bg(self.finish())
                     break
+
+            # Flush any buffered pre-roll chunks after capture stops (e.g. quick Enter press).
+            if self._session is session and self._state in {"recording", "transcribing"}:
+                if not session_ready:
+                    await session_task
+                    session_ready = True
+                    if self._session is session and self._events_task is None:
+                        self._events_task = asyncio.create_task(self._pump_events())
+                while pre_roll:
+                    await session.send(pre_roll.popleft())
         except asyncio.CancelledError:
             return
         except Exception as exc:
-            if self._state == "recording":
+            if self._session is session and self._state in {"recording", "transcribing"}:
                 await self.cancel(silent=True)
                 self._notify_exception(exc)
 
@@ -313,14 +359,36 @@ class VoiceController:
         capture = self._capture
         self._capture = None
         if capture is not None:
-            with contextlib.suppress(Exception):
-                await capture.stop()
+            signal_stop = getattr(capture, "signal_stop", None)
+            if callable(signal_stop):
+                with contextlib.suppress(Exception):
+                    signal_stop()
+
+        async def _stop_capture() -> None:
+            if capture is not None:
+                with contextlib.suppress(Exception):
+                    await capture.stop()
+
+        # Start driver/thread teardown immediately in parallel with draining and finalizing.
+        stop_task = asyncio.create_task(_stop_capture())
+
+        session_task = self._session_task
+        self._session_task = None
+        if session_task is not None and not session_task.done():
+            try:
+                await session_task
+            except Exception as exc:
+                await stop_task
+                self._session = None
+                self._reset_state()
+                self._notify_exception(exc)
+                return
 
         pump = self._pump_task
         self._pump_task = None
         if pump is not None and not pump.done():
             try:
-                await asyncio.wait_for(pump, timeout=1.0)
+                await asyncio.wait_for(pump, timeout=2.0)
             except (asyncio.TimeoutError, Exception):
                 pump.cancel()
                 with contextlib.suppress(Exception):
@@ -329,14 +397,26 @@ class VoiceController:
         session = self._session
         result = None
         error: Exception | None = None
-        if session is not None:
-            try:
-                result = await session.finish()
-            except asyncio.CancelledError:
+
+        async def _finish_session() -> Any:
+            if session is None:
+                return None
+            return await session.finish()
+
+        finish_task = asyncio.create_task(_finish_session())
+        try:
+            res_pair = await asyncio.gather(finish_task, stop_task, return_exceptions=True)
+            if isinstance(res_pair[0], asyncio.CancelledError):
                 await self.cancel(silent=True)
-                raise
-            except Exception as exc:
-                error = exc
+                raise res_pair[0]
+            if isinstance(res_pair[0], Exception):
+                error = res_pair[0]
+            else:
+                result = res_pair[0]
+        except asyncio.CancelledError:
+            await stop_task
+            await self.cancel(silent=True)
+            raise
 
         events_task = self._events_task
         self._events_task = None
@@ -373,26 +453,39 @@ class VoiceController:
         self._pump_task = None
         events_task = self._events_task
         self._events_task = None
+        session_task = self._session_task
+        self._session_task = None
         file_task = self._file_task
         self._file_task = None
         session = self._session
         self._session = None
 
         if capture is not None:
-            with contextlib.suppress(Exception):
-                await capture.stop()
-        for task in (pump, events_task, file_task):
+            signal_stop = getattr(capture, "signal_stop", None)
+            if callable(signal_stop):
+                with contextlib.suppress(Exception):
+                    signal_stop()
+        for task in (pump, events_task, session_task, file_task):
             if task is not None and not task.done():
                 task.cancel()
-        for task in (pump, events_task, file_task):
-            if task is not None and not task.done():
+
+        async def _stop_cap() -> None:
+            if capture is not None:
                 with contextlib.suppress(Exception):
-                    await task
-        if session is not None:
-            with contextlib.suppress(Exception):
-                await session.cancel()
-            with contextlib.suppress(Exception):
-                await session.__aexit__(None, None, None)
+                    await capture.stop()
+
+        async def _cancel_sess() -> None:
+            if session is not None:
+                with contextlib.suppress(Exception):
+                    await session.cancel()
+                with contextlib.suppress(Exception):
+                    await session.__aexit__(None, None, None)
+
+        cleanup_coros: list[Any] = [_stop_cap(), _cancel_sess()]
+        for task in (pump, events_task, session_task, file_task):
+            if task is not None and not task.done():
+                cleanup_coros.append(task)
+        await asyncio.gather(*cleanup_coros, return_exceptions=True)
 
         was_active = self._state != "idle"
         self._reset_state()
@@ -430,7 +523,7 @@ class VoiceController:
         app._sync_chrome_only()
 
         async def _run() -> Any:
-            limits = await app.backend.audio.get_limits(target.account_key)
+            limits = await self._get_limits(target.account_key, target.provider)
             eff_lang = target.language if limits.supports_language_hint else None
             await app.backend.audio.validate(target.account_key, path)
             return await app.backend.audio.transcribe(
