@@ -1,0 +1,519 @@
+"""Cross-platform PCM16 16 kHz microphone capture and real-time tone/level metering."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import math
+import shutil
+import sys
+from array import array
+from collections import deque
+from collections.abc import AsyncIterator
+from typing import Any, Protocol
+
+TARGET_SAMPLE_RATE = 16000
+TARGET_CHANNELS = 1
+TARGET_SAMPLE_WIDTH = 2
+CHUNK_DURATION_MS = 60
+CHUNK_SAMPLES = (TARGET_SAMPLE_RATE * CHUNK_DURATION_MS) // 1000
+CHUNK_BYTES = CHUNK_SAMPLES * TARGET_CHANNELS * TARGET_SAMPLE_WIDTH
+
+
+class MicCaptureError(RuntimeError):
+    """Structured error raised when microphone capture cannot start or continue."""
+
+    def __init__(self, message: str, *, code: str = "mic_error") -> None:
+        RuntimeError.__init__(self, message)
+        self.code = code
+
+
+class AudioCaptureBackend(Protocol):
+    """Abstract streaming PCM16 mono 16 kHz microphone capture source."""
+
+    backend_name: str
+
+    async def start(self) -> None: ...
+
+    async def stop(self) -> None: ...
+
+    def chunks(self) -> AsyncIterator[bytes]: ...
+
+
+def analyze_pcm16_frame(pcm: bytes) -> tuple[float, float]:
+    """Compute perceptual `(level, tone)` in `[0.0, 1.0]` from little-endian PCM16 bytes."""
+    even = len(pcm) - (len(pcm) % 2)
+    if even < 2:
+        return (0.0, 0.0)
+    samples = array("h")
+    samples.frombytes(memoryview(pcm)[:even])
+    if sys.byteorder == "big":
+        samples.byteswap()
+    n = len(samples)
+    if n <= 0:
+        return (0.0, 0.0)
+
+    prev = samples[0]
+    sum_sq = prev * prev
+    crossings = 0
+    for s in samples[1:]:
+        sum_sq += s * s
+        if (prev < 0 <= s) or (prev >= 0 > s):
+            crossings += 1
+        prev = s
+
+    rms = math.sqrt(sum_sq / n)
+    level = min(1.0, (rms / 8500.0) ** 0.55)
+    zcr = crossings / max(1, n - 1)
+    tone = min(1.0, zcr / 0.35) if level > 0.02 else 0.0
+    return (level, tone)
+
+
+def resample_pcm16_mono(
+    pcm: bytes,
+    src_rate: int,
+    dst_rate: int = TARGET_SAMPLE_RATE,
+    src_channels: int = 1,
+) -> bytes:
+    """Downmix and linearly resample little-endian PCM16 audio to mono `dst_rate`."""
+    if src_rate <= 0 or dst_rate <= 0:
+        return pcm
+    if src_rate == dst_rate and src_channels <= 1:
+        return pcm
+    even = len(pcm) - (len(pcm) % (2 * max(1, src_channels)))
+    if even < 2 * max(1, src_channels):
+        return b""
+
+    raw = array("h")
+    raw.frombytes(memoryview(pcm)[:even])
+    if sys.byteorder == "big":
+        raw.byteswap()
+
+    ch = max(1, src_channels)
+    if ch > 1:
+        mono = array("h", (sum(raw[i : i + ch]) // ch for i in range(0, len(raw), ch)))
+    else:
+        mono = raw
+
+    n = len(mono)
+    if n == 0 or src_rate == dst_rate:
+        if sys.byteorder == "big":
+            mono.byteswap()
+        return mono.tobytes()
+
+    out_len = max(1, int(round(n * dst_rate / src_rate)))
+    ratio = (n - 1) / max(1, out_len - 1) if out_len > 1 else 0.0
+    out = array("h")
+    for idx in range(out_len):
+        pos = idx * ratio
+        lo = int(pos)
+        hi = min(lo + 1, n - 1)
+        frac = pos - lo
+        val = int(round(mono[lo] * (1.0 - frac) + mono[hi] * frac))
+        out.append(max(-32768, min(32767, val)))
+
+    if sys.byteorder == "big":
+        out.byteswap()
+    return out.tobytes()
+
+
+class AudioLevelMeter:
+    """Rolling smoothed `(level, tone)` history for voice-reactive equalizer rendering."""
+
+    def __init__(self, width: int = 14) -> None:
+        self._width = max(4, width)
+        self._bars: deque[tuple[float, float]] = deque([(0.0, 0.0)] * self._width, maxlen=width)
+        self.current_level: float = 0.0
+        self.current_tone: float = 0.0
+        self._ticks_since_push: int = 0
+
+    def push(self, pcm: bytes) -> tuple[float, float]:
+        raw_level, raw_tone = analyze_pcm16_frame(pcm)
+        alpha_lvl = 0.68 if raw_level >= self.current_level else 0.34
+        self.current_level = self.current_level * (1.0 - alpha_lvl) + raw_level * alpha_lvl
+        self.current_tone = self.current_tone * 0.45 + raw_tone * 0.55
+        self._bars.append((self.current_level, self.current_tone))
+        self._ticks_since_push = 0
+        return (self.current_level, self.current_tone)
+
+    def decay(self) -> None:
+        """Apply gentle release decay on ticks when no new microphone chunk arrived."""
+        self._ticks_since_push += 1
+        if self._ticks_since_push < 2:
+            return
+        self.current_level *= 0.72
+        self.current_tone *= 0.80
+        self._bars.append((self.current_level, self.current_tone))
+
+    def snapshot(self) -> tuple[tuple[float, float], ...]:
+        return tuple(self._bars)
+
+
+def _classify_portaudio_error(exc: Exception) -> MicCaptureError:
+    text = str(exc).strip() or type(exc).__name__
+    low = text.lower()
+    if any(tok in low for tok in ("permission", "denied", "access", "not authorized")):
+        return MicCaptureError(text, code="permission_denied")
+    if any(
+        tok in low for tok in ("no default", "no input", "device unavailable", "invalid device")
+    ):
+        return MicCaptureError(text, code="no_device")
+    return MicCaptureError(text, code="stream_error")
+
+
+class SoundDeviceCapture:
+    """Low-latency PortAudio/sounddevice RawInputStream capture (no numpy required)."""
+
+    backend_name = "sounddevice"
+
+    def __init__(self) -> None:
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._queue: asyncio.Queue[bytes | None] = asyncio.Queue(maxsize=128)
+        self._stream: Any = None
+        self._running = False
+        self._src_rate = TARGET_SAMPLE_RATE
+        self._src_channels = TARGET_CHANNELS
+
+    def _enqueue_threadsafe(self, chunk: bytes) -> None:
+        if not self._running:
+            return
+        if self._queue.full():
+            with contextlib.suppress(asyncio.QueueEmpty):
+                self._queue.get_nowait()
+        with contextlib.suppress(asyncio.QueueFull):
+            self._queue.put_nowait(chunk)
+
+    def _on_audio(self, indata: Any, frames: int, time_info: Any, status: Any) -> None:
+        del frames, time_info, status
+        if not self._running or self._loop is None or self._loop.is_closed():
+            return
+        pcm = bytes(indata)
+        if not pcm:
+            return
+        if self._src_rate != TARGET_SAMPLE_RATE or self._src_channels != TARGET_CHANNELS:
+            pcm = resample_pcm16_mono(pcm, self._src_rate, TARGET_SAMPLE_RATE, self._src_channels)
+            if not pcm:
+                return
+        with contextlib.suppress(RuntimeError):
+            self._loop.call_soon_threadsafe(self._enqueue_threadsafe, pcm)
+
+    def _open_stream(self, sd: Any) -> tuple[Any, int, int]:
+        candidates: list[tuple[int, int]] = [(TARGET_SAMPLE_RATE, TARGET_CHANNELS)]
+        with contextlib.suppress(Exception):
+            dev = sd.query_devices(kind="input")
+            default_sr = int(round(float(dev.get("default_samplerate") or 0)))
+            max_ch = int(dev.get("max_input_channels") or 1)
+            fallback_ch = 1 if max_ch >= 1 else 1
+            if default_sr > 0 and default_sr != TARGET_SAMPLE_RATE:
+                candidates.append((default_sr, fallback_ch))
+            if max_ch >= 2:
+                candidates.append((default_sr or TARGET_SAMPLE_RATE, 2))
+
+        last_exc: Exception | None = None
+        for rate, ch in candidates:
+            blocksize = max(160, (rate * CHUNK_DURATION_MS) // 1000)
+            try:
+                stream = sd.RawInputStream(
+                    samplerate=rate,
+                    blocksize=blocksize,
+                    channels=ch,
+                    dtype="int16",
+                    callback=self._on_audio,
+                )
+                stream.start()
+                return stream, rate, ch
+            except Exception as exc:
+                last_exc = exc
+        assert last_exc is not None
+        raise _classify_portaudio_error(last_exc) from last_exc
+
+    async def start(self) -> None:
+        try:
+            import sounddevice as sd
+        except Exception as exc:
+            raise MicCaptureError(f"sounddevice unavailable: {exc}", code="no_backend") from exc
+
+        self._loop = asyncio.get_running_loop()
+        self._running = True
+        try:
+            stream, rate, ch = await asyncio.to_thread(self._open_stream, sd)
+        except Exception:
+            self._running = False
+            raise
+        self._stream = stream
+        self._src_rate = rate
+        self._src_channels = ch
+
+    async def stop(self) -> None:
+        self._running = False
+        stream = self._stream
+        self._stream = None
+        if stream is not None:
+            with contextlib.suppress(Exception):
+                await asyncio.to_thread(stream.stop)
+            with contextlib.suppress(Exception):
+                await asyncio.to_thread(stream.close)
+        if self._queue.full():
+            with contextlib.suppress(asyncio.QueueEmpty):
+                self._queue.get_nowait()
+        with contextlib.suppress(asyncio.QueueFull):
+            self._queue.put_nowait(None)
+
+    async def chunks(self) -> AsyncIterator[bytes]:
+        while True:
+            item = await self._queue.get()
+            if item is None:
+                break
+            yield item
+
+
+def _subprocess_candidates(
+    *,
+    platform: str | None = None,
+    which_fn: Any = None,
+) -> list[tuple[str, list[str]]]:
+    plat = platform if platform is not None else sys.platform
+    which = which_fn or shutil.which
+    out: list[tuple[str, list[str]]] = []
+
+    if plat.startswith("linux"):
+        if which("pw-record"):
+            out.append(
+                (
+                    "pw-record",
+                    [
+                        "pw-record",
+                        "--format=s16",
+                        f"--rate={TARGET_SAMPLE_RATE}",
+                        f"--channels={TARGET_CHANNELS}",
+                        "-",
+                    ],
+                )
+            )
+        if which("parecord"):
+            out.append(
+                (
+                    "parecord",
+                    [
+                        "parecord",
+                        "--raw",
+                        "--format=s16le",
+                        f"--rate={TARGET_SAMPLE_RATE}",
+                        f"--channels={TARGET_CHANNELS}",
+                    ],
+                )
+            )
+        if which("arecord"):
+            out.append(
+                (
+                    "arecord",
+                    [
+                        "arecord",
+                        "-q",
+                        "-t",
+                        "raw",
+                        "-f",
+                        "S16_LE",
+                        "-r",
+                        str(TARGET_SAMPLE_RATE),
+                        "-c",
+                        str(TARGET_CHANNELS),
+                    ],
+                )
+            )
+        if which("ffmpeg"):
+            out.append(
+                (
+                    "ffmpeg",
+                    [
+                        "ffmpeg",
+                        "-hide_banner",
+                        "-loglevel",
+                        "error",
+                        "-f",
+                        "pulse",
+                        "-i",
+                        "default",
+                        "-f",
+                        "s16le",
+                        "-ar",
+                        str(TARGET_SAMPLE_RATE),
+                        "-ac",
+                        str(TARGET_CHANNELS),
+                        "-",
+                    ],
+                )
+            )
+    elif plat == "darwin":
+        if which("ffmpeg"):
+            out.append(
+                (
+                    "ffmpeg",
+                    [
+                        "ffmpeg",
+                        "-hide_banner",
+                        "-loglevel",
+                        "error",
+                        "-f",
+                        "avfoundation",
+                        "-i",
+                        ":0",
+                        "-f",
+                        "s16le",
+                        "-ar",
+                        str(TARGET_SAMPLE_RATE),
+                        "-ac",
+                        str(TARGET_CHANNELS),
+                        "-",
+                    ],
+                )
+            )
+    elif plat == "win32":
+        if which("ffmpeg"):
+            out.append(
+                (
+                    "ffmpeg",
+                    [
+                        "ffmpeg",
+                        "-hide_banner",
+                        "-loglevel",
+                        "error",
+                        "-f",
+                        "dshow",
+                        "-i",
+                        "audio=default",
+                        "-f",
+                        "s16le",
+                        "-ar",
+                        str(TARGET_SAMPLE_RATE),
+                        "-ac",
+                        str(TARGET_CHANNELS),
+                        "-",
+                    ],
+                )
+            )
+
+    if which("rec"):
+        out.append(
+            (
+                "rec",
+                [
+                    "rec",
+                    "-q",
+                    "-t",
+                    "raw",
+                    "-b",
+                    "16",
+                    "-e",
+                    "signed-integer",
+                    "-r",
+                    str(TARGET_SAMPLE_RATE),
+                    "-c",
+                    str(TARGET_CHANNELS),
+                    "-",
+                ],
+            )
+        )
+    return out
+
+
+class SubprocessCapture:
+    """Fallback PCM16 16 kHz capture via native OS CLI recorder (`pw-record`/`arecord`/`ffmpeg`)."""
+
+    def __init__(self, name: str, cmd: list[str]) -> None:
+        self.backend_name = name
+        self._cmd = cmd
+        self._proc: asyncio.subprocess.Process | None = None
+        self._running = False
+
+    async def start(self) -> None:
+        try:
+            self._proc = await asyncio.create_subprocess_exec(
+                *self._cmd,
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+        except OSError as exc:
+            raise MicCaptureError(f"{self.backend_name}: {exc}", code="stream_error") from exc
+        self._running = True
+        await asyncio.sleep(0.05)
+        if self._proc.returncode is not None:
+            err_bytes = await self._proc.stderr.read() if self._proc.stderr else b""
+            detail = (
+                err_bytes.decode("utf-8", errors="replace").strip()
+                or f"exit {self._proc.returncode}"
+            )
+            self._running = False
+            raise MicCaptureError(f"{self.backend_name}: {detail}", code="stream_error")
+
+    async def stop(self) -> None:
+        self._running = False
+        proc = self._proc
+        self._proc = None
+        if proc is not None and proc.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                proc.terminate()
+            try:
+                await asyncio.wait_for(proc.wait(), timeout=1.0)
+            except asyncio.TimeoutError:
+                with contextlib.suppress(ProcessLookupError):
+                    proc.kill()
+                with contextlib.suppress(Exception):
+                    await proc.wait()
+
+    async def chunks(self) -> AsyncIterator[bytes]:
+        proc = self._proc
+        if proc is None or proc.stdout is None:
+            return
+        while self._running:
+            data = await proc.stdout.read(CHUNK_BYTES)
+            if not data:
+                if self._running and proc.returncode not in (None, 0):
+                    err = await proc.stderr.read() if proc.stderr else b""
+                    msg = err.decode("utf-8", errors="replace").strip() or "Microphone stream ended"
+                    raise MicCaptureError(msg, code="stream_error")
+                break
+            yield data
+
+
+def _portaudio_available() -> bool:
+    try:
+        import sounddevice as sd
+
+        _ = sd.query_devices()
+        return True
+    except Exception:
+        return False
+
+
+def create_capture() -> AudioCaptureBackend:
+    """Create the highest-performance available microphone capture backend for this OS."""
+    if _portaudio_available():
+        return SoundDeviceCapture()
+    candidates = _subprocess_candidates()
+    if candidates:
+        name, cmd = candidates[0]
+        return SubprocessCapture(name, cmd)
+    raise MicCaptureError(
+        "No microphone capture backend available (install PortAudio/libportaudio2 or pw-record/arecord/ffmpeg).",
+        code="no_backend",
+    )
+
+
+__all__ = [
+    "CHUNK_BYTES",
+    "CHUNK_DURATION_MS",
+    "CHUNK_SAMPLES",
+    "TARGET_CHANNELS",
+    "TARGET_SAMPLE_RATE",
+    "TARGET_SAMPLE_WIDTH",
+    "AudioCaptureBackend",
+    "AudioLevelMeter",
+    "MicCaptureError",
+    "SoundDeviceCapture",
+    "SubprocessCapture",
+    "analyze_pcm16_frame",
+    "create_capture",
+    "resample_pcm16_mono",
+]
