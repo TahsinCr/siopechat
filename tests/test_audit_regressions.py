@@ -267,7 +267,9 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
                             side_effect=_fake_wait_for,
                         ),
                     ):
-                        await execute_command(app, "/update apply")
+                        await execute_command(app, "/update")
+                        if app._update_task is not None:
+                            await app._update_task
                     self.assertTrue(killed)
                     self.assertIn("timed out", str(app.status_bar._toast))
 

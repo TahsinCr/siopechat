@@ -372,7 +372,9 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
             ):
                 self.assertEqual(SiopeApp._clipboard_command(), (["clip"], "utf-16"))
 
-    async def test_update_command_card_and_apply_guards(self) -> None:
+    async def test_update_command_direct_upgrade_and_guards(self) -> None:
+        from unittest.mock import AsyncMock
+
         from siopechat_backend import UpdateInfo
 
         from tui import __version__
@@ -395,6 +397,8 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
                         backend.updater, "check_update", AsyncMock(return_value=info_winget)
                     ):
                         await execute_command(app, "/update")
+                        if app._update_task is not None:
+                            await app._update_task
                         await pilot.pause(0.05)
                         card = app.workspace.focused.ephemeral_card
                         self.assertIsNotNone(card)
@@ -403,10 +407,120 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
                         self.assertIn("9.9.9", card.body)
                         self.assertIn("winget upgrade TahsinCr.SiopeChat", card.body)
                         self.assertNotIn("/update apply", card.body)
+                        self.assertIn(
+                            app.lang.t(
+                                "update_manual_required",
+                                method="winget",
+                                command="winget upgrade TahsinCr.SiopeChat",
+                            ),
+                            str(app.status_bar._toast),
+                        )
 
-                        await execute_command(app, "/update apply")
+                    info_pip = UpdateInfo(
+                        package_name="siopechat",
+                        current_version=__version__,
+                        latest_version="9.9.9",
+                        update_available=True,
+                        install_method="pip",
+                        upgrade_command="python -m pip install -U siopechat",
+                        release_url="https://pypi.org/project/siopechat/",
+                    )
+                    fake_proc = AsyncMock()
+                    fake_proc.returncode = 0
+                    fake_proc.communicate = AsyncMock(return_value=(b"", b""))
+                    toasts: list[str] = []
+                    orig_toast = app.notify_toast
+
+                    def _capture_toast(msg: str, *, ttl: float = 4.5) -> None:
+                        toasts.append(msg)
+                        orig_toast(msg, ttl=ttl)
+
+                    with (
+                        patch.object(app, "notify_toast", side_effect=_capture_toast),
+                        patch.object(
+                            backend.updater, "check_update", AsyncMock(return_value=info_pip)
+                        ),
+                        patch.object(backend.updater, "can_self_upgrade", return_value=True),
+                        patch(
+                            "tui.commands.handlers.system.asyncio.create_subprocess_exec",
+                            new=AsyncMock(return_value=fake_proc),
+                        ),
+                    ):
+                        await execute_command(app, "/update")
+                        if app._update_task is not None:
+                            await app._update_task
                         await pilot.pause(0.05)
-                        self.assertIn("Auto-upgrade disabled", str(app.status_bar.render()))
+                    self.assertIn(
+                        app.lang.t("update_in_progress", version="9.9.9", method="pip"),
+                        toasts,
+                    )
+                    self.assertIn(app.lang.t("update_success", version="9.9.9"), toasts)
+                    self.assertIsNone(app.available_update_version)
+
+                    info_latest = UpdateInfo(
+                        package_name="siopechat",
+                        current_version=__version__,
+                        latest_version=__version__,
+                        update_available=False,
+                        install_method="pip",
+                    )
+                    with patch.object(
+                        backend.updater, "check_update", AsyncMock(return_value=info_latest)
+                    ):
+                        await execute_command(app, "/update")
+                        if app._update_task is not None:
+                            await app._update_task
+                        await pilot.pause(0.05)
+                    self.assertIn(
+                        app.lang.t("update_up_to_date", version=__version__),
+                        str(app.status_bar._toast),
+                    )
+
+    async def test_news_command_and_post_update_one_time_auto_show(self) -> None:
+        from tui import __version__
+        from tui.commands.handlers import execute_command
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1) Brand-new install: /news must NOT auto-open on first launch
+            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
+                app = SiopeApp(backend=backend)
+                async with app.run_test(size=(100, 30)) as pilot:
+                    await pilot.pause(0.05)
+                    self.assertIsNone(app.workspace.focused.ephemeral_card)
+                    saved = backend.settings.get().extra
+                    self.assertTrue(saved.get("language_initialized"))
+                    self.assertEqual(saved.get("last_seen_version"), __version__)
+
+                    # Explicit /news command opens English CHANGELOG.md in Markdown card
+                    await execute_command(app, "/news")
+                    await pilot.pause(0.05)
+                    card = app.workspace.focused.ephemeral_card
+                    self.assertIsNotNone(card)
+                    assert card is not None
+                    self.assertEqual(card.kind, "help")
+                    self.assertIn("# Changelog", card.body)
+
+            # 2) Updated install: shows /news ONCE on startup, never on next launch
+            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
+                extra = dict(backend.settings.get().extra)
+                extra["last_seen_version"] = "2.4.2"
+                await backend.settings.update(extra=extra)
+
+                app = SiopeApp(backend=backend)
+                async with app.run_test(size=(100, 30)) as pilot:
+                    await pilot.pause(0.05)
+                    card = app.workspace.focused.ephemeral_card
+                    self.assertIsNotNone(card)
+                    assert card is not None
+                    self.assertIn("# Changelog", card.body)
+                    self.assertEqual(backend.settings.get().extra.get("last_seen_version"), __version__)
+
+            # Next startup with same version stays clean
+            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
+                app = SiopeApp(backend=backend)
+                async with app.run_test(size=(100, 30)) as pilot:
+                    await pilot.pause(0.05)
+                    self.assertIsNone(app.workspace.focused.ephemeral_card)
 
     async def test_first_prompt_streaming_auto_scrolls_to_bottom_unless_scrolled_up(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
