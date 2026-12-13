@@ -238,6 +238,7 @@ class SoundDeviceCapture:
         for rate, ch in candidates:
             blocksize = max(160, (rate * CHUNK_DURATION_MS) // 1000)
             for extra_kwargs in ({"latency": "low"}, {}):
+                stream = None
                 try:
                     stream = sd.RawInputStream(
                         samplerate=rate,
@@ -252,6 +253,8 @@ class SoundDeviceCapture:
                     _cached_stream_spec = (rate, ch)
                     return stream, rate, ch
                 except Exception as exc:
+                    if stream is not None:
+                        self._close_stream(stream)
                     last_exc = exc
         assert last_exc is not None
         raise _classify_portaudio_error(last_exc) from last_exc

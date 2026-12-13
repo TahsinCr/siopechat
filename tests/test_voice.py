@@ -11,6 +11,7 @@ import wave
 from array import array
 from collections.abc import AsyncIterator
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 from siopechat_backend import AccountInfo, SiopeBackend, WebAIProviderType
 from webaiprovider import Capability
@@ -72,6 +73,70 @@ class FakeCaptureBackend:
 
 
 class VoiceUnitAndIntegrationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_cancel_during_limits_lookup_never_opens_microphone(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
+                await backend.accounts.add_from_cookies(
+                    WebAIProviderType.CHATGPT, {"session": "fixture"}
+                )
+                app = SiopeApp(backend)
+                entered, resume = asyncio.Event(), asyncio.Event()
+                get_limits = backend.audio.get_limits
+                capture_factory = Mock(side_effect=FakeCaptureBackend)
+                app.voice._capture_factory = capture_factory
+
+                async def delayed_limits(account_key: str):
+                    entered.set()
+                    await resume.wait()
+                    return await get_limits(account_key)
+
+                with (
+                    patch.object(app, "_sync_chrome_only"),
+                    patch.object(backend.audio, "get_limits", side_effect=delayed_limits),
+                ):
+                    start = asyncio.create_task(app.voice.start())
+                    await asyncio.wait_for(entered.wait(), 2)
+                    await app.voice.cancel(silent=True)
+                    resume.set()
+                    await asyncio.wait_for(start, 2)
+                    await app.voice.shutdown()
+                    capture_factory.assert_not_called()
+
+    async def test_cancel_during_finalization_discards_late_transcript(self) -> None:
+        registry = FakeProviderRegistry()
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
+                await backend.accounts.add_from_cookies(
+                    WebAIProviderType.CHATGPT, {"session": "fixture"}
+                )
+                app = SiopeApp(backend)
+                app.voice._capture_factory = FakeCaptureBackend
+                entered, resume = asyncio.Event(), asyncio.Event()
+
+                async def late_result():
+                    entered.set()
+                    try:
+                        await resume.wait()
+                    except asyncio.CancelledError:
+                        pass
+                    return type("Result", (), {"text": "stale transcript", "provider": "chatgpt"})()
+
+                with patch.object(app, "_sync_chrome_only"):
+                    await app.voice.start()
+                    session = app.voice._session
+                    assert session is not None
+                    with (
+                        patch.object(session, "finish", side_effect=late_result),
+                        patch.object(app.voice, "_insert_transcript") as insert,
+                    ):
+                        finish = asyncio.create_task(app.voice.finish())
+                        await asyncio.wait_for(entered.wait(), 2)
+                        await asyncio.wait_for(app.voice.cancel(silent=True), 2)
+                        resume.set()
+                        await asyncio.wait_for(finish, 2)
+                        insert.assert_not_called()
+                    self.assertFalse(app.voice.is_active)
+
     def test_pcm16_metering_tone_and_resampling(self) -> None:
         silent_lvl, silent_tone = analyze_pcm16_frame(b"\x00\x00" * 400)
         self.assertEqual(silent_lvl, 0.0)
@@ -282,9 +347,31 @@ class VoiceUnitAndIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     app.composer.set_cursor_from_offset(len("Note: "))
                     from tui.commands.handlers import execute_command
 
+                    existing_tasks = set(app._bg_tasks)
                     await execute_command(app, f"/voice-file `{wav_path}` {acc_cg.key} -lang:en")
-                    await pilot.pause()
+                    await asyncio.wait_for(asyncio.gather(*(app._bg_tasks - existing_tasks)), 4)
                     self.assertEqual(app.composer.text, "Note: chatgpt file text")
+
+                    started = asyncio.Event()
+                    stopped = asyncio.Event()
+
+                    async def blocked_transcription(*args, **kwargs):
+                        started.set()
+                        try:
+                            await asyncio.Future()
+                        finally:
+                            stopped.set()
+
+                    with patch.object(
+                        backend.audio, "transcribe", side_effect=blocked_transcription
+                    ):
+                        app.composer.load_text(f"/voice-file `{wav_path}` {acc_cg.key} -lang:en")
+                        await pilot.press("enter")
+                        await asyncio.wait_for(started.wait(), 2)
+                        await pilot.press("escape")
+                        await asyncio.wait_for(stopped.wait(), 2)
+                        await pilot.pause()
+                    self.assertFalse(app.voice.is_active)
                     last_op, last_kwargs = registry.created[acc_cg.key].audio.calls[-1]
                     self.assertEqual(last_op, "transcribe")
                     self.assertEqual(last_kwargs["language"], "en")

@@ -25,9 +25,8 @@ async def _h_voice(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) 
     parsed = parse_flags_for_command("voice", args)
     lang_override = parsed.get("lang")
     account_override = parsed.positional[0] if parsed.positional else None
-    await app.voice.toggle(
-        account_override=account_override,
-        language_override=lang_override,
+    app._spawn_bg(
+        app.voice.toggle(account_override=account_override, language_override=lang_override)
     )
 
 
@@ -95,10 +94,10 @@ async def _h_voice_file(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[s
     path_str = parsed.positional[0]
     account_override = parsed.positional[1] if len(parsed.positional) > 1 else None
     lang_override = parsed.get("lang")
-    await app.voice.transcribe_file(
-        path_str,
-        account_override=account_override,
-        language_override=lang_override,
+    app._spawn_bg(
+        app.voice.transcribe_file(
+            path_str, account_override=account_override, language_override=lang_override
+        )
     )
 
 

@@ -15,6 +15,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 ### Fixed
 
 - Keep a delayed catalog refresh from replacing suggestions for newer composer input.
+- Keep voice commands responsive during microphone setup and file transcription. Cancelled dictation cannot restart capture or insert a late transcript, and failed microphone opens release their streams before retrying.
 
 ## [2.5.0] - 2026-12-13
 
