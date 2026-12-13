@@ -50,6 +50,19 @@ Attach local files, follow responses in real time with live token throughput (`t
 
 ---
 
+### Live Voice Dictation, Shortcuts & Audio Transcription
+
+Dictate directly inside your terminal with real-time streaming or transcribe local audio files right at the cursor:
+
+![SiopeChat live voice dictation, vocal-tone equalizer, and /voice commands](assets/voice-dictation.gif)
+
+- **Keyboard shortcuts (`Ctrl+H`, `Enter`, `Esc`):** Toggle dictation anytime with `Ctrl+H` alongside a live vocal-tone-reactive equalizer. Press `Enter` to finish and insert strictly at the **current cursor offset** without altering surrounding text, or press `Esc` to cancel immediately.
+- **`/voice` (default & per-session overrides):** Run `/voice` with no arguments to record using your saved defaults (`auto` follows the focused pane's active chat account). Pass `/voice [provider|account] -lang:[lang]` (for example `/voice gemini -lang:tr` or `/voice -lang:en`) to override the STT provider/account and/or language for a single recording.
+- **Inspect & update defaults (`/voice-provider`, `/voice-lang`):** Both default to `auto`. Run either command with no arguments to see the current default in a toast notification, or update them persistently with `/voice-provider <auto|account>` *(pins a specific account or tracks the focused chat in `auto` mode)* and `/voice-lang <auto|lang>`.
+- **Audio file transcription (`/voice-file`):** Run `/voice-file <path> [provider|account] -lang:[lang]` to transcribe local audio files (`wav`, `mp3`, `ogg`, `webm`, etc.) and insert the text cleanly at the cursor.
+
+---
+
 ### Projects, `@` Context Tags, Prompt Templates & Chat Lifecycle
 
 Manage long-running work alongside the projects, reusable context, full-archive search, and chat controls it depends on:
@@ -83,7 +96,6 @@ Tailor SiopeChat to your terminal aesthetic and muscle memory in seconds:
 - **9 built-in themes (`/theme`):** Ships with `amethyst` (default), `amethyst-clear` (transparent terminal background), `amethyst-obsidian`, `amber`, `cyber`, `neon`, `original`, `serika`, and `sunset`. Add your own hex JSON theme packs under `<config_dir>/themes`.
 - **24 built-in languages (`/lang`):** **English** (`en`), **Türkçe** (`tr`), **Azərbaycanca** (`az`), **Türkmençe** (`tk`), **Русский** (`ru`), **简体中文** (`zh`), **繁體中文** (`zh-tw`), **Español** (`es`), **Deutsch** (`de`), **Français** (`fr`), **Português** (`pt`), **日本語** (`ja`), **한국어** (`ko`), **Italiano** (`it`), **Polski** (`pl`), **Українська** (`uk`), **Bahasa Indonesia** (`id`), **Nederlands** (`nl`), **Tiếng Việt** (`vi`), **Svenska** (`sv`), **Čeština** (`cs`), **Română** (`ro`), **Magyar** (`hu`), and **Suomi** (`fi`). Detects your OS locale automatically on first launch, and supports custom JSON language packs under `<config_dir>/lang`.
 - **Customizable keybindings (`/shortcut-edit`):** Remap any non-system action to your preferred key combination and reset to defaults anytime with `/shortcut-reset`.
-- **Voice dictation & audio transcription (`Ctrl+H` / `/voice`):** Press `Ctrl+H` to dictate with a live vocal-tone-reactive equalizer (`Enter` inserts strictly at the cursor without altering existing text, `Esc` cancels) or run `/voice-file <path>` for audio files. Both `/voice-provider` *(selects a specific account or `auto` to match the focused chat)* and `/voice-lang` default to `auto`.
 
 ---
 
@@ -165,9 +177,9 @@ SiopeChat checks PyPI in the background on startup. When a newer release is avai
 - A **`!new vX.Y.Z`** badge appears next to the version on the welcome screen.
 - A localized toast notification alerts you in your active language.
 
-Run `/update` anytime to view your installed version, latest release, detected install method (`SIOPECHAT_INSTALL_METHOD` or auto-detected), and upgrade command:
+Run `/update` anytime to check for updates and automatically upgrade (`uv tool`, `pipx`, or POSIX `pip`) or display your upgrade command for external package managers *(and `/news` to read the changelog)*:
 
-- **`uv tool` / `pipx` / `pip` (Linux and macOS):** Run `/update apply` inside the app *(or `uv tool upgrade siopechat` / `pipx upgrade siopechat` / `python -m pip install -U siopechat`)*.
+- **`uv tool` / `pipx` / `pip` (Linux and macOS):** Run `/update` inside the app *(or `uv tool upgrade siopechat` / `pipx upgrade siopechat` / `python -m pip install -U siopechat`)*.
 - **Homebrew (macOS and Linux):** `brew upgrade siopechat`
 - **Windows (`winget` / `.msi`):** `winget upgrade TahsinCr.SiopeChat` or install the latest `.msi` from [Latest release][releases].
 

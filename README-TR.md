@@ -50,6 +50,19 @@ Sohbete yerel dosyalar ekleyin, yanıtları gerçek zamanlı token hızı (`tok/
 
 ---
 
+### Canlı Sesli Dikte, Kısayollar ve Ses Dosyası Çözümü
+
+Mikrofonunuzla doğrudan terminal içinde konuşarak yazın veya yerel ses dosyalarını imlecin bulunduğu konuma ekleyin:
+
+![SiopeChat canlı sesli dikte, ses tonuna duyarlı dalga göstergesi ve /voice komutları](assets/voice-dictation.gif)
+
+- **Kısayollar (`Ctrl+H`, `Enter`, `Esc`):** `Ctrl+H` ile ses tonuna duyarlı canlı dalga göstergesi eşliğinde dikteyi başlatıp bitirin. `Enter` kaydı sonlandırıp önceki yazılan metne dokunmadan metni doğrudan **imlecin bulunduğu yere** ekler; `Esc` işlemi hemen iptal eder.
+- **`/voice` (parametresiz ve tek seferlik parametreli):** Parametresiz `/voice`, kayıtlı varsayılanlarınızı kullanır (`auto` modunda odaklanılan paneldeki sohbetin hesabını otomatik izler). `/voice [sağlayıcı|hesap] -lang:[dil]` sözdizimiyle (ör. `/voice gemini -lang:tr` veya `/voice -lang:en`) yalnızca o kayıt için sağlayıcı/hesap ve dil geçersiz kılınabilir.
+- **Varsayılanları görme ve değiştirme (`/voice-provider`, `/voice-lang`):** İki komut da varsayılan olarak `auto` gelir. Parametresiz çağrıldıklarında aktif varsayılanı bildirim olarak gösterir; `/voice-provider <auto|hesap>` *(belirli bir hesabı sabitler veya aktif sohbeti izleyen `auto` moduna döner)* ve `/voice-lang <auto|dil>` ile kalıcı varsayılanları güncelleyebilirsiniz.
+- **Ses dosyası çözümü (`/voice-file`):** `/voice-file <yol> [sağlayıcı|hesap] -lang:[dil]` komutuyla yerel ses dosyalarını (`wav`, `mp3`, `ogg`, `webm` vb.) yazıya döküp imleç konumuna aktarın.
+
+---
+
 ### Projeler, `@` Bağlam Etiketleri, Hazır Prompt’lar ve Sohbet Yaşam Döngüsü
 
 Uzun soluklu çalışmalarınızı projeler, yeniden kullanılabilir bağlam referansları, arşiv araması ve esnek sohbet araçlarıyla düzenli tutun:
@@ -83,7 +96,6 @@ SiopeChat’i kendi terminal estetiğinize ve alışkanlıklarınıza göre sani
 - **9 yerleşik tema (`/theme`):** Varsayılan `amethyst` ile birlikte `amethyst-clear` (şeffaf terminal arka planı), `amethyst-obsidian`, `amber`, `cyber`, `neon`, `original`, `serika` ve `sunset`. Kendi hex JSON tema paketlerinizi `<config_dir>/themes` klasörüne ekleyerek arayüzü genişletebilirsiniz.
 - **24 dil desteği (`/lang`):** **Türkçe** (`tr`), **Azərbaycanca** (`az`), **Türkmençe** (`tk`), **English** (`en`), **Русский** (`ru`), **简体中文** (`zh`), **繁體中文** (`zh-tw`), **Español** (`es`), **Deutsch** (`de`), **Français** (`fr`), **Português** (`pt`), **日本語** (`ja`), **한국어** (`ko`), **Italiano** (`it`), **Polski** (`pl`), **Українська** (`uk`), **Bahasa Indonesia** (`id`), **Nederlands** (`nl`), **Tiếng Việt** (`vi`), **Svenska** (`sv`), **Čeština** (`cs`), **Română** (`ro`), **Magyar** (`hu`) ve **Suomi** (`fi`). İlk açılışta işletim sisteminizin dilini otomatik algılar; `<config_dir>/lang` altına kendi JSON dil paketinizi de ekleyebilirsiniz.
 - **Esnek klavye kısayolları (`/shortcut-edit`):** Sistem kilitli kısayollar dışındaki tüm eylemleri dilediğiniz tuş kombinasyonuna atayın, `/shortcut-reset` ile varsayılanlara dönün.
-- **Sesli dikte ve ses dosyası çözümü (`Ctrl+H` / `/voice`):** `Ctrl+H` ile ses tonuna duyarlı canlı dalga göstergesi eşliğinde konuşarak yazın (`Enter` mevcut metne dokunmadan doğrudan imlecin olduğu yere ekler, `Esc` iptal eder) veya `/voice-file <yol>` ile ses dosyalarını metne dönüştürün. Hem `/voice-provider` *(belirli bir hesabı veya aktif sohbeti izleyen `auto` modunu seçer)* hem `/voice-lang` varsayılan olarak `auto` gelir.
 
 ---
 
@@ -165,9 +177,9 @@ SiopeChat her açılışta arka planda PyPI üzerinden yeni sürüm kontrolü ya
 - Karşılama ekranındaki sürüm numarasının yanında **`!new vX.Y.Z`** göstergesi belirir.
 - Aktif dilinizde bildirim gösterilir.
 
-İstediğiniz zaman uygulama içinden `/update` çalıştırarak mevcut sürümünüzü, son sürümü, algılanan kurulum yöntemini (`SIOPECHAT_INSTALL_METHOD` veya otomatik tespit) ve yükseltme komutunu görebilirsiniz:
+İstediğiniz zaman `/update` çalıştırarak yeni sürümü denetleyip otomatik yükseltme başlatabilir (`uv tool`, `pipx`, POSIX `pip`) veya harici paket yöneticisi yükseltme komutunuzu görebilirsiniz *(sürüm notları için `/news`)*:
 
-- **`uv tool` / `pipx` / `pip` (Linux ve macOS):** Uygulama içinden `/update apply` çalıştırın *(veya `uv tool upgrade siopechat` / `pipx upgrade siopechat` / `python -m pip install -U siopechat`)*.
+- **`uv tool` / `pipx` / `pip` (Linux ve macOS):** Uygulama içinden `/update` çalıştırın *(veya `uv tool upgrade siopechat` / `pipx upgrade siopechat` / `python -m pip install -U siopechat`)*.
 - **Homebrew (macOS ve Linux):** `brew upgrade siopechat`
 - **Windows (`winget` / `.msi`):** `winget upgrade TahsinCr.SiopeChat` ya da [Son sürüm][releases] sayfasından güncel `.msi` paketini kurun.
 
