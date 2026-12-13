@@ -108,9 +108,7 @@ class PickerController:
         app._input_seq += 1
         self.cancel_picker_task()
         app._dismissed_ac_text = None
-        app.composer.load_text("")
-        app.composer.accepted_tag_raws.clear()
-        app.composer.sync_height()
+        app.composer.reset_input()
         app.composer_sigil.refresh()
         app.picker.show_model(None)
 

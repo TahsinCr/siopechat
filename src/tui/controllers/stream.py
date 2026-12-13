@@ -67,9 +67,7 @@ class StreamController:
         pane.ephemeral_card = None
 
         atoms = app.composer.current_atoms()
-        app.composer.load_text("")
-        app.composer.accepted_tag_raws.clear()
-        app.composer.sync_height()
+        app.composer.reset_input()
         app.composer_sigil.refresh()
 
         stripped = raw_text.strip()

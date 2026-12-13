@@ -39,6 +39,33 @@ def _tone_bar_style(theme: Theme, level: float, tone: float):  # type: ignore[no
     return rich_style(theme.accent_dim)
 
 
+def _tail_fit(text: str, max_cols: int) -> str:
+    """Keep a single-line tail of `text` fitting within `max_cols` terminal cells."""
+    clean = " ".join(text.splitlines()).strip()
+    if cell_len(clean) <= max_cols:
+        return clean
+    if max_cols <= 1:
+        return clean[-1:] if max_cols == 1 else ""
+    acc: list[str] = []
+    used = 1
+    for ch in reversed(clean):
+        w = cell_len(ch)
+        if used + w > max_cols:
+            break
+        acc.append(ch)
+        used += w
+    return "…" + "".join(reversed(acc))
+
+
+def _append_right_hint(line: Text, *, width: int, right: str, style: object) -> None:
+    gap = width - line.cell_len - cell_len(right)
+    if gap >= 2:
+        line.append(" " * gap)
+        line.append(right, style=style)  # type: ignore[arg-type]
+    else:
+        line.append(f"   {right.strip()}", style=style)  # type: ignore[arg-type]
+
+
 def _resolve_provider_key(state: PaneState) -> str:
     if state.provider:
         return state.provider.strip().lower()
@@ -75,7 +102,7 @@ class StreamingBarWidget(Static):
             theme = self._app_theme
             lang = self._lang
             bars_sig = tuple(
-                (min(7, int(lvl * 7.99)), int(tone * 4.99)) for lvl, tone in voice.bars[-14:]
+                (min(7, int(lvl * 7.99)), int(tone * 4.99)) for lvl, tone in voice.bars
             )
             elapsed_sec = int(voice.elapsed_seconds)
             pulse = (frame_idx // 3) % 2 if voice.state == "recording" else 0
@@ -128,15 +155,12 @@ class StreamingBarWidget(Static):
                     f"{_format_voice_duration(voice.elapsed_seconds)} ",
                     style=rich_style(theme.warn if near_limit else theme.text),
                 )
-                for lvl, tone in voice.bars[-14:]:
+                for lvl, tone in voice.bars:
                     idx = max(0, min(7, int(lvl * 7.99)))
                     line.append(_VOICE_GLYPHS[idx], style=_tone_bar_style(theme, lvl, tone))
                 line.append(" ")
-                status_text = (
-                    voice.partial_text.strip()
-                    if voice.partial_text.strip()
-                    else lang.t("voice_listening")
-                )
+                partial = voice.partial_text.strip()
+                status_text = partial if partial else lang.t("voice_listening")
                 right = f"{lang.t('voice_hint_recording')}  "
             elif voice.state == "starting":
                 status_text = lang.t("voice_starting")
@@ -149,8 +173,7 @@ class StreamingBarWidget(Static):
                 right = f"{lang.t('voice_hint_transcribing')}  "
 
             max_status_cols = max(8, width - line.cell_len - cell_len(right) - 2)
-            if cell_len(status_text) > max_status_cols:
-                status_text = "…" + status_text[-(max(1, max_status_cols - 1)) :]
+            status_text = _tail_fit(status_text, max_status_cols)
             line.append(
                 status_text,
                 style=rich_style(
@@ -159,12 +182,7 @@ class StreamingBarWidget(Static):
                     else theme.accent
                 ),
             )
-            gap = width - line.cell_len - cell_len(right)
-            if gap >= 2:
-                line.append(" " * gap)
-                line.append(right, style=rich_style(theme.text_muted))
-            else:
-                line.append(f"   {right.strip()}", style=rich_style(theme.text_muted))
+            _append_right_hint(line, width=width, right=right, style=rich_style(theme.text_muted))
             self.update(line)
             return
 
@@ -214,13 +232,12 @@ class StreamingBarWidget(Static):
                 line.append(
                     f" {sparkline(state.live_spark, width=8)}", style=rich_style(theme.accent_dim)
                 )
-        right = f"{lang.t('esc_stop')}  "
-        gap = width - line.cell_len - cell_len(right)
-        if gap >= 2:
-            line.append(" " * gap)
-            line.append(right, style=rich_style(theme.text_muted))
-        else:
-            line.append(f"   {lang.t('esc_stop')}", style=rich_style(theme.text_muted))
+        _append_right_hint(
+            line,
+            width=width,
+            right=f"{lang.t('esc_stop')}  ",
+            style=rich_style(theme.text_muted),
+        )
         self.update(line)
 
 

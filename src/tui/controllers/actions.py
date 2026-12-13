@@ -414,8 +414,7 @@ class ActionsController:
             app.sync_ui()
             return True
         if pane.cancel_edit():
-            app.composer.load_text("")
-            app.composer.sync_height()
+            app.composer.reset_input(clear_tags=False)
             app.composer_sigil.refresh()
             app.sync_ui()
             app.notify_toast(app.lang.t("toast_edit_cancelled"))

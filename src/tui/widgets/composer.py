@@ -292,30 +292,32 @@ class ComposerWidget(TextArea):
         for u_start, u_end in find_urls(text):
             self._span_to_row_ranges(u_start, u_end, "link", row_spans)
 
-    def paste_text(self, text: str) -> None:
-        """Insert normalized clipboard text cleanly at the current cursor or selection."""
+    def _insert_normalized(self, text: str, start: tuple[int, int], end: tuple[int, int]) -> None:
         if self.read_only or not text:
             return
         clean = text.replace("\r\n", "\n").replace("\r", "\n")
         if not clean:
             return
-        if result := self._replace_via_keyboard(clean, *self.selection):
+        if result := self._replace_via_keyboard(clean, start, end):
             self.move_cursor(result.end_location)
         self.sync_height()
         self._rebuild_highlights()
 
+    def paste_text(self, text: str) -> None:
+        """Insert normalized clipboard text cleanly at the current cursor or selection."""
+        self._insert_normalized(text, *self.selection)
+
     def insert_at_cursor(self, text: str) -> None:
         """Insert normalized text strictly at the current cursor location without altering existing text."""
-        if self.read_only or not text:
-            return
-        clean = text.replace("\r\n", "\n").replace("\r", "\n")
-        if not clean:
-            return
         loc = self.cursor_location
-        if result := self._replace_via_keyboard(clean, loc, loc):
-            self.move_cursor(result.end_location)
+        self._insert_normalized(text, loc, loc)
+
+    def reset_input(self, *, clear_tags: bool = True) -> None:
+        """Clear composer content, optional tag metadata, and shrink height cleanly to 1 row."""
+        self.load_text("")
+        if clear_tags:
+            self.accepted_tag_raws.clear()
         self.sync_height()
-        self._rebuild_highlights()
 
     async def _on_paste(self, event: events.Paste) -> None:
         if self.read_only:
