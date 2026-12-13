@@ -8,14 +8,22 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-12-14
+
 ### Changed
 
 - Rank only matching file suggestions and scan directories off the UI thread so large directories leave the composer responsive.
+- Refactor audio capture and voice session/UI helpers for lower overhead and zero duplicate logic: avoid per-frame slice copies in `analyze_pcm16_frame()`, unify FFmpeg fallback command construction via `_ffmpeg_cmd()`, consolidate capture teardown and account ambiguity matching (`_pick_match()`), share `ComposerWidget._insert_normalized()` / `reset_input()`, fit streaming-bar partial transcripts accurately by terminal cell width (`_tail_fit()` / `_append_right_hint()`), and deduplicate voice autocomplete option builders via `_voice_account_options()`.
+- Update `siopechat.rb`, `PKGBUILD`, and `winget.yaml` SHA256 checksums for `v2.5.0` and bump manifests to `2.5.1`.
 
 ### Fixed
 
+- Prevent `#composer-top-rule`, `#composer-sigil`, `#composer-bottom-rule`, and initial chrome from intermittently disappearing on startup by isolating `LinuxDriver` ANSI output onto a private duplicated `stderr` file descriptor (immune to PortAudio/`sounddevice._initialize()` redirecting `fd 2` to `/dev/null`) and pre-warming `sounddevice` concurrently with `SiopeBackend.open()` before entering the alternate screen (`src/bootstrap.py`).
+- Stream live partial transcription events in `VoiceController` as soon as `session.__aenter__()` finishes, refresh `StreamingBarWidget` immediately on live `partial_text` changes, and surface mid-recording downlink errors cleanly instead of waiting for `Enter`.
+- Keep voice commands responsive during microphone setup and file transcription: coordinate capture/session cancellation with revision guards so cancelled dictation cannot restart capture or insert a late transcript, and release failed microphone streams before retrying.
 - Keep a delayed catalog refresh from replacing suggestions for newer composer input.
-- Keep voice commands responsive during microphone setup and file transcription. Cancelled dictation cannot restart capture or insert a late transcript, and failed microphone opens release their streams before retrying.
+- Handle Python 3.10 `asyncio.TimeoutError` cleanly during `/update` subprocess execution and clear `_update_task` once finished.
+- Expand `tests/test_voice.py` and `tests/test_composer_and_tags.py` to cover real POSIX PTY `fd 2` redirection immunity, immediate partial streaming and downlink error surfacing, cancellation/late-transcript races, and non-blocking filesystem completion.
 
 ## [2.5.0] - 2026-12-13
 
