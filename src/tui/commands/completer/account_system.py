@@ -403,10 +403,29 @@ async def _complete_voice_lang_values(ctx: ArgCtx, *, flag_prefix: str = "") -> 
     return items
 
 
+async def _voice_account_options(
+    ctx: ArgCtx,
+    *,
+    active_key: str | None,
+) -> list[PickerOption]:
+    accs = eligible_voice_accounts(await ctx.app.completion_cache.get_accounts(ctx.app.backend))
+    return [
+        PickerOption(
+            id=a.key,
+            label=a.key,
+            detail=a.label or a.provider,
+            provider=a.provider,
+            active=(a.key == active_key),
+            payload=ctx.payload(a.key),
+        )
+        for a in accs
+        if not ctx.q or ctx.q in a.key.lower() or ctx.q in (a.label or "").lower()
+    ]
+
+
 async def _complete_voice_provider(ctx: ArgCtx) -> PickerModel | None:
     if ctx.arg_index != 0:
         return None
-    accs = eligible_voice_accounts(await ctx.app.completion_cache.get_accounts(ctx.app.backend))
     cfg = ctx.app.backend.settings.get()
     configured = get_voice_account_setting(cfg.extra)
     items: list[PickerOption] = []
@@ -420,18 +439,7 @@ async def _complete_voice_provider(ctx: ArgCtx) -> PickerModel | None:
                 payload=ctx.payload("auto"),
             )
         )
-    for a in accs:
-        if not ctx.q or ctx.q in a.key.lower() or ctx.q in (a.label or "").lower():
-            items.append(
-                PickerOption(
-                    id=a.key,
-                    label=a.key,
-                    detail=a.label or a.provider,
-                    provider=a.provider,
-                    active=(configured == a.key),
-                    payload=ctx.payload(a.key),
-                )
-            )
+    items.extend(await _voice_account_options(ctx, active_key=configured))
     return ctx.make_picker("/voice-provider default STT account", items, limit=None)
 
 
@@ -450,20 +458,7 @@ async def _complete_voice(ctx: ArgCtx) -> PickerModel | None:
     if len(parsed.positional) >= 1:
         items = await _complete_voice_lang_values(ctx, flag_prefix="-lang:")
         return ctx.make_picker("/voice optional -lang:<code>", items, limit=12)
-    accs = eligible_voice_accounts(await ctx.app.completion_cache.get_accounts(ctx.app.backend))
-    items: list[PickerOption] = []
-    for a in accs:
-        if not ctx.q or ctx.q in a.key.lower() or ctx.q in (a.label or "").lower():
-            items.append(
-                PickerOption(
-                    id=a.key,
-                    label=a.key,
-                    detail=a.label or a.provider,
-                    provider=a.provider,
-                    active=(a.key == ctx.pane.account_key),
-                    payload=ctx.payload(a.key),
-                )
-            )
+    items = await _voice_account_options(ctx, active_key=ctx.pane.account_key)
     if not ctx.q or "-lang:".startswith(ctx.q):
         items.append(
             PickerOption(
@@ -485,19 +480,7 @@ async def _complete_voice_file(ctx: ArgCtx) -> PickerModel | None:
     if pos_idx == 0:
         return path_picker(ctx, title="/voice-file audio path")
     if pos_idx == 1:
-        accs = eligible_voice_accounts(await ctx.app.completion_cache.get_accounts(ctx.app.backend))
-        items = [
-            PickerOption(
-                id=a.key,
-                label=a.key,
-                detail=a.label or a.provider,
-                provider=a.provider,
-                active=(a.key == ctx.pane.account_key),
-                payload=ctx.payload(a.key),
-            )
-            for a in accs
-            if not ctx.q or ctx.q in a.key.lower() or ctx.q in (a.label or "").lower()
-        ]
+        items = await _voice_account_options(ctx, active_key=ctx.pane.account_key)
         return ctx.make_picker("/voice-file optional STT account", items, limit=None)
     return None
 

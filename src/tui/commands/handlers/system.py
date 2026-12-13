@@ -449,10 +449,20 @@ async def _h_update(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str])
                     proc.kill()
                 with contextlib.suppress(Exception):
                     await asyncio.wait_for(proc.wait(), timeout=5.0)
-            detail = "timed out after 120s" if isinstance(exc, TimeoutError) else str(exc)
+            detail = (
+                "timed out after 120s"
+                if isinstance(exc, (asyncio.TimeoutError, TimeoutError))
+                else (str(exc) or type(exc).__name__)
+            )
             app.notify_toast(app.lang.t("update_failed", error=detail), ttl=6.0)
 
-    app._update_task = app._spawn_bg(_run_update())
+    async def _run_and_clear() -> None:
+        try:
+            await _run_update()
+        finally:
+            app._update_task = None
+
+    app._update_task = app._spawn_bg(_run_and_clear())
 
 
 async def _h_tag_add(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
