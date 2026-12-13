@@ -4,19 +4,21 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
 import shutil
 import sys
 from bisect import bisect_right
 from typing import Any, Literal
 
 from siopechat_backend import MessageRecord, SiopeBackend
-from textual import events
+from textual import constants, events
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal
+from textual.driver import Driver
 from textual.widgets import Static
 
 from . import __version__
-from .audio import VoiceController, warmup_sounddevice
+from .audio import VoiceController, is_sounddevice_warm, warmup_sounddevice
 from .commands.completer import CompletionCache
 from .commands.handlers.system import open_news_card
 from .controllers import (
@@ -46,10 +48,57 @@ from .widgets.workspace import WorkspaceGrid
 _SPINNER = ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
 
 
+def _make_isolated_linux_driver_class() -> type[Driver]:
+    """LinuxDriver subclass using a private dup of stderr so fd 2 redirects cannot mute TUI output."""
+    from textual.drivers.linux_driver import LinuxDriver
+
+    class _IsolatedStderrLinuxDriver(LinuxDriver):
+        def __init__(
+            self,
+            app: App[Any],
+            *,
+            debug: bool = False,
+            mouse: bool = True,
+            size: tuple[int, int] | None = None,
+        ) -> None:
+            super().__init__(app, debug=debug, mouse=mouse, size=size)
+            self._dup_file: Any = None
+            orig = self._file
+            try:
+                fd = orig.fileno() if orig is not None else -1
+            except Exception:
+                fd = -1
+            if fd >= 0:
+                try:
+                    dup_fd = os.dup(fd)
+                    enc = getattr(orig, "encoding", None) or "utf-8"
+                    errs = getattr(orig, "errors", None) or "replace"
+                    self._dup_file = os.fdopen(dup_fd, "w", encoding=enc, errors=errs, closefd=True)
+                    self._file = self._dup_file
+                except OSError:
+                    self._dup_file = None
+
+        def close(self) -> None:
+            try:
+                super().close()
+            finally:
+                dup_file, self._dup_file = self._dup_file, None
+                if dup_file is not None:
+                    with contextlib.suppress(Exception):
+                        dup_file.close()
+
+    return _IsolatedStderrLinuxDriver
+
+
 class SiopeApp(App[None]):
     """Zero-popup, Textual split-pane workspace powered cleanly by SiopeBackend."""
 
     ENABLE_COMMAND_PALETTE = False
+
+    def get_driver_class(self) -> type[Driver]:
+        if constants.DRIVER is None and sys.platform != "win32":
+            return _make_isolated_linux_driver_class()
+        return super().get_driver_class()
 
     def __init__(self, backend: SiopeBackend) -> None:
         App.__init__(self, ansi_color=True)
@@ -227,7 +276,8 @@ class SiopeApp(App[None]):
         self._tick_timer = self.set_interval(0.06, self._on_animation_tick)
         self._event_sub = await self.backend.events.subscribe(self.session.handle_backend_event)
         self._spawn_bg(self._startup_catalogs_and_sync())
-        self._spawn_bg(asyncio.to_thread(warmup_sounddevice))
+        if not is_sounddevice_warm():
+            self._spawn_bg(asyncio.to_thread(warmup_sounddevice))
 
     # ------------------------------------------------------------------
     # Thin delegation helpers preserving public/test method signatures

@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import os
 from collections.abc import Sequence
 
 from siopechat_backend import SiopeBackend
 
 from tui.app import SiopeApp
+from tui.audio import warmup_sounddevice
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -27,9 +29,18 @@ def build_parser() -> argparse.ArgumentParser:
 
 async def run_tui(root: str | None = None, *, prepare_accounts: bool = False) -> int:
     """Open SiopeBackend cleanly and run the Textual application."""
-    async with SiopeBackend.open(root=root, prepare_accounts=prepare_accounts) as backend:
-        app = SiopeApp(backend)
-        await app.run_async()
+    warmup_task = asyncio.create_task(asyncio.to_thread(warmup_sounddevice))
+    try:
+        async with SiopeBackend.open(root=root, prepare_accounts=prepare_accounts) as backend:
+            with contextlib.suppress(Exception):
+                await warmup_task
+            app = SiopeApp(backend)
+            await app.run_async()
+    finally:
+        if not warmup_task.done():
+            warmup_task.cancel()
+            with contextlib.suppress(BaseException):
+                await warmup_task
     return 0
 
 

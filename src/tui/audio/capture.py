@@ -55,10 +55,11 @@ def analyze_pcm16_frame(pcm: bytes) -> tuple[float, float]:
     if n <= 0:
         return (0.0, 0.0)
 
-    prev = samples[0]
+    it = iter(samples)
+    prev = next(it)
     sum_sq = prev * prev
     crossings = 0
-    for s in samples[1:]:
+    for s in it:
         sum_sq += s * s
         if (prev < 0 <= s) or (prev >= 0 > s):
             crossings += 1
@@ -106,13 +107,18 @@ def resample_pcm16_mono(
     out_len = max(1, int(round(n * dst_rate / src_rate)))
     ratio = (n - 1) / max(1, out_len - 1) if out_len > 1 else 0.0
     out = array("h")
+    append = out.append
     for idx in range(out_len):
         pos = idx * ratio
         lo = int(pos)
-        hi = min(lo + 1, n - 1)
+        hi = lo + 1 if lo + 1 < n else n - 1
         frac = pos - lo
         val = int(round(mono[lo] * (1.0 - frac) + mono[hi] * frac))
-        out.append(max(-32768, min(32767, val)))
+        if val < -32768:
+            val = -32768
+        elif val > 32767:
+            val = 32767
+        append(val)
 
     if sys.byteorder == "big":
         out.byteswap()
@@ -302,6 +308,26 @@ class SoundDeviceCapture:
             yield item
 
 
+def _ffmpeg_cmd(input_format: str, input_device: str) -> list[str]:
+    return [
+        "ffmpeg",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-f",
+        input_format,
+        "-i",
+        input_device,
+        "-f",
+        "s16le",
+        "-ar",
+        str(TARGET_SAMPLE_RATE),
+        "-ac",
+        str(TARGET_CHANNELS),
+        "-",
+    ]
+
+
 def _subprocess_candidates(
     *,
     platform: str | None = None,
@@ -357,76 +383,13 @@ def _subprocess_candidates(
                 )
             )
         if which("ffmpeg"):
-            out.append(
-                (
-                    "ffmpeg",
-                    [
-                        "ffmpeg",
-                        "-hide_banner",
-                        "-loglevel",
-                        "error",
-                        "-f",
-                        "pulse",
-                        "-i",
-                        "default",
-                        "-f",
-                        "s16le",
-                        "-ar",
-                        str(TARGET_SAMPLE_RATE),
-                        "-ac",
-                        str(TARGET_CHANNELS),
-                        "-",
-                    ],
-                )
-            )
+            out.append(("ffmpeg", _ffmpeg_cmd("pulse", "default")))
     elif plat == "darwin":
         if which("ffmpeg"):
-            out.append(
-                (
-                    "ffmpeg",
-                    [
-                        "ffmpeg",
-                        "-hide_banner",
-                        "-loglevel",
-                        "error",
-                        "-f",
-                        "avfoundation",
-                        "-i",
-                        ":0",
-                        "-f",
-                        "s16le",
-                        "-ar",
-                        str(TARGET_SAMPLE_RATE),
-                        "-ac",
-                        str(TARGET_CHANNELS),
-                        "-",
-                    ],
-                )
-            )
+            out.append(("ffmpeg", _ffmpeg_cmd("avfoundation", ":0")))
     elif plat == "win32":
         if which("ffmpeg"):
-            out.append(
-                (
-                    "ffmpeg",
-                    [
-                        "ffmpeg",
-                        "-hide_banner",
-                        "-loglevel",
-                        "error",
-                        "-f",
-                        "dshow",
-                        "-i",
-                        "audio=default",
-                        "-f",
-                        "s16le",
-                        "-ar",
-                        str(TARGET_SAMPLE_RATE),
-                        "-ac",
-                        str(TARGET_CHANNELS),
-                        "-",
-                    ],
-                )
-            )
+            out.append(("ffmpeg", _ffmpeg_cmd("dshow", "audio=default")))
 
     if which("rec"):
         out.append(
@@ -514,6 +477,9 @@ class SubprocessCapture:
             yield data
 
 
+_sounddevice_warmed = False
+
+
 def _has_sounddevice_module() -> bool:
     global _portaudio_spec_present
     if _portaudio_spec_present is None:
@@ -521,15 +487,26 @@ def _has_sounddevice_module() -> bool:
     return _portaudio_spec_present
 
 
+def is_sounddevice_warm() -> bool:
+    """Return True if sounddevice warmup has already completed (or is already imported)."""
+    return _sounddevice_warmed or "sounddevice" in sys.modules
+
+
 def warmup_sounddevice() -> None:
-    """Pre-import `sounddevice` in the background so the first `/voice` press has zero import lag."""
-    global _portaudio_spec_present, _portaudio_usable
+    """Pre-import `sounddevice` so the first `/voice` press has zero PortAudio init lag."""
+    global _portaudio_usable, _sounddevice_warmed
+    if is_sounddevice_warm():
+        _sounddevice_warmed = True
+        return
     if not _has_sounddevice_module():
+        _sounddevice_warmed = True
         return
     try:
         import sounddevice  # noqa: F401
     except Exception:
         _portaudio_usable = False
+    finally:
+        _sounddevice_warmed = True
 
 
 def create_capture() -> AudioCaptureBackend:
@@ -560,5 +537,7 @@ __all__ = [
     "SubprocessCapture",
     "analyze_pcm16_frame",
     "create_capture",
+    "is_sounddevice_warm",
     "resample_pcm16_mono",
+    "warmup_sounddevice",
 ]

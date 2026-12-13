@@ -14,6 +14,7 @@ from .capture import (
     SubprocessCapture,
     analyze_pcm16_frame,
     create_capture,
+    is_sounddevice_warm,
     resample_pcm16_mono,
     warmup_sounddevice,
 )
@@ -55,6 +56,7 @@ __all__ = [
     "eligible_voice_accounts",
     "get_voice_account_setting",
     "get_voice_language_setting",
+    "is_sounddevice_warm",
     "match_voice_account",
     "normalize_voice_language",
     "resample_pcm16_mono",
