@@ -26,7 +26,7 @@ from ..markdown import (
 )
 from ..markdown.inline import _wrap_plain
 from ..mascot import MascotRenderer
-from ..state import PaneState
+from ..state import EphemeralCard, PaneState
 from ..theme import Theme, rich_style
 from .chat_renderer import (
     TurnCache,
@@ -329,6 +329,7 @@ class ChatPaneView(Vertical):
         self._last_msg_count: int = 0
         self._last_turn_offsets: list[int] = []
         self._last_selected_turn_index: int | None = None
+        self._last_card: EphemeralCard | None = None
         self._target_size: tuple[int, int] | None = None
         self._has_left_border: bool = False
         self._has_top_border: bool = False
@@ -408,6 +409,7 @@ class ChatPaneView(Vertical):
         self._stream_prefix_sig = None
         self._defer_uncached_turns = False
         self._cache_chat_id = chat_id
+        self._last_card = None
         self._follow_bottom = True
 
     def layout_metrics(self, *, multi_pane: bool) -> tuple[int, int, int, int]:
@@ -803,9 +805,13 @@ class ChatPaneView(Vertical):
                 self._turn_cache[cache_key] = (u_msg, ai_msgs, indented)
             all_lines.extend(indented)
 
+        card_start_y = len(all_lines)
+        card_opened = card is not None and card is not self._last_card
+        self._last_card = card
         if card is not None:
             if turns:
                 all_lines.append(Text(""))
+                card_start_y = len(all_lines)
             card_lines = render_ephemeral_card_lines(
                 card.title,
                 card.body,
@@ -881,6 +887,9 @@ class ChatPaneView(Vertical):
             if card is not None and not turns:
                 self._scroller.scroll_home(animate=False, immediate=True)
                 self.call_after_refresh(self._scroller.scroll_home, animate=False, immediate=True)
+            elif card_opened and turns:
+                self._scroll_to_programmatic(card_start_y)
+                self.call_after_refresh(self._scroll_to_programmatic, card_start_y)
             elif state.selected_turn_index is not None and 0 <= state.selected_turn_index < len(
                 turn_offsets
             ):

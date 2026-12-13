@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import importlib.resources
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ... import __version__
@@ -134,6 +136,37 @@ async def _h_help(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) ->
             title="SiopeChat Actions (/help)", body=format_help_overview(app), kind="help"
         )
     app.sync_ui()
+
+
+def load_changelog_markdown() -> str | None:
+    """Load English CHANGELOG.md from workspace root or packaged tui.assets."""
+    repo_changelog = Path(__file__).resolve().parents[4] / "CHANGELOG.md"
+    if repo_changelog.is_file():
+        return repo_changelog.read_text(encoding="utf-8")
+    with contextlib.suppress(Exception):
+        asset = importlib.resources.files("tui.assets").joinpath("CHANGELOG.md")
+        if asset.is_file():
+            return asset.read_text(encoding="utf-8")
+    return None
+
+
+def open_news_card(app: SiopeApp, pane: PaneState) -> bool:
+    """Display CHANGELOG.md in an ephemeral Markdown card matching /help."""
+    content = load_changelog_markdown()
+    if not content:
+        app.notify_toast(app.lang.t("news_not_found"))
+        return False
+    pane.ephemeral_card = EphemeralCard(
+        title=app.lang.t("news_card_title"),
+        body=content,
+        kind="help",
+    )
+    return True
+
+
+async def _h_news(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    if open_news_card(app, pane):
+        app.sync_ui()
 
 
 async def _h_quit(app: SiopeApp, _pane: PaneState, _cmd: str, _args: list[str]) -> None:
@@ -328,36 +361,72 @@ async def _h_chat_sync(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[st
     app.notify_toast("Syncing active chat in background…")
 
 
-async def _h_update(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    apply_now = bool(args and args[0].strip().lower() == "apply")
-    info = await app.backend.updater.check_update("siopechat", current_version=__version__)
-    if info.error:
-        app.notify_toast(f"Update check failed: {info.error}")
+def _build_upgrade_argv(install_method: str) -> list[str]:
+    if install_method == "uv_tool":
+        return ["uv", "tool", "upgrade", "siopechat"]
+    if install_method == "pipx":
+        return ["pipx", "upgrade", "siopechat"]
+    return [sys.executable, "-m", "pip", "install", "-U", "siopechat"]
+
+
+def _format_manual_update_card(info: object, release_url: str) -> str:
+    upgrade_cmd = getattr(info, "upgrade_command", None)
+    lines = [
+        f"- **Current version:** `{getattr(info, 'current_version', __version__)}`",
+        f"- **Latest version:** `{getattr(info, 'latest_version', None) or getattr(info, 'current_version', __version__)}`",
+        f"- **Install method:** `{getattr(info, 'install_method', 'unknown')}`",
+        "- **Status:** Update available (manual upgrade required)",
+        f"- **Upgrade command:** `{upgrade_cmd}`"
+        if upgrade_cmd
+        else f"- **Download:** {release_url}",
+    ]
+    return "\n".join(lines)
+
+
+async def _h_update(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    if app._update_task is not None and not app._update_task.done():
+        app.notify_toast(app.lang.t("update_already_running"))
         return
-    app.available_update_version = (
-        info.latest_version if (info.update_available and info.latest_version) else None
-    )
+    app.notify_toast(app.lang.t("update_checking"), ttl=30.0)
 
-    release_url = info.release_url or "https://github.com/TahsinCr/siopechat/releases/latest"
-    can_auto = app.backend.updater.can_self_upgrade(info.install_method)
+    async def _run_update() -> None:
+        info = await app.backend.updater.check_update("siopechat", current_version=__version__)
+        if info.error:
+            app.notify_toast(app.lang.t("update_check_failed", error=info.error))
+            return
+        app.available_update_version = (
+            info.latest_version if (info.update_available and info.latest_version) else None
+        )
+        app.sync_ui()
 
-    if apply_now:
         if not info.update_available:
-            app.notify_toast(f"Already up to date (v{info.current_version}).")
+            app.notify_toast(app.lang.t("update_up_to_date", version=info.current_version))
             return
-        if not can_auto:
+
+        release_url = info.release_url or "https://github.com/TahsinCr/siopechat/releases/latest"
+        if not app.backend.updater.can_self_upgrade(info.install_method):
             app.notify_toast(
-                f"Auto-upgrade disabled for {info.install_method}: "
-                f"{info.upgrade_command or release_url}"
+                app.lang.t(
+                    "update_manual_required",
+                    method=info.install_method,
+                    command=info.upgrade_command or release_url,
+                ),
+                ttl=8.0,
             )
+            pane.ephemeral_card = EphemeralCard(
+                title="SiopeChat Update",
+                body=_format_manual_update_card(info, release_url),
+                kind="help",
+            )
+            app.sync_ui()
             return
-        if info.install_method == "uv_tool":
-            argv = ["uv", "tool", "upgrade", "siopechat"]
-        elif info.install_method == "pipx":
-            argv = ["pipx", "upgrade", "siopechat"]
-        else:
-            argv = [sys.executable, "-m", "pip", "install", "-U", "siopechat"]
-        app.notify_toast(f"Upgrading siopechat via {info.install_method}…")
+
+        latest = info.latest_version or info.current_version
+        argv = _build_upgrade_argv(info.install_method)
+        app.notify_toast(
+            app.lang.t("update_in_progress", version=latest, method=info.install_method),
+            ttl=125.0,
+        )
         proc: asyncio.subprocess.Process | None = None
         try:
             proc = await asyncio.create_subprocess_exec(
@@ -367,11 +436,13 @@ async def _h_update(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) 
             )
             _stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=120.0)
             if proc.returncode == 0:
-                app.notify_toast(f"Upgraded to v{info.latest_version}. Restart siopechat to apply.")
+                app.available_update_version = None
+                app.sync_ui()
+                app.notify_toast(app.lang.t("update_success", version=latest), ttl=8.0)
             else:
                 err_msg = stderr.decode("utf-8", errors="replace").strip().splitlines()
                 tail = err_msg[-1] if err_msg else f"exit {proc.returncode}"
-                app.notify_toast(f"Upgrade failed: {tail}")
+                app.notify_toast(app.lang.t("update_failed", error=tail), ttl=6.0)
         except Exception as exc:
             if proc is not None and proc.returncode is None:
                 with contextlib.suppress(ProcessLookupError):
@@ -379,32 +450,9 @@ async def _h_update(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) 
                 with contextlib.suppress(Exception):
                     await asyncio.wait_for(proc.wait(), timeout=5.0)
             detail = "timed out after 120s" if isinstance(exc, TimeoutError) else str(exc)
-            app.notify_toast(f"Upgrade failed: {detail}")
-        return
+            app.notify_toast(app.lang.t("update_failed", error=detail), ttl=6.0)
 
-    lines = [
-        f"- **Current version:** `{info.current_version}`",
-        f"- **Latest version:** `{info.latest_version or info.current_version}`",
-        f"- **Install method:** `{info.install_method}`",
-    ]
-    if info.update_available:
-        lines.append("- **Status:** Update available")
-        if info.upgrade_command:
-            lines.append(f"- **Upgrade command:** `{info.upgrade_command}`")
-        else:
-            lines.append(f"- **Download:** {release_url}")
-        if can_auto:
-            lines.append(
-                "\nRun `/update apply` to upgrade automatically, then restart `siopechat`."
-            )
-    else:
-        lines.append("- **Status:** Up to date")
-    pane.ephemeral_card = EphemeralCard(
-        title="SiopeChat Update",
-        body="\n".join(lines),
-        kind="help",
-    )
-    app.sync_ui()
+    app._update_task = app._spawn_bg(_run_update())
 
 
 async def _h_tag_add(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
@@ -455,6 +503,7 @@ async def _h_search(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str])
 
 SYSTEM_HANDLERS = {
     "help": _h_help,
+    "news": _h_news,
     "quit": _h_quit,
     "panel-split": _h_split,
     "panel-split-h": _h_split,

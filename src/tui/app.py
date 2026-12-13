@@ -15,8 +15,10 @@ from textual.app import App, ComposeResult
 from textual.containers import Horizontal
 from textual.widgets import Static
 
+from . import __version__
 from .audio import VoiceController, warmup_sounddevice
 from .commands.completer import CompletionCache
+from .commands.handlers.system import open_news_card
 from .controllers import (
     ActionsController,
     PickerController,
@@ -59,14 +61,29 @@ class SiopeApp(App[None]):
         loaded_theme, theme_err = load_theme(theme_name, extra_dirs=self._theme_dirs)
         extra_cfg = dict(cfg.extra)
         initial_lang = cfg.language or "en"
-        self._pending_lang_init: tuple[str, dict[str, Any]] | None = None
-        if not extra_cfg.get("language_initialized"):
+        was_existing_install = bool(extra_cfg.get("language_initialized"))
+        last_seen_version = extra_cfg.get("last_seen_version")
+        self._show_news_on_startup: bool = (
+            isinstance(last_seen_version, str)
+            and bool(last_seen_version)
+            and last_seen_version != __version__
+        ) or (last_seen_version is None and was_existing_install)
+        extra_dirty = False
+        pending_lang: str | None = None
+        if not was_existing_install:
             if initial_lang == "en":
                 initial_lang = detect_system_locale(
                     available=available_locales(extra_dirs=self._lang_dirs)
                 )
             extra_cfg["language_initialized"] = True
-            self._pending_lang_init = (initial_lang, extra_cfg)
+            pending_lang = initial_lang
+            extra_dirty = True
+        if last_seen_version != __version__:
+            extra_cfg["last_seen_version"] = __version__
+            extra_dirty = True
+        self._pending_startup_settings: tuple[str | None, dict[str, Any]] | None = (
+            (pending_lang, extra_cfg) if extra_dirty else None
+        )
         loaded_lang, lang_err = load_language_checked(initial_lang, extra_dirs=self._lang_dirs)
         self.app_theme: Theme = loaded_theme
         self.lang: LanguageBundle = loaded_lang
@@ -108,6 +125,7 @@ class SiopeApp(App[None]):
         self._picker_task: asyncio.Task[None] | None = None
         self._event_sub: Any = None
         self._sync_bg_task: asyncio.Task[None] | None = None
+        self._update_task: asyncio.Task[None] | None = None
         self._deferred_precompute_tasks: dict[str, asyncio.Task[None]] = {}
         self._layout_lock = asyncio.Lock()
         self._bg_tasks: set[asyncio.Task[None]] = set()
@@ -180,10 +198,13 @@ class SiopeApp(App[None]):
 
     async def on_mount(self) -> None:
         self._apply_stylesheet()
-        if self._pending_lang_init is not None:
-            init_lang, init_extra = self._pending_lang_init
-            self._pending_lang_init = None
-            await self.backend.settings.update(language=init_lang, extra=init_extra)
+        if self._pending_startup_settings is not None:
+            init_lang, init_extra = self._pending_startup_settings
+            self._pending_startup_settings = None
+            if init_lang is not None:
+                await self.backend.settings.update(language=init_lang, extra=init_extra)
+            else:
+                await self.backend.settings.update(extra=init_extra)
         if self._pending_shortcuts_cleanup:
             self._pending_shortcuts_cleanup = False
             await self.persist_shortcuts()
@@ -195,6 +216,9 @@ class SiopeApp(App[None]):
         else:
             await self.session.init_default_pane()
         await self._rebuild_workspace_grid()
+        if self._show_news_on_startup:
+            self._show_news_on_startup = False
+            open_news_card(self, self.workspace.focused)
         self.sync_ui()
         for toast in self._startup_toasts:
             self.notify_toast(toast)
@@ -414,8 +438,8 @@ class SiopeApp(App[None]):
                 self.sidebar.sync_state(self.workspace.focused)
             self._sync_chrome_only()
 
-    def notify_toast(self, message: str) -> None:
-        self.status_bar.set_toast(message)
+    def notify_toast(self, message: str, *, ttl: float = 4.5) -> None:
+        self.status_bar.set_toast(message, ttl=ttl)
         self._sync_chrome_only()
 
     def _pane_for_chat(self, chat_id: str) -> PaneState | None:

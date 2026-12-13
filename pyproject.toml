@@ -66,7 +66,7 @@ packages = [
 [tool.setuptools.package-data]
 "tui.lang" = ["*.json"]
 "tui.themes" = ["*.json"]
-"tui.assets" = ["*.bin", "*.json"]
+"tui.assets" = ["*.bin", "*.json", "*.md"]
 
 [tool.setuptools.dynamic]
 version = {attr = "tui.__version__"}
