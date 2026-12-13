@@ -513,7 +513,9 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIsNotNone(card)
                     assert card is not None
                     self.assertIn("# Changelog", card.body)
-                    self.assertEqual(backend.settings.get().extra.get("last_seen_version"), __version__)
+                    self.assertEqual(
+                        backend.settings.get().extra.get("last_seen_version"), __version__
+                    )
 
             # Next startup with same version stays clean
             async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
