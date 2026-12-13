@@ -188,6 +188,34 @@ class VoiceController:
             return
         await self.start(account_override=account_override, language_override=language_override)
 
+    @staticmethod
+    def _signal_stop_capture(capture: AudioCaptureBackend | None) -> None:
+        if capture is None:
+            return
+        signal_stop = getattr(capture, "signal_stop", None)
+        if callable(signal_stop):
+            with contextlib.suppress(Exception):
+                signal_stop()
+
+    @staticmethod
+    async def _stop_capture_safe(capture: AudioCaptureBackend | None) -> None:
+        if capture is not None:
+            with contextlib.suppress(Exception):
+                await capture.stop()
+
+    def _start_events_if_ready(self, session: ManagedAudioSession) -> None:
+        if (
+            self._session is session
+            and self._events_task is None
+            and self._state in {"starting", "recording", "transcribing"}
+        ):
+            self._events_task = asyncio.create_task(self._pump_events(session))
+
+    async def _fail_from_events(self, session: ManagedAudioSession, exc: Exception) -> None:
+        if self._session is session and self._state in {"starting", "recording"}:
+            await self.cancel(silent=True)
+            self._notify_exception(exc)
+
     async def start(
         self,
         *,
@@ -249,6 +277,13 @@ class VoiceController:
             # buffer initial PCM chunks in a pre-roll queue until the session finishes opening.
             session_task = asyncio.create_task(session.__aenter__())
             self._session_task = session_task
+            session_task.add_done_callback(
+                lambda task: (
+                    self._start_events_if_ready(session)
+                    if not task.cancelled() and task.exception() is None
+                    else None
+                )
+            )
             await capture.start()
         except asyncio.CancelledError:
             await self.cancel(silent=True)
@@ -280,8 +315,7 @@ class VoiceController:
                 return False
             await session_task
             session_ready = True
-            if self._session is session and self._events_task is None:
-                self._events_task = asyncio.create_task(self._pump_events())
+            self._start_events_if_ready(session)
             while pre_roll:
                 await session.send(pre_roll.popleft())
             return True
@@ -311,8 +345,7 @@ class VoiceController:
                 if not session_ready:
                     await session_task
                     session_ready = True
-                    if self._session is session and self._events_task is None:
-                        self._events_task = asyncio.create_task(self._pump_events())
+                    self._start_events_if_ready(session)
                 while pre_roll:
                     await session.send(pre_roll.popleft())
         except asyncio.CancelledError:
@@ -322,20 +355,19 @@ class VoiceController:
                 await self.cancel(silent=True)
                 self._notify_exception(exc)
 
-    async def _pump_events(self) -> None:
-        session = self._session
-        if session is None:
-            return
+    async def _pump_events(self, session: ManagedAudioSession) -> None:
         try:
             async for ev in session.events():
                 if self._session is not session or self._state == "idle":
                     break
-                if ev.text:
+                if ev.text and ev.text != self._partial_text:
                     self._partial_text = ev.text
+                    self.app._sync_chrome_only()
         except asyncio.CancelledError:
             return
-        except Exception:
-            return
+        except Exception as exc:
+            if self._session is session and self._state in {"starting", "recording"}:
+                self.app._spawn_bg(self._fail_from_events(session, exc))
 
     def _insert_transcript(self, text: str, *, provider: str) -> None:
         cleaned = (text or "").strip()
@@ -358,19 +390,10 @@ class VoiceController:
 
         capture = self._capture
         self._capture = None
-        if capture is not None:
-            signal_stop = getattr(capture, "signal_stop", None)
-            if callable(signal_stop):
-                with contextlib.suppress(Exception):
-                    signal_stop()
-
-        async def _stop_capture() -> None:
-            if capture is not None:
-                with contextlib.suppress(Exception):
-                    await capture.stop()
+        self._signal_stop_capture(capture)
 
         # Start driver/thread teardown immediately in parallel with draining and finalizing.
-        stop_task = asyncio.create_task(_stop_capture())
+        stop_task = asyncio.create_task(self._stop_capture_safe(capture))
 
         session_task = self._session_task
         self._session_task = None
@@ -460,19 +483,10 @@ class VoiceController:
         session = self._session
         self._session = None
 
-        if capture is not None:
-            signal_stop = getattr(capture, "signal_stop", None)
-            if callable(signal_stop):
-                with contextlib.suppress(Exception):
-                    signal_stop()
+        self._signal_stop_capture(capture)
         for task in (pump, events_task, session_task, file_task):
             if task is not None and not task.done():
                 task.cancel()
-
-        async def _stop_cap() -> None:
-            if capture is not None:
-                with contextlib.suppress(Exception):
-                    await capture.stop()
 
         async def _cancel_sess() -> None:
             if session is not None:
@@ -481,7 +495,7 @@ class VoiceController:
                 with contextlib.suppress(Exception):
                     await session.__aexit__(None, None, None)
 
-        cleanup_coros: list[Any] = [_stop_cap(), _cancel_sess()]
+        cleanup_coros: list[Any] = [self._stop_capture_safe(capture), _cancel_sess()]
         for task in (pump, events_task, session_task, file_task):
             if task is not None and not task.done():
                 cleanup_coros.append(task)

@@ -74,6 +74,27 @@ def eligible_voice_accounts(accounts: Sequence[AccountInfo]) -> tuple[AccountInf
     )
 
 
+def _pick_match(
+    matches: list[AccountInfo],
+    *,
+    query: str,
+    focused_account_key: str | None,
+) -> AccountInfo | None:
+    if not matches:
+        return None
+    if len(matches) == 1:
+        return matches[0]
+    if focused_account_key:
+        for acc in matches:
+            if acc.key == focused_account_key:
+                return acc
+    raise VoiceRoutingError(
+        "voice_account_ambiguous",
+        target=query,
+        matches=", ".join(acc.key for acc in matches),
+    )
+
+
 def match_voice_account(
     accounts: Sequence[AccountInfo],
     target: str,
@@ -95,33 +116,17 @@ def match_voice_account(
 
     # 2. Exact label match
     label_matches = [acc for acc in pool if (acc.label or "").strip().lower() == q_low]
-    if len(label_matches) == 1:
-        return label_matches[0]
-    if len(label_matches) > 1:
-        if focused_account_key:
-            for acc in label_matches:
-                if acc.key == focused_account_key:
-                    return acc
-        raise VoiceRoutingError(
-            "voice_account_ambiguous",
-            target=query,
-            matches=", ".join(acc.key for acc in label_matches),
-        )
+    if (
+        matched := _pick_match(label_matches, query=query, focused_account_key=focused_account_key)
+    ) is not None:
+        return matched
 
     # 3. Provider name match (e.g., chatgpt, gemini, claude, grok)
     prov_matches = [acc for acc in pool if acc.provider.strip().lower() == q_low]
-    if len(prov_matches) == 1:
-        return prov_matches[0]
-    if len(prov_matches) > 1:
-        if focused_account_key:
-            for acc in prov_matches:
-                if acc.key == focused_account_key:
-                    return acc
-        raise VoiceRoutingError(
-            "voice_account_ambiguous",
-            target=query,
-            matches=", ".join(acc.key for acc in prov_matches),
-        )
+    if (
+        matched := _pick_match(prov_matches, query=query, focused_account_key=focused_account_key)
+    ) is not None:
+        return matched
 
     raise VoiceRoutingError("voice_account_not_found", target=query)
 
@@ -168,12 +173,9 @@ def resolve_voice_target(
         focused_chat_id if (focused_chat_id and chosen.key == focused_account_key) else None
     )
 
-    if override_language is not None:
-        eff_lang = normalize_voice_language(override_language)
-        is_auto_lang = eff_lang is None
-    else:
-        eff_lang = normalize_voice_language(configured_language) if configured_language else None
-        is_auto_lang = eff_lang is None
+    raw_lang = override_language if override_language is not None else configured_language
+    eff_lang = normalize_voice_language(raw_lang) if raw_lang is not None else None
+    is_auto_lang = eff_lang is None
 
     return VoiceResolution(
         account_key=chosen.key,
