@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import sys
 import tempfile
 import unittest
 import wave
@@ -403,3 +404,161 @@ class VoiceUnitAndIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     await app.voice.finish()
                     self.assertFalse(app.voice.is_active)
                     self.assertGreaterEqual(len(sent_chunks), 1)
+
+    async def test_live_partial_events_render_immediately_and_surface_downlink_errors(self) -> None:
+        from webaiprovider import TranscriptionError, TranscriptionEvent
+
+        registry = FakeProviderRegistry()
+        partial_queue: asyncio.Queue[TranscriptionEvent | Exception | None] = asyncio.Queue()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
+                acc = await backend.accounts.add_from_cookies(
+                    WebAIProviderType.GEMINI, {"SAPISID": "tok"}, label="work"
+                )
+                orig_session = registry.created[acc.key].audio.session
+
+                def _streaming_session(**kwargs):
+                    sess = orig_session(**kwargs)
+
+                    async def _events():
+                        while True:
+                            item = await partial_queue.get()
+                            if item is None:
+                                break
+                            if isinstance(item, Exception):
+                                raise item
+                            yield item
+
+                    sess.events = _events
+                    return sess
+
+                registry.created[acc.key].audio.session = _streaming_session
+                app = SiopeApp(backend)
+                app.voice._capture_factory = FakeCaptureBackend
+                async with app.run_test(size=(110, 32)) as pilot:
+                    await pilot.pause()
+                    await app.voice.start()
+                    self.assertTrue(app.voice.is_recording)
+
+                    # Partial events must render in StreamingBarWidget immediately BEFORE finish()
+                    await partial_queue.put(
+                        TranscriptionEvent(type="partial", text="merhaba", delta="merhaba")
+                    )
+                    await asyncio.sleep(0.02)
+                    await pilot.pause()
+                    self.assertIn("merhaba", app.streaming_bar.render().plain)
+
+                    await partial_queue.put(
+                        TranscriptionEvent(type="partial", text="merhaba dünya", delta="dünya")
+                    )
+                    await asyncio.sleep(0.02)
+                    await pilot.pause()
+                    self.assertIn("merhaba dünya", app.streaming_bar.render().plain)
+
+                    # Downlink error during recording must cancel cleanly and toast the error
+                    await partial_queue.put(
+                        TranscriptionError("downlink failed", provider="gemini")
+                    )
+                    await asyncio.sleep(0.05)
+                    await pilot.pause()
+                    self.assertFalse(app.voice.is_active)
+                    self.assertIn("downlink failed", str(app.status_bar._toast))
+
+    @unittest.skipIf(sys.platform == "win32", "requires POSIX pty")
+    def test_pty_initial_frame_survives_fd2_devnull_redirect(self) -> None:
+        import fcntl
+        import os
+        import pty
+        import select
+        import struct
+        import subprocess
+        import sys
+        import termios
+        import time
+
+        if sys.platform == "win32":
+            self.skipTest("POSIX PTY test only")
+
+        script = "\n".join(
+            [
+                "import asyncio, os, sys, tempfile, time",
+                "from unittest.mock import patch",
+                "sys.path.insert(0, '.')",
+                "sys.path.insert(0, 'src')",
+                "from siopechat_backend import SiopeBackend",
+                "from tests.fakes import FakeProviderRegistry",
+                "from tui.app import SiopeApp",
+                "def _dup2_storm():",
+                "    devnull = os.open(os.devnull, os.O_WRONLY)",
+                "    old = os.dup(2)",
+                "    os.dup2(devnull, 2)",
+                "    os.close(devnull)",
+                "    time.sleep(0.35)",
+                "    os.dup2(old, 2)",
+                "    os.close(old)",
+                "async def run():",
+                "    with tempfile.TemporaryDirectory() as tmp:",
+                "        async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:",
+                "            with patch('tui.app.is_sounddevice_warm', return_value=False), patch('tui.app.warmup_sounddevice', side_effect=_dup2_storm):",
+                "                app = SiopeApp(backend)",
+                "                async def stop_soon():",
+                "                    await asyncio.sleep(0.75)",
+                "                    app.exit()",
+                "                asyncio.create_task(stop_soon())",
+                "                await app.run_async()",
+                "asyncio.run(run())",
+            ]
+        )
+
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 32, 120, 0, 0))
+        env = dict(os.environ)
+        env["TERM"] = "xterm-256color"
+        proc = subprocess.Popen(
+            [sys.executable, "-c", script],
+            stdin=slave,
+            stdout=slave,
+            stderr=slave,
+            env=env,
+            start_new_session=True,
+        )
+        os.close(slave)
+
+        chunks: list[bytes] = []
+        os.set_blocking(master, False)
+        deadline = time.monotonic() + 10.0
+        try:
+            while time.monotonic() < deadline:
+                r, _, _ = select.select([master], [], [], 0.1)
+                if master in r:
+                    try:
+                        data = os.read(master, 65536)
+                        if not data:
+                            break
+                        chunks.append(data)
+                    except OSError:
+                        break
+                if proc.poll() is not None:
+                    while True:
+                        try:
+                            data = os.read(master, 65536)
+                            if not data:
+                                break
+                            chunks.append(data)
+                        except OSError:
+                            break
+                    break
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait(timeout=5)
+            os.close(master)
+
+        txt = b"".join(chunks).decode("utf-8", errors="replace")
+        self.assertGreaterEqual(
+            txt.count("─"), 240, f"Missing input rules in PTY output: {len(txt)}B"
+        )
+        self.assertGreaterEqual(
+            txt.count("›"), 1, f"Missing composer sigil in PTY output: {len(txt)}B"
+        )
