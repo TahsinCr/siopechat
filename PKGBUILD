@@ -1,6 +1,6 @@
 # Maintainer: TahsinCr <Tahsincr@outlook.com>
 pkgname=siopechat
-pkgver=2.4.2
+pkgver=2.5.0
 pkgrel=1
 pkgdesc="Textual split-pane terminal workspace for SiopeChat"
 arch=('any')
@@ -9,7 +9,7 @@ license=('GPL-3.0-only')
 depends=('python>=3.10')
 makedepends=('python-pip')
 source=("https://files.pythonhosted.org/packages/source/s/siopechat/siopechat-${pkgver}.tar.gz")
-sha256sums=('24ceb4ae164e5866b385cbcd044ee9c95ab1f0035333fcd8721109c3d60b41be')
+sha256sums=('42d6a381933d5f70bf12f0cd933be3e883677c51ae323cdd22d478bdf6d92828')
 
 package() {
   local venv_dir="/opt/${pkgname}/venv"
