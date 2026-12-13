@@ -20,6 +20,12 @@ TurnCache = dict[
 ]
 
 
+def _msg_cache_token(msg: MessageRecord | None) -> tuple[object, ...]:
+    if msg is None:
+        return (None,)
+    return (getattr(msg, "chat_id", None), getattr(msg, "id", None), id(msg))
+
+
 def build_turn_cache_key(
     idx: int,
     u_msg: MessageRecord | None,
@@ -37,8 +43,8 @@ def build_turn_cache_key(
 ) -> tuple[object, ...]:
     return (
         idx,
-        id(u_msg),
-        tuple(map(id, ai_msgs)),
+        _msg_cache_token(u_msg),
+        tuple(_msg_cache_token(m) for m in ai_msgs),
         col_width,
         left_pad,
         theme_name,
