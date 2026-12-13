@@ -8,6 +8,14 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+### Changed
+
+- Rank only matching file suggestions and scan directories off the UI thread so large directories leave the composer responsive.
+
+### Fixed
+
+- Keep a delayed catalog refresh from replacing suggestions for newer composer input.
+
 ## [2.5.0] - 2026-12-13
 
 ### Added

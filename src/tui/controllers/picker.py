@@ -90,16 +90,20 @@ class PickerController:
 
     async def refresh_open_ac_picker(self) -> None:
         app = self.app
-        if app.picker.model is None or app.picker.model.mode != "ac_arg":
+        model = app.picker.model
+        if model is None or model.mode != "ac_arg":
             return
         text = app.composer.text
         if not text.strip():
             return
-        slash_model = await build_slash_picker(app, text, app.composer.cursor_index())
+        seq, cursor = app._input_seq, app.composer.cursor_index()
+        slash_model = await build_slash_picker(app, text, cursor)
         if (
             slash_model is not None
-            and app.picker.model is not None
-            and app.picker.model.mode == "ac_arg"
+            and app.picker.model is model
+            and app._input_seq == seq
+            and app.composer.text == text
+            and app.composer.cursor_index() == cursor
         ):
             app.picker.show_model(slash_model)
 

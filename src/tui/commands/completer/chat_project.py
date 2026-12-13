@@ -37,7 +37,7 @@ async def _complete_project_cmd(ctx: ArgCtx) -> PickerModel | None:
             limit=None,
         )
     if ctx.cmd_name == "project-attach" and ctx.arg_index == 1:
-        return path_picker(ctx, title="/project-attach file path")
+        return await path_picker(ctx, title="/project-attach file path")
     if ctx.cmd_name == "project-detach" and ctx.arg_index == 1 and ctx.tokens:
         proj_q = ctx.tokens[0].lower()
         proj = next(
@@ -58,7 +58,7 @@ async def _complete_project_cmd(ctx: ArgCtx) -> PickerModel | None:
 
 
 async def _complete_attach(ctx: ArgCtx) -> PickerModel | None:
-    return path_picker(ctx, title="/attach path") if ctx.arg_index == 0 else None
+    return await path_picker(ctx, title="/attach path") if ctx.arg_index == 0 else None
 
 
 async def _complete_attach_remove(ctx: ArgCtx) -> PickerModel | None:

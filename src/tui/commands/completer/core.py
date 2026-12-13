@@ -7,6 +7,7 @@ import os
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, is_dataclass, replace
+from heapq import nsmallest
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
@@ -335,34 +336,31 @@ def path_completions(prefix_str: str) -> list[tuple[str, str]]:
     raw = prefix_str.strip()
     expanded = os.path.expanduser(raw) if raw else "."
     p = Path(expanded)
-    if raw.endswith("/") or (p.exists() and p.is_dir() and not raw):
+    if not raw or raw.endswith(("/", os.sep)):
         base_dir = p
         name_prefix = ""
-        display_dir = raw if raw.endswith("/") else ""
+        display_dir = raw
     else:
-        base_dir = p.parent if str(p.parent) else Path(".")
+        base_dir = p.parent
         name_prefix = p.name.lower()
         parent_str = str(Path(raw).parent)
         display_dir = "" if parent_str in {"", "."} else (parent_str.rstrip("/") + "/")
 
-    if not base_dir.exists() or not base_dir.is_dir():
-        return []
-    out: list[tuple[str, str]] = []
     try:
-        entries = sorted(base_dir.iterdir(), key=lambda e: (not e.is_dir(), e.name.lower()))
+        with os.scandir(base_dir) as entries:
+            matches = (
+                (not entry.is_dir(), entry.name.lower(), entry.name)
+                for entry in entries
+                if (not entry.name.startswith(".") or name_prefix.startswith("."))
+                and entry.name.lower().startswith(name_prefix)
+            )
+            ranked = nsmallest(12, matches, key=lambda item: item[:2])
     except OSError:
         return []
-    for entry in entries:
-        if entry.name.startswith(".") and not name_prefix.startswith("."):
-            continue
-        if name_prefix and not entry.name.lower().startswith(name_prefix):
-            continue
-        suffix = "/" if entry.is_dir() else ""
-        label = f"{display_dir}{entry.name}{suffix}"
-        out.append((label, "directory" if entry.is_dir() else "file"))
-        if len(out) >= 12:
-            break
-    return out
+    return [
+        (display_dir + name, "file") if is_file else (f"{display_dir}{name}/", "directory")
+        for is_file, _, name in ranked
+    ]
 
 
 def split_arg_tail(arg_tail: str) -> tuple[list[str], bool]:
@@ -396,7 +394,7 @@ def filter_candidates(
     ]
 
 
-def path_picker(ctx: ArgCtx, *, title: str) -> PickerModel | None:
+async def path_picker(ctx: ArgCtx, *, title: str) -> PickerModel | None:
     items = [
         PickerOption(
             id=val,
@@ -404,6 +402,6 @@ def path_picker(ctx: ArgCtx, *, title: str) -> PickerModel | None:
             detail=desc,
             payload=ctx.payload(val, quote_if_spaces=True),
         )
-        for val, desc in path_completions(ctx.raw_q)
+        for val, desc in await asyncio.to_thread(path_completions, ctx.raw_q)
     ]
     return ctx.make_picker(title, items)

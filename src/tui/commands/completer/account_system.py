@@ -143,7 +143,7 @@ async def _complete_account_add(ctx: ArgCtx) -> PickerModel | None:
     if ctx.arg_index == 1:
         return ctx.make_picker(f"/{ctx.cmd_name} provider", _provider_options(ctx))
     if ctx.arg_index == 2:
-        return path_picker(ctx, title="/account-add cookies file")
+        return await path_picker(ctx, title="/account-add cookies file")
     return None
 
 
@@ -478,7 +478,7 @@ async def _complete_voice_file(ctx: ArgCtx) -> PickerModel | None:
     parsed = parse_flags_for_command("voice-file", ctx.prefix_tokens)
     pos_idx = len(parsed.positional)
     if pos_idx == 0:
-        return path_picker(ctx, title="/voice-file audio path")
+        return await path_picker(ctx, title="/voice-file audio path")
     if pos_idx == 1:
         items = await _voice_account_options(ctx, active_key=ctx.pane.account_key)
         return ctx.make_picker("/voice-file optional STT account", items, limit=None)

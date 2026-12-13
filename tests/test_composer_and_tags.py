@@ -2,22 +2,71 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from siopechat_backend import SiopeBackend, WebAIProviderType
 
 from tests.fakes import FakeProviderRegistry
 from tui.app import SiopeApp
 from tui.commands.completer import CompletionCache, build_at_picker, build_slash_picker
+from tui.commands.completer.core import path_completions
 from tui.commands.tags import TagSegment, active_at_query, expand_tags_for_send, find_urls
+from tui.controllers.picker import PickerController
+from tui.widgets.picker import PickerModel
 
 
 class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
+    async def test_catalog_refresh_cannot_replace_newer_completion(self) -> None:
+        started, release = asyncio.Event(), asyncio.Event()
+        old = PickerModel("ac_arg", "old", [])
+        new = PickerModel("ac_arg", "new", [])
+        app = SimpleNamespace(
+            _input_seq=1,
+            picker=SimpleNamespace(model=old, show_model=Mock()),
+            composer=SimpleNamespace(text="/attach a", cursor_index=lambda: 9),
+        )
+
+        async def delayed_picker(*args):
+            started.set()
+            await release.wait()
+            return old
+
+        with patch("tui.controllers.picker.build_slash_picker", side_effect=delayed_picker):
+            refresh = asyncio.create_task(PickerController(app).refresh_open_ac_picker())
+            await asyncio.wait_for(started.wait(), 2)
+            app._input_seq += 1
+            app.composer.text = "/attach b"
+            app.picker.model = new
+            release.set()
+            await asyncio.wait_for(refresh, 2)
+        app.picker.show_model.assert_not_called()
+
+    def test_path_completion_ranks_directories_and_excludes_hidden_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "alpha-dir").mkdir()
+            (root / ".hidden").touch()
+            for i in range(20):
+                (root / f"ALPHA-{i:02d}").touch()
+            suggestions = path_completions(f"{root}{os.sep}alpha")
+            self.assertEqual(suggestions[0][1], "directory")
+            self.assertTrue(suggestions[0][0].endswith("alpha-dir/"))
+            self.assertEqual(
+                [Path(path).name for path, _ in suggestions[1:]],
+                [f"ALPHA-{i:02d}" for i in range(11)],
+            )
+            self.assertNotIn(
+                ".hidden", [Path(path).name for path, _ in path_completions(f"{root}{os.sep}")]
+            )
+
     async def test_live_highlights_atomic_tag_deletion_and_contents_json_expansion(self) -> None:
         registry = FakeProviderRegistry()
         with tempfile.TemporaryDirectory() as tmp:
