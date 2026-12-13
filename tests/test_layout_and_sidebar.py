@@ -299,14 +299,20 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
 
                 app = SiopeApp(backend=backend)
                 async with app.run_test(size=(100, 30)) as pilot:
+                    await pilot.pause(0.05)
+                    pane = app.workspace.panes["pane_1"]
                     await app.load_chat_into_pane("pane_1", chat_a.id)
-                    await pilot.pause(0.15)
+                    if pane.loading_task is not None:
+                        await asyncio.wait_for(pane.loading_task, timeout=5.0)
+                    await pilot.pause(0.05)
                     view = app.grid.pane_views["pane_1"]
                     self.assertTrue(view._turn_cache)
                     chat_a_keys = set(view._turn_cache.keys())
 
                     await app.load_chat_into_pane("pane_1", chat_b.id)
-                    await pilot.pause(0.15)
+                    if pane.loading_task is not None:
+                        await asyncio.wait_for(pane.loading_task, timeout=5.0)
+                    await pilot.pause(0.05)
                     self.assertTrue(view._turn_cache)
                     self.assertTrue(chat_a_keys.isdisjoint(view._turn_cache.keys()))
                     for u_rec, ai_recs, _ in view._turn_cache.values():
@@ -691,7 +697,9 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
                     async with app.run_test(size=(100, 30)) as pilot:
                         await pilot.pause(0.05)
                         await app.load_chat_into_pane(app.workspace.focused_id, chat.id)
-                        await pilot.pause(0.15)
+                        if app.workspace.focused.loading_task is not None:
+                            await asyncio.wait_for(app.workspace.focused.loading_task, timeout=5.0)
+                        await pilot.pause(0.05)
                         view = app.grid.pane_views[app.workspace.focused_id]
                         sc = view._scroller
                         self.assertFalse(sc.show_vertical_scrollbar)
