@@ -548,9 +548,15 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
                     # Large multi-line burst crossing viewport height
                     pane.live_text = "\n\n".join(f"Line {i}" for i in range(40))
                     app.sync_ui(pane_id=pane.pane_id)
-                    await pilot.pause(0.05)
-
                     view = app.grid.pane_views[pane.pane_id]
+                    for _ in range(20):
+                        await pilot.pause(0.025)
+                        if (
+                            view._scroller.max_scroll_y > 0
+                            and view._scroller.scroll_y >= view._scroller.max_scroll_y - 1
+                        ):
+                            break
+
                     self.assertGreater(view._scroller.max_scroll_y, 0)
                     self.assertTrue(view._follow_bottom)
                     self.assertGreaterEqual(
