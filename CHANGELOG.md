@@ -17,7 +17,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
   - **Model catalogs:** Adds ChatGPT's unified work-mode endpoint (`GET /backend-api/tpp/models/?iim=false&include_icons=false`) with all 12 `-wm` models and 5 typed thinking efforts (`min`, `standard`, `extended`, `xhigh`, `max`) across static catalogs (21 total `ChatGPTModels`), and renames Gemini `56fdd199312815e2` from `HYDROGEN`/`gemini-hydrogen` to `HELIUM`/`gemini-helium` (`Gemini 4 Helium`).
 - Update offline test fake `FakeAudioCollection` to `FakeAudio` (`AsyncAudio`) in `tests/fakes.py`.
 - Add the provider & quota note to the scope-note section across `README.md`, `README-TR.md`, and `README-RU.md`.
-- Bump packaging manifests (`siopechat.rb`, `PKGBUILD`, `winget.yaml`) to `2.5.2` (SHA256 checksums currently reflect published `v2.5.1` artifacts and will be refreshed once `v2.5.2` publishes).
+- Bump packaging manifests (`siopechat.rb`, `PKGBUILD`, `winget.yaml`) to `2.5.2` with published `v2.5.2` SHA256 checksums.
 
 ### Fixed
 
