@@ -534,8 +534,8 @@ class FakeTranscriptionSession:
         return self.events()
 
 
-class FakeAudioCollection:
-    """Offline fake AsyncAudioCollection attached to FakeAsyncProvider."""
+class FakeAudio:
+    """Offline fake AsyncAudio attached to FakeAsyncProvider."""
 
     def __init__(self, provider: FakeAsyncProvider) -> None:
         self._provider = provider
@@ -677,7 +677,7 @@ class FakeAsyncProvider:
         self.models = FakeModelsCollection(str(account.provider))
         self.chats = FakeChatsCollection(self)
         self.projects = FakeProjectsCollection()
-        self.audio = FakeAudioCollection(self)
+        self.audio = FakeAudio(self)
         self.session_state = SessionState.AUTHENTICATED
 
     async def open(self) -> FakeAsyncProvider:

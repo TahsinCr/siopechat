@@ -8,6 +8,27 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+## [2.5.2] - 2026-12-19
+
+### Changed
+
+- Upgrade `siopechat-backend` requirement to `>=1.4.1,<2` (pulling in `webai-provider[browser-auth]>=3.2.3,<4`).
+  - **Architecture & dependencies (`webai-provider` 3.x):** Migrates the provider engine, transport, operation/stream pipeline, and browser cookie extraction to the unified C++20/C99 ABI core with the zero-thread A2 async reactor and native `webaiprovider-browser-auth` add-on, dropping the legacy pure-Python dependencies (`browser-cookie3`, `curl-cffi`, `lz4`, `pycryptodomex`, `pywin32`, `shadowcopy`, and `wmi`).
+  - **Model catalogs:** Adds ChatGPT's unified work-mode endpoint (`GET /backend-api/tpp/models/?iim=false&include_icons=false`) with all 12 `-wm` models and 5 typed thinking efforts (`min`, `standard`, `extended`, `xhigh`, `max`) across static catalogs (21 total `ChatGPTModels`), and renames Gemini `56fdd199312815e2` from `HYDROGEN`/`gemini-hydrogen` to `HELIUM`/`gemini-helium` (`Gemini 4 Helium`).
+- Update offline test fake `FakeAudioCollection` to `FakeAudio` (`AsyncAudio`) in `tests/fakes.py`.
+- Add the provider & quota note to the scope-note section across `README.md`, `README-TR.md`, and `README-RU.md`.
+- Bump packaging manifests (`siopechat.rb`, `PKGBUILD`, `winget.yaml`) to `2.5.2` (SHA256 checksums currently reflect published `v2.5.1` artifacts and will be refreshed once `v2.5.2` publishes).
+
+### Fixed
+
+- Inherit cross-platform runtime CA bundle discovery from `webai-provider 3.2.2+` (honors `SSL_CERT_FILE`, `CURL_CA_BUNDLE`, `SSL_CERT_DIR`, and native OS CA stores on Windows/macOS/Linux/Android), resolving `CURLE_SSL_CACERT_BADFILE` (error 77) in prebuilt wheels.
+- Inherit `webai-provider 3.2.3` browser authentication fixes: RFC 6265 target-host cookie scoping and deduplication across Chromium SQLite, Firefox SQLite, and CDP (preventing sibling-subdomain `CookieMismatch` redirects on Gemini), browser-specific OS keyring lookup inferred from profile paths (fixing `brave-origin` decryption), `SHA256(host_key)` + printable ASCII validation on Chromium `v10`/`v11` cookies, and clean `WP_ERR_PROFILE_DECRYPTION` handling for `v20` App-Bound Encryption cookies (so `/auth login` guidance is shown).
+- Inherit `siopechat-backend 1.4.1` `GeminiDeepResearchTool` import path fix (`webaiprovider.providers.gemini`).
+
+### Notes
+
+- **Provider & quota status:** ChatGPT and Claude consume unified/work-mode quota and share account usage limits; Gemini maintains a separate web quota.
+
 ## [2.5.1] - 2026-12-14
 
 ### Changed
