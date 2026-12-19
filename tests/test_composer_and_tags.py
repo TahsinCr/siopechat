@@ -221,7 +221,10 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
                     comp.set_cursor_from_offset(10)
                     await pilot.pause()
                     await app.on_composer_widget_input_changed(comp.InputChanged(comp.text, 10))
-                    await pilot.pause(0.08)
+                    for _ in range(30):
+                        if app.picker.model is not None:
+                            break
+                        await pilot.pause(0.05)
                     self.assertIsNotNone(app.picker.model)
                     # Shortcuts (e.g. Ctrl+B sidebar) still work while autocomplete dropdown is open!
                     was_open = app.sidebar.is_open
