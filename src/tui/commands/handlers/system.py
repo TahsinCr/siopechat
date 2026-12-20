@@ -21,6 +21,7 @@ from ...shortcuts import (
 )
 from ...state import EphemeralCard, PaneState
 from ...theme import available_theme_names
+from ...updater import check_package_update
 from ..registry import COMMAND_BY_NAME, parent_commands
 from ._shared import resolve_account_key
 
@@ -411,7 +412,9 @@ async def _h_update(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str])
     app.notify_toast(app.lang.t("update_checking"), ttl=30.0)
 
     async def _run_update() -> None:
-        info = await app.backend.updater.check_update("siopechat", current_version=__version__)
+        info = await check_package_update(
+            app.backend, "siopechat", current_version=__version__, force=True
+        )
         if info.error:
             app.notify_toast(app.lang.t("update_check_failed", error=info.error))
             return

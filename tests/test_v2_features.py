@@ -138,6 +138,64 @@ class V2FeaturesTests(unittest.TestCase):
             offenders, [], msg="Unexpected webaiprovider references:\n" + "\n".join(offenders)
         )
 
+    def test_client_updater_checks_app_and_backend_with_cache_and_priority(self) -> None:
+        import asyncio
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from tui.updater import check_package_update, is_newer_version
+
+        self.assertTrue(is_newer_version("2.1.0", "2.0.0"))
+        self.assertTrue(is_newer_version("2.0.0", "2.0.0-rc1"))
+        self.assertFalse(is_newer_version("2.0.0", "2.0.0"))
+
+        async def _run() -> None:
+            with tempfile.TemporaryDirectory() as tmp:
+                cache = Path(tmp) / "update_check.json"
+
+                class _OfflineUpdater:
+                    async def check_update(self, pkg: str, **kw: object) -> object:
+                        return SimpleNamespace(
+                            package_name=pkg,
+                            current_version=str(kw.get("current_version", "2.0.0")),
+                            latest_version=None,
+                            update_available=False,
+                            install_method="uv_tool",
+                            upgrade_command=None,
+                            release_url=None,
+                            error=None,
+                        )
+
+                backend = SimpleNamespace(
+                    updater=_OfflineUpdater(), paths=SimpleNamespace(config_dir=Path(tmp))
+                )
+                with patch(
+                    "tui.updater._fetch_pypi_latest_sync",
+                    return_value=("2.2.0", "https://pypi.org/project/siopechat-backend/2.2.0/"),
+                ) as mock_fetch:
+                    info1 = await check_package_update(
+                        backend, "siopechat-backend", current_version="2.0.0", cache_path=cache
+                    )
+                    self.assertTrue(info1.update_available)
+                    self.assertEqual(info1.upgrade_command, "uv tool upgrade siopechat-backend")
+                    # Second call hits 24h cache.
+                    info2 = await check_package_update(
+                        backend, "siopechat-backend", current_version="2.0.0", cache_path=cache
+                    )
+                    self.assertTrue(info2.update_available)
+                    self.assertEqual(mock_fetch.call_count, 1)
+                    # force=True bypasses cache.
+                    await check_package_update(
+                        backend,
+                        "siopechat-backend",
+                        current_version="2.0.0",
+                        force=True,
+                        cache_path=cache,
+                    )
+                    self.assertEqual(mock_fetch.call_count, 2)
+
+        asyncio.run(_run())
+
 
 if __name__ == "__main__":
     unittest.main()

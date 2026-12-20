@@ -19,6 +19,7 @@ from ..state import (
     SplitNode,
     WorkspaceManager,
 )
+from ..updater import check_package_update
 
 if TYPE_CHECKING:
     from ..app import SiopeApp
@@ -119,13 +120,31 @@ class SessionController:
         if app.is_headless or os.environ.get("SIOPECHAT_NO_UPDATE_CHECK") == "1":
             return
         with contextlib.suppress(Exception):
-            info = await app.backend.updater.check_update("siopechat", current_version=__version__)
+            backend_ver = str(getattr(app, "backend_version", "") or "")
+            app_task = check_package_update(app.backend, "siopechat", current_version=__version__)
+            if backend_ver:
+                info, back_info = await asyncio.gather(
+                    app_task,
+                    check_package_update(
+                        app.backend, "siopechat-backend", current_version=backend_ver
+                    ),
+                )
+            else:
+                info = await app_task
+                back_info = None
+
             if info.update_available and info.latest_version:
                 app.available_update_version = info.latest_version
+                app.backend_update_version = None
                 app.sync_ui()
                 app.notify_toast(app.lang.t("toast_update_available", version=info.latest_version))
+            elif back_info is not None and back_info.update_available and back_info.latest_version:
+                app.available_update_version = None
+                app.backend_update_version = back_info.latest_version
+                app.sync_ui()
             else:
                 app.available_update_version = None
+                app.backend_update_version = None
 
     def run_background_sync_now(
         self,
