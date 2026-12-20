@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import importlib.resources
+import platform
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -535,9 +536,51 @@ async def _h_search(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str])
     app.open_search_results_picker(" ".join(q_words), hits)
 
 
+async def _h_version(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    if pane.ephemeral_card is not None and pane.ephemeral_card.title == "Versions":
+        pane.ephemeral_card = None
+        app.sync_ui()
+        return
+
+    hello = getattr(app.backend, "server_hello", None) or {}
+    st: dict[str, object] = {}
+    with contextlib.suppress(Exception):
+        status_fn = getattr(app.backend, "status", None)
+        if callable(status_fn):
+            res = await status_fn()
+            if isinstance(res, dict):
+                st = res
+
+    backend_ver = st.get("version") or app.backend_version or hello.get("daemon_version") or "?"
+    proto_ver = st.get("protocol_version") or hello.get("protocol_version") or "?"
+    daemon_state = st.get("state") or app.daemon_state
+    pid = st.get("pid") or hello.get("daemon_pid") or "?"
+    clients = st.get("active_clients")
+    jobs = st.get("active_jobs")
+    wp_ver = st.get("webai_provider_version") or hello.get("webai_provider_version")
+    wp_line = f"`v{wp_ver}`" if wp_ver else "bundled (rust)"
+    caps = st.get("capabilities") or hello.get("capabilities") or []
+    caps_str = ", ".join(str(c) for c in caps) if isinstance(caps, (list, tuple)) and caps else "-"
+
+    lines = [
+        f"- **SiopeChat:** `v{__version__}`",
+        f"- **siopechat-backend:** `v{backend_ver}` (protocol `v{proto_ver}`)",
+        f"- **webai-provider:** {wp_line}",
+        f"- **Daemon:** `{daemon_state}` · PID `{pid}`"
+        + (f" · clients `{clients}` · jobs `{jobs}`" if clients is not None else ""),
+        f"- **Capabilities:** {caps_str}",
+        f"- **Python:** `{sys.version.split()[0]}` ({platform.system()} {platform.machine()})",
+        f"- **Config:** `{app.backend.paths.config_dir}`",
+        f"- **Data:** `{app.backend.paths.data_dir}`",
+    ]
+    pane.ephemeral_card = EphemeralCard(title="Versions", body="\n".join(lines), kind="help")
+    app.sync_ui()
+
+
 SYSTEM_HANDLERS = {
     "help": _h_help,
     "news": _h_news,
+    "version": _h_version,
     "quit": _h_quit,
     "panel-split": _h_split,
     "panel-split-h": _h_split,

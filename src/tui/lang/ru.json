@@ -191,6 +191,12 @@
         "/news"
       ]
     },
+    "version": {
+      "desc": "Показать версии SiopeChat, backend, webai-provider и системы",
+      "usage": [
+        "/version"
+      ]
+    },
     "account": {
       "desc": "Выбрать активный аккаунт панели или управлять аккаунтами",
       "args": "<подкоманда>",

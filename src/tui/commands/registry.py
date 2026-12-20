@@ -25,6 +25,7 @@ class CommandDef:
 COMMANDS: tuple[CommandDef, ...] = (
     CommandDef("help", children=()),
     CommandDef("news"),
+    CommandDef("version"),
     CommandDef(
         "account",
         children=(

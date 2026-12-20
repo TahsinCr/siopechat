@@ -191,6 +191,12 @@
         "/news"
       ]
     },
+    "version": {
+      "desc": "SiopeChat, backend, webai-provider ve sistem sürümlerini göster",
+      "usage": [
+        "/version"
+      ]
+    },
     "account": {
       "desc": "Odaktaki panel için aktif hesabı seçer veya hesapları yönetir",
       "args": "<alt_aksiyon>",

@@ -191,6 +191,12 @@
         "/news"
       ]
     },
+    "version": {
+      "desc": "Show SiopeChat, backend, webai-provider, and runtime versions",
+      "usage": [
+        "/version"
+      ]
+    },
     "account": {
       "desc": "Chọn tài khoản cho khung đang mở hoặc quản lý các tài khoản",
       "args": "<lệnh_con>",

@@ -191,6 +191,12 @@
         "/news"
       ]
     },
+    "version": {
+      "desc": "Show SiopeChat, backend, webai-provider, and runtime versions",
+      "usage": [
+        "/version"
+      ]
+    },
     "account": {
       "desc": "Kiválasztja az aktív panel fiókját vagy kezeli a fiókokat",
       "args": "<alművelet>",

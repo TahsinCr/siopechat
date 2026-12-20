@@ -141,9 +141,9 @@ class V2FeaturesTests(unittest.TestCase):
             daemon_state="updating",
             backend_version="2.0.0",
         )
-        self.assertIn("backend v2.0.0 ●", captured[0])
-        self.assertIn("backend v2.0.0 ○", captured[1])
-        self.assertIn("backend v2.0.0 ●", captured[2])
+        self.assertIn("engine ●", captured[0])
+        self.assertIn("engine ○", captured[1])
+        self.assertIn("engine ●", captured[2])
 
     def test_zero_webaiprovider_references_in_src_and_tests(self) -> None:
         repo_root = Path(__file__).resolve().parents[1]
