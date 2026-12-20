@@ -86,8 +86,23 @@ async def build_slash_picker(app: SiopeApp, text: str, cursor: int) -> PickerMod
 
 
 def _complete_schedule_add_positional(ctx: ArgCtx) -> PickerModel | None:
-    """Friendly positional timing hints for `/schedule-add "<title>" ...`."""
+    """Friendly positional hints (title, timing, time, prompt, optional flags) for `/schedule-add`."""
+    import re
+
     pos = [t for t in ctx.prefix_tokens if not t.startswith("-")]
+    if len(pos) == 0:
+        if ctx.raw_q:
+            return None
+        items = [
+            PickerOption(
+                id="hint_title",
+                label='"[title]"',
+                detail=ctx.app.lang.t("schedule_add_usage"),
+                payload=ctx.payload('"'),
+            ),
+            *_flag_options_for_command(ctx),
+        ]
+        return ctx.make_picker('/schedule-add "<title>" <when> "<prompt>"', items)
     if len(pos) == 1:
         cands = [
             ("daily", ctx.app.lang.t("flag_choice_t_daily"), False),
@@ -103,8 +118,11 @@ def _complete_schedule_add_positional(ctx: ArgCtx) -> PickerModel | None:
             ("2026-12-25 14:30", "YYYY-MM-DD HH:MM", False),
         ]
         items = filter_candidates(ctx, cands)
-        return ctx.make_picker("/schedule-add when", items) if items else None
-    if len(pos) == 2 and pos[1].lower() in {"daily", "weekdays", "weekly", "hourly"}:
+        if not ctx.raw_q:
+            items.extend(_flag_options_for_command(ctx))
+        return ctx.make_picker('/schedule-add "<title>" <when>', items) if items else None
+    when_low = pos[1].lower()
+    if len(pos) == 2 and when_low in {"daily", "weekdays", "weekly", "hourly"}:
         times = [
             ("03:00", "", False),
             ("08:00", "", False),
@@ -114,13 +132,104 @@ def _complete_schedule_add_positional(ctx: ArgCtx) -> PickerModel | None:
             ("21:00", "", False),
         ]
         items = filter_candidates(ctx, times)
-        return ctx.make_picker(f"/schedule-add {pos[1]} time", items) if items else None
+        return (
+            ctx.make_picker(f'/schedule-add {pos[1]} <HH:MM> "<prompt>"', items) if items else None
+        )
+    if len(pos) == 2 and re.fullmatch(r"\d{4}-\d{2}-\d{2}", pos[1]):
+        if ctx.raw_q:
+            times = [
+                ("09:00", "", False),
+                ("12:00", "", False),
+                ("14:30", "", False),
+                ("18:00", "", False),
+                ("21:00", "", False),
+            ]
+            items = filter_candidates(ctx, times)
+            return (
+                ctx.make_picker(f'/schedule-add {pos[1]} [HH:MM] "<prompt>"', items)
+                if items
+                else None
+            )
+        items = [
+            PickerOption(
+                id="hint_prompt",
+                label='"[prompt]"',
+                detail=ctx.app.lang.t("flag_desc_pr"),
+                payload=ctx.payload('"'),
+            ),
+            *filter_candidates(
+                ctx,
+                [
+                    ("09:00", "", False),
+                    ("12:00", "", False),
+                    ("14:30", "", False),
+                    ("18:00", "", False),
+                    ("21:00", "", False),
+                ],
+            ),
+        ]
+        return ctx.make_picker(f'/schedule-add {pos[1]} [HH:MM] "<prompt>"', items)
+    if not ctx.raw_q:
+        needs_prompt = (len(pos) == 2) or (
+            len(pos) == 3
+            and (
+                when_low in {"daily", "weekdays", "weekly", "hourly"}
+                or bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", pos[1]))
+            )
+        )
+        items = []
+        if needs_prompt:
+            items.append(
+                PickerOption(
+                    id="hint_prompt",
+                    label='"[prompt]"',
+                    detail=ctx.app.lang.t("flag_desc_pr"),
+                    payload=ctx.payload('"'),
+                )
+            )
+        items.extend(_flag_options_for_command(ctx))
+        title = '/schedule-add ... "<prompt>"' if needs_prompt else "/schedule-add flags"
+        return ctx.make_picker(title, items) if items else None
     return None
+
+
+def _flag_options_for_command(ctx: ArgCtx, q_low: str = "-") -> list[PickerOption]:
+    """Return localized PickerOption entries for unused flags of `ctx.cmd_name`."""
+    from ..flags import COMMAND_FLAGS, parse_command_flags
+
+    specs = COMMAND_FLAGS.get(ctx.cmd_name)
+    if not specs:
+        return []
+    parsed = parse_command_flags(ctx.prefix_tokens, specs)
+    flag_items: list[PickerOption] = []
+    for spec in specs:
+        if spec.takes_value and spec.name in parsed.values:
+            continue
+        if not spec.takes_value and spec.name in parsed.bools:
+            continue
+        short_tok = f"-{spec.name}:" if spec.takes_value else f"-{spec.name}"
+        long_label = f"--{spec.long_name}" if spec.long_name else ""
+        if q_low != "-" and not (
+            short_tok.lower().startswith(q_low)
+            or (long_label and long_label.lower().startswith(q_low))
+        ):
+            continue
+        desc = ctx.app.lang.t(spec.description_key) if spec.description_key else ""
+        detail = f"{long_label} — {desc}" if (long_label and desc) else (long_label or desc)
+        flag_items.append(
+            PickerOption(
+                id=spec.name,
+                label=short_tok,
+                detail=detail,
+                payload=ctx.payload(short_tok),
+            )
+        )
+    return flag_items
 
 
 async def _complete_command_flags(ctx: ArgCtx) -> PickerModel | None:
     """Universal flag & value-option completer for every command registered in COMMAND_FLAGS."""
-    from ..flags import COMMAND_FLAGS, parse_command_flags
+    from ..flags import COMMAND_FLAGS
 
     specs = COMMAND_FLAGS.get(ctx.cmd_name)
     if not specs:
@@ -221,31 +330,7 @@ async def _complete_command_flags(ctx: ArgCtx) -> PickerModel | None:
         return ctx.make_picker(f"/{ctx.cmd_name} -{spec.name}:", items) if items else None
 
     # List available flags with clear short name + long meaning + localized description.
-    parsed = parse_command_flags(ctx.prefix_tokens, specs)
-    q_low = raw.lower()
-    flag_items: list[PickerOption] = []
-    for spec in specs:
-        if spec.takes_value and spec.name in parsed.values:
-            continue
-        if not spec.takes_value and spec.name in parsed.bools:
-            continue
-        short_tok = f"-{spec.name}:" if spec.takes_value else f"-{spec.name}"
-        long_label = f"--{spec.long_name}" if spec.long_name else ""
-        if q_low != "-" and not (
-            short_tok.lower().startswith(q_low)
-            or (long_label and long_label.lower().startswith(q_low))
-        ):
-            continue
-        desc = ctx.app.lang.t(spec.description_key) if spec.description_key else ""
-        detail = f"{long_label} — {desc}" if (long_label and desc) else (long_label or desc)
-        flag_items.append(
-            PickerOption(
-                id=spec.name,
-                label=short_tok,
-                detail=detail,
-                payload=ctx.payload(short_tok),
-            )
-        )
+    flag_items = _flag_options_for_command(ctx, q_low=raw.lower())
     return ctx.make_picker(f"/{ctx.cmd_name} flags", flag_items) if flag_items else None
 
 
