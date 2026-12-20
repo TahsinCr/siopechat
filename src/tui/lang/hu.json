@@ -196,7 +196,12 @@
     "flag_choice_ms_skip": "kihagyja az elmulasztott futásokat offline állapotban",
     "flag_choice_ms_run_once": "ébredéskor egyszer lefut, majd folytatódik",
     "flag_choice_n_on": "értesítés küldése aktiváláskor",
-    "flag_choice_n_off": "csendes futás értesítés nélkül"
+    "flag_choice_n_off": "csendes futás értesítés nélkül",
+    "flag_desc_nc": "új állandó csevegés (később is ezt használja)",
+    "flag_desc_tc": "ideiglenes csevegés minden futáshoz",
+    "toast_schedule_created_chat": "Ütemezés létrehozva: {name} (csevegés: {chat})",
+    "toast_schedule_created_new": "Ütemezés létrehozva: {name} (új csevegés)",
+    "toast_schedule_created_temp": "Ütemezés létrehozva: {name} (ideiglenes csevegés)"
   },
   "commands": {
     "help": {

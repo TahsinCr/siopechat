@@ -196,7 +196,12 @@
     "flag_choice_ms_skip": "verpasste Läufe überspringen, wenn der Daemon offline war",
     "flag_choice_ms_run_once": "beim Aufwachen einmal ausführen, dann fortfahren",
     "flag_choice_n_on": "Benachrichtigung beim Auslösen senden",
-    "flag_choice_n_off": "stille Ausführung ohne Benachrichtigung"
+    "flag_choice_n_off": "stille Ausführung ohne Benachrichtigung",
+    "flag_desc_nc": "neuer dauerhafter Chat (wird künftig weiterverwendet)",
+    "flag_desc_tc": "temporärer Chat für jeden Lauf",
+    "toast_schedule_created_chat": "Zeitplan erstellt: {name} (Chat: {chat})",
+    "toast_schedule_created_new": "Zeitplan erstellt: {name} (neuer Chat)",
+    "toast_schedule_created_temp": "Zeitplan erstellt: {name} (temporärer Chat)"
   },
   "commands": {
     "help": {

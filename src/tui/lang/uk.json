@@ -196,7 +196,12 @@
     "flag_choice_ms_skip": "пропускати запуски, пропущені коли daemon був офлайн",
     "flag_choice_ms_run_once": "виконати один раз після запуску, потім продовжити",
     "flag_choice_n_on": "надсилати сповіщення під час спрацювання",
-    "flag_choice_n_off": "тихий запуск без сповіщення"
+    "flag_choice_n_off": "тихий запуск без сповіщення",
+    "flag_desc_nc": "новий постійний чат (використовується повторно далі)",
+    "flag_desc_tc": "тимчасовий чат для кожного запуску",
+    "toast_schedule_created_chat": "Розклад створено: {name} (чат: {chat})",
+    "toast_schedule_created_new": "Розклад створено: {name} (новий чат)",
+    "toast_schedule_created_temp": "Розклад створено: {name} (тимчасовий чат)"
   },
   "commands": {
     "help": {

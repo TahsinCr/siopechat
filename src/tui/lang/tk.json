@@ -196,7 +196,12 @@
     "flag_choice_ms_skip": "daemon öçükkä sypdyrylan işleri geç",
     "flag_choice_ms_run_once": "açylanda bir gezek işlet, soň dowam et",
     "flag_choice_n_on": "işe düşende duýduryş iber",
-    "flag_choice_n_off": "duýduryşsyz sessiz işlet"
+    "flag_choice_n_off": "duýduryşsyz sessiz işlet",
+    "flag_desc_nc": "täze hemişelik söhbet (indiki işlerde gaýtadan ulanylýar)",
+    "flag_desc_tc": "her iş üçin wagtlaýyn söhbet",
+    "toast_schedule_created_chat": "Meýilnama döredildi: {name} (söhbet: {chat})",
+    "toast_schedule_created_new": "Meýilnama döredildi: {name} (täze söhbet)",
+    "toast_schedule_created_temp": "Meýilnama döredildi: {name} (wagtlaýyn söhbet)"
   },
   "commands": {
     "help": {

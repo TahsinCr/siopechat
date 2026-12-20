@@ -196,7 +196,12 @@
     "flag_choice_ms_skip": "ohita väliin jääneet ajot daemonin ollessa poissa",
     "flag_choice_ms_run_once": "suorita kerran käynnistyessä ja jatka sitten",
     "flag_choice_n_on": "lähetä ilmoitus käynnistyessä",
-    "flag_choice_n_off": "hiljainen suoritus ilman ilmoitusta"
+    "flag_choice_n_off": "hiljainen suoritus ilman ilmoitusta",
+    "flag_desc_nc": "uusi pysyvä keskustelu (käytetään uudelleen jatkossa)",
+    "flag_desc_tc": "väliaikainen keskustelu jokaiselle ajolle",
+    "toast_schedule_created_chat": "Ajastus luotu: {name} (keskustelu: {chat})",
+    "toast_schedule_created_new": "Ajastus luotu: {name} (uusi keskustelu)",
+    "toast_schedule_created_temp": "Ajastus luotu: {name} (väliaikainen keskustelu)"
   },
   "commands": {
     "help": {

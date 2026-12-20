@@ -196,7 +196,12 @@
     "flag_choice_ms_skip": "omite rulările ratate cât timp daemon-ul a fost offline",
     "flag_choice_ms_run_once": "rulează o dată la trezire, apoi continuă",
     "flag_choice_n_on": "trimite notificare la declanșare",
-    "flag_choice_n_off": "rulare silențioasă fără notificare"
+    "flag_choice_n_off": "rulare silențioasă fără notificare",
+    "flag_desc_nc": "conversație nouă persistentă (refolosită ulterior)",
+    "flag_desc_tc": "conversație temporară pentru fiecare rulare",
+    "toast_schedule_created_chat": "Programare creată: {name} (conversație: {chat})",
+    "toast_schedule_created_new": "Programare creată: {name} (conversație nouă)",
+    "toast_schedule_created_temp": "Programare creată: {name} (conversație temporară)"
   },
   "commands": {
     "help": {

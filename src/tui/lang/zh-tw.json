@@ -196,7 +196,12 @@
     "flag_choice_ms_skip": "略過 daemon 離線期間錯過的執行",
     "flag_choice_ms_run_once": "喚醒時補執行一次後繼續排程",
     "flag_choice_n_on": "觸發時傳送通知",
-    "flag_choice_n_off": "靜默執行不發送通知"
+    "flag_choice_n_off": "靜默執行不發送通知",
+    "flag_desc_nc": "新建持久對話（後續執行重用同一對話）",
+    "flag_desc_tc": "每次執行使用臨時對話",
+    "toast_schedule_created_chat": "已建立排程：{name}（對話：{chat}）",
+    "toast_schedule_created_new": "已建立排程：{name}（新對話）",
+    "toast_schedule_created_temp": "已建立排程：{name}（臨時對話）"
   },
   "commands": {
     "help": {

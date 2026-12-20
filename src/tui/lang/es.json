@@ -196,7 +196,12 @@
     "flag_choice_ms_skip": "omitir ejecuciones perdidas mientras el daemon estuvo offline",
     "flag_choice_ms_run_once": "ejecutar una vez al iniciar y luego continuar",
     "flag_choice_n_on": "enviar notificación al activarse",
-    "flag_choice_n_off": "ejecución silenciosa sin notificación"
+    "flag_choice_n_off": "ejecución silenciosa sin notificación",
+    "flag_desc_nc": "nuevo chat persistente (se reutiliza en ejecuciones futuras)",
+    "flag_desc_tc": "chat temporal para cada ejecución",
+    "toast_schedule_created_chat": "Horario creado: {name} (chat: {chat})",
+    "toast_schedule_created_new": "Horario creado: {name} (nuevo chat)",
+    "toast_schedule_created_temp": "Horario creado: {name} (chat temporal)"
   },
   "commands": {
     "help": {

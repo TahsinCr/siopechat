@@ -196,7 +196,12 @@
     "flag_choice_ms_skip": "デーモン停止中に逃した実行をスキップ",
     "flag_choice_ms_run_once": "復帰時に 1 回実行してから再開",
     "flag_choice_n_on": "実行時に通知を送る",
-    "flag_choice_n_off": "通知なしでサイレント実行"
+    "flag_choice_n_off": "通知なしでサイレント実行",
+    "flag_desc_nc": "新しい永続チャット（次回以降も再利用）",
+    "flag_desc_tc": "実行ごとの一時チャット",
+    "toast_schedule_created_chat": "スケジュールを作成しました: {name}（チャット: {chat}）",
+    "toast_schedule_created_new": "スケジュールを作成しました: {name}（新規チャット）",
+    "toast_schedule_created_temp": "スケジュールを作成しました: {name}（一時チャット）"
   },
   "commands": {
     "help": {

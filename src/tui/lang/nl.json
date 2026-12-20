@@ -196,7 +196,12 @@
     "flag_choice_ms_skip": "gemiste runs overslaan terwijl daemon offline was",
     "flag_choice_ms_run_once": "eenmalig uitvoeren bij ontwaken en daarna hervatten",
     "flag_choice_n_on": "melding sturen bij activering",
-    "flag_choice_n_off": "stille uitvoering zonder melding"
+    "flag_choice_n_off": "stille uitvoering zonder melding",
+    "flag_desc_nc": "nieuwe blijvende chat (hergebruikt bij volgende runs)",
+    "flag_desc_tc": "tijdelijke chat voor elke run",
+    "toast_schedule_created_chat": "Schema aangemaakt: {name} (chat: {chat})",
+    "toast_schedule_created_new": "Schema aangemaakt: {name} (nieuwe chat)",
+    "toast_schedule_created_temp": "Schema aangemaakt: {name} (tijdelijke chat)"
   },
   "commands": {
     "help": {

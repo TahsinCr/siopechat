@@ -196,7 +196,12 @@
     "flag_choice_ms_skip": "salta le esecuzioni mancate mentre il daemon era offline",
     "flag_choice_ms_run_once": "esegui una volta al risveglio e poi riprendi",
     "flag_choice_n_on": "invia una notifica all'attivazione",
-    "flag_choice_n_off": "esecuzione silenziosa senza notifica"
+    "flag_choice_n_off": "esecuzione silenziosa senza notifica",
+    "flag_desc_nc": "nuova chat persistente (riutilizzata nelle esecuzioni future)",
+    "flag_desc_tc": "chat temporanea per ogni esecuzione",
+    "toast_schedule_created_chat": "Pianificazione creata: {name} (chat: {chat})",
+    "toast_schedule_created_new": "Pianificazione creata: {name} (nuova chat)",
+    "toast_schedule_created_temp": "Pianificazione creata: {name} (chat temporanea)"
   },
   "commands": {
     "help": {

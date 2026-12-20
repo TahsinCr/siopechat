@@ -124,7 +124,9 @@ def _format_schedules_card(app: SiopeApp, items: tuple[Any, ...], missed_default
             lines.append(f"- **Account:** `{s.account_key}`")
         if s.model:
             lines.append(f"- **Model:** `{s.model}`")
-        if s.chat_id:
+        if s.chat_id == "__temp__":
+            lines.append("- **Chat:** `temporary`")
+        elif s.chat_id:
             lines.append(f"- **Chat:** `{s.chat_id}`")
         if s.prompt:
             lines.append(f"- **Prompt:** {s.prompt}")
@@ -220,6 +222,28 @@ def _extract_positional_schedule(
     return kind, when, prompt
 
 
+_TEMP_CHAT_SENTINEL = "__temp__"
+
+
+def _resolve_schedule_chat(
+    parsed: Any,
+    pane: PaneState,
+    *,
+    is_edit: bool,
+) -> tuple[bool, str | None]:
+    """Return `(should_set, chat_id)` with precedence: `-c` > `-nc` > `-tc` > default."""
+    if parsed.get("c"):
+        return True, parsed.get("c")
+    if parsed.has("nc"):
+        return True, None
+    if parsed.has("tc"):
+        return True, _TEMP_CHAT_SENTINEL
+    if is_edit:
+        return False, None
+    # On create: attach to the currently open chat if any; welcome screen defaults to new persistent chat.
+    return True, (pane.chat_id or None)
+
+
 async def _h_schedule_add(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
     parsed = parse_flags_for_command("schedule-add", args)
     title = parsed.positional[0] if parsed.positional else ""
@@ -233,6 +257,7 @@ async def _h_schedule_add(app: SiopeApp, pane: PaneState, _cmd: str, args: list[
         app.notify_toast(app.lang.t("schedule_add_usage"))
         return
     kind, expr = _parse_when(raw_kind, when)
+    _, chat_id = _resolve_schedule_chat(parsed, pane, is_edit=False)
     try:
         settings = await app.backend.settings.get()
         missed = parsed.get("ms") or settings.default_misfire_policy
@@ -243,7 +268,7 @@ async def _h_schedule_add(app: SiopeApp, pane: PaneState, _cmd: str, args: list[
             kind=kind,
             misfire_policy=missed,
             account_key=parsed.get("a") or pane.account_key,
-            chat_id=parsed.get("c"),
+            chat_id=chat_id,
             model=parsed.get("m") or pane.model,
             effort=parsed.get("e") or pane.effort,
             prompt=prompt,
@@ -252,11 +277,21 @@ async def _h_schedule_add(app: SiopeApp, pane: PaneState, _cmd: str, args: list[
     except Exception as exc:
         app.notify_toast(f"Schedule error: {exc}")
         return
-    app.notify_toast(app.lang.t("toast_schedule_created", name=rec.name))
+    if chat_id == _TEMP_CHAT_SENTINEL:
+        app.notify_toast(app.lang.t("toast_schedule_created_temp", name=rec.name))
+    elif chat_id:
+        chat_label = (
+            getattr(pane, "chat_title", None) or getattr(pane, "title", None) or chat_id
+            if chat_id == pane.chat_id
+            else chat_id
+        )
+        app.notify_toast(app.lang.t("toast_schedule_created_chat", name=rec.name, chat=chat_label))
+    else:
+        app.notify_toast(app.lang.t("toast_schedule_created_new", name=rec.name))
     await _maybe_prompt_autostart(app)
 
 
-async def _h_schedule_edit(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
+async def _h_schedule_edit(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
     parsed = parse_flags_for_command("schedule-edit", args)
     if not parsed.positional:
         app.notify_toast(app.lang.t("schedule_edit_usage"))
@@ -291,8 +326,9 @@ async def _h_schedule_edit(app: SiopeApp, _pane: PaneState, _cmd: str, args: lis
         fields["model"] = parsed.get("m")
     if parsed.get("e"):
         fields["effort"] = parsed.get("e")
-    if parsed.get("c"):
-        fields["chat_id"] = parsed.get("c")
+    should_set_chat, resolved_chat = _resolve_schedule_chat(parsed, pane, is_edit=True)
+    if should_set_chat:
+        fields["chat_id"] = resolved_chat
     if parsed.get("ms") in {"skip", "run_once"}:
         fields["misfire_policy"] = parsed.get("ms")
     if parsed.get("n"):

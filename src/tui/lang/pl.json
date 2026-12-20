@@ -196,7 +196,12 @@
     "flag_choice_ms_skip": "pomiń uruchomienia przegapione, gdy daemon był offline",
     "flag_choice_ms_run_once": "uruchom raz po wybudzeniu, potem wznów",
     "flag_choice_n_on": "wyślij powiadomienie po uruchomieniu",
-    "flag_choice_n_off": "ciche uruchomienie bez powiadomienia"
+    "flag_choice_n_off": "ciche uruchomienie bez powiadomienia",
+    "flag_desc_nc": "nowy trwały czat (używany ponownie w kolejnych uruchomieniach)",
+    "flag_desc_tc": "czat tymczasowy dla każdego uruchomienia",
+    "toast_schedule_created_chat": "Utworzono harmonogram: {name} (czat: {chat})",
+    "toast_schedule_created_new": "Utworzono harmonogram: {name} (nowy czat)",
+    "toast_schedule_created_temp": "Utworzono harmonogram: {name} (czat tymczasowy)"
   },
   "commands": {
     "help": {

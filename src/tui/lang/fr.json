@@ -196,7 +196,12 @@
     "flag_choice_ms_skip": "ignorer les exécutions manquées quand le daemon était hors ligne",
     "flag_choice_ms_run_once": "exécuter une fois au réveil puis reprendre",
     "flag_choice_n_on": "envoyer une notification au déclenchement",
-    "flag_choice_n_off": "exécution silencieuse sans notification"
+    "flag_choice_n_off": "exécution silencieuse sans notification",
+    "flag_desc_nc": "nouvelle discussion persistante (réutilisée ensuite)",
+    "flag_desc_tc": "discussion temporaire à chaque exécution",
+    "toast_schedule_created_chat": "Planification créée : {name} (discussion : {chat})",
+    "toast_schedule_created_new": "Planification créée : {name} (nouvelle discussion)",
+    "toast_schedule_created_temp": "Planification créée : {name} (discussion temporaire)"
   },
   "commands": {
     "help": {

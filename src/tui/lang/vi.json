@@ -196,7 +196,12 @@
     "flag_choice_ms_skip": "bỏ qua các lần lỡ khi daemon ngoại tuyến",
     "flag_choice_ms_run_once": "chạy một lần khi bật lại rồi tiếp tục",
     "flag_choice_n_on": "gửi thông báo khi kích hoạt",
-    "flag_choice_n_off": "chạy im lặng không thông báo"
+    "flag_choice_n_off": "chạy im lặng không thông báo",
+    "flag_desc_nc": "cuộc trò chuyện cố định mới (tái sử dụng ở lần chạy sau)",
+    "flag_desc_tc": "cuộc trò chuyện tạm thời cho mỗi lần chạy",
+    "toast_schedule_created_chat": "Đã tạo lịch trình: {name} (trò chuyện: {chat})",
+    "toast_schedule_created_new": "Đã tạo lịch trình: {name} (trò chuyện mới)",
+    "toast_schedule_created_temp": "Đã tạo lịch trình: {name} (trò chuyện tạm thời)"
   },
   "commands": {
     "help": {

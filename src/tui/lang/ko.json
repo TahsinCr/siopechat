@@ -196,7 +196,12 @@
     "flag_choice_ms_skip": "데몬 오프라인 중 놓친 실행 건너뛰기",
     "flag_choice_ms_run_once": "복귀 시 한 번 실행 후 계속",
     "flag_choice_n_on": "실행 시 알림 보내기",
-    "flag_choice_n_off": "알림 없이 조용히 실행"
+    "flag_choice_n_off": "알림 없이 조용히 실행",
+    "flag_desc_nc": "새 영구 채팅(이후 실행에서도 재사용)",
+    "flag_desc_tc": "실행마다 임시 채팅 사용",
+    "toast_schedule_created_chat": "일정이 생성되었습니다: {name} (채팅: {chat})",
+    "toast_schedule_created_new": "일정이 생성되었습니다: {name} (새 채팅)",
+    "toast_schedule_created_temp": "일정이 생성되었습니다: {name} (임시 채팅)"
   },
   "commands": {
     "help": {

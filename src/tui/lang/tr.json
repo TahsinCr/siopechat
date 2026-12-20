@@ -196,7 +196,12 @@
     "flag_choice_ms_skip": "daemon kapalıyken kaçan çalışmaları atla",
     "flag_choice_ms_run_once": "açılınca bir kez çalıştır, sonra devam et",
     "flag_choice_n_on": "tetiklendiğinde bildirim gönder",
-    "flag_choice_n_off": "bildirim göndermeden sessiz çalıştır"
+    "flag_choice_n_off": "bildirim göndermeden sessiz çalıştır",
+    "flag_desc_nc": "yeni kalıcı sohbet (sonraki çalışmalarda aynı sohbet kullanılır)",
+    "flag_desc_tc": "her çalışma için geçici sohbet",
+    "toast_schedule_created_chat": "Zamanlayıcı oluşturuldu: {name} (sohbet: {chat})",
+    "toast_schedule_created_new": "Zamanlayıcı oluşturuldu: {name} (yeni sohbet)",
+    "toast_schedule_created_temp": "Zamanlayıcı oluşturuldu: {name} (geçici sohbet)"
   },
   "commands": {
     "help": {

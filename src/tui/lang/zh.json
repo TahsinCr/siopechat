@@ -196,7 +196,12 @@
     "flag_choice_ms_skip": "skip missed runs while daemon was offline",
     "flag_choice_ms_run_once": "run once on wake, then resume schedule",
     "flag_choice_n_on": "send notification when triggered",
-    "flag_choice_n_off": "silent run without notification"
+    "flag_choice_n_off": "silent run without notification",
+    "flag_desc_nc": "新建持久对话（后续运行复用同一对话）",
+    "flag_desc_tc": "每次运行使用临时对话",
+    "toast_schedule_created_chat": "已创建定时任务：{name}（对话：{chat}）",
+    "toast_schedule_created_new": "已创建定时任务：{name}（新对话）",
+    "toast_schedule_created_temp": "已创建定时任务：{name}（临时对话）"
   },
   "commands": {
     "help": {

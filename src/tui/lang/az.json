@@ -196,7 +196,12 @@
     "flag_choice_ms_skip": "daemon bağlı olarkən buraxılan işləri ötür",
     "flag_choice_ms_run_once": "açılanda bir dəfə işlət, sonra davam et",
     "flag_choice_n_on": "işə düşəndə bildiriş göndər",
-    "flag_choice_n_off": "bildirişsiz səssiz işlət"
+    "flag_choice_n_off": "bildirişsiz səssiz işlət",
+    "flag_desc_nc": "yeni daimi söhbət (sonrakı işlərdə eyni söhbət istifadə olunur)",
+    "flag_desc_tc": "hər iş üçün müvəqqəti söhbət",
+    "toast_schedule_created_chat": "Zamanlayıcı yaradıldı: {name} (söhbət: {chat})",
+    "toast_schedule_created_new": "Zamanlayıcı yaradıldı: {name} (yeni söhbət)",
+    "toast_schedule_created_temp": "Zamanlayıcı yaradıldı: {name} (müvəqqəti söhbət)"
   },
   "commands": {
     "help": {

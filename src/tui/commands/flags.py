@@ -49,6 +49,12 @@ FLAG_PROMPT = FlagSpec("pr", takes_value=True, long_name="prompt", description_k
 FLAG_MODEL = FlagSpec("m", takes_value=True, long_name="model", description_key="flag_desc_m")
 FLAG_EFFORT = FlagSpec("e", takes_value=True, long_name="effort", description_key="flag_desc_e")
 FLAG_CHAT = FlagSpec("c", takes_value=True, long_name="chat", description_key="flag_desc_c")
+FLAG_NEW_CHAT = FlagSpec(
+    "nc", takes_value=False, long_name="new-chat", description_key="flag_desc_nc"
+)
+FLAG_TEMP_CHAT = FlagSpec(
+    "tc", takes_value=False, long_name="temp-chat", description_key="flag_desc_tc"
+)
 FLAG_MISSED = FlagSpec(
     "ms",
     takes_value=True,
@@ -77,6 +83,8 @@ COMMAND_FLAGS: dict[str, tuple[FlagSpec, ...]] = {
         FLAG_MODEL,
         FLAG_EFFORT,
         FLAG_CHAT,
+        FLAG_NEW_CHAT,
+        FLAG_TEMP_CHAT,
         FLAG_MISSED,
         FLAG_NOTIFY,
     ),
@@ -88,6 +96,8 @@ COMMAND_FLAGS: dict[str, tuple[FlagSpec, ...]] = {
         FLAG_MODEL,
         FLAG_EFFORT,
         FLAG_CHAT,
+        FLAG_NEW_CHAT,
+        FLAG_TEMP_CHAT,
         FLAG_MISSED,
         FLAG_NOTIFY,
     ),

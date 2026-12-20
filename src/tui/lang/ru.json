@@ -196,7 +196,12 @@
     "flag_choice_ms_skip": "пропускать запуски, пропущенные пока daemon был оффлайн",
     "flag_choice_ms_run_once": "выполнить один раз при запуске, затем продолжить",
     "flag_choice_n_on": "отправлять уведомление при срабатывании",
-    "flag_choice_n_off": "тихий запуск без уведомления"
+    "flag_choice_n_off": "тихий запуск без уведомления",
+    "flag_desc_nc": "новый постоянный чат (повторно используется далее)",
+    "flag_desc_tc": "временный чат для каждого запуска",
+    "toast_schedule_created_chat": "Расписание создано: {name} (чат: {chat})",
+    "toast_schedule_created_new": "Расписание создано: {name} (новый чат)",
+    "toast_schedule_created_temp": "Расписание создано: {name} (временный чат)"
   },
   "commands": {
     "help": {

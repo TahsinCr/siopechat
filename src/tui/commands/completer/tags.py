@@ -257,7 +257,7 @@ def _flag_options_for_command(ctx: ArgCtx, q_low: str = "-") -> list[PickerOptio
 
 async def _complete_command_flags(ctx: ArgCtx) -> PickerModel | None:
     """Universal flag & value-option completer for every command registered in COMMAND_FLAGS."""
-    from ..flags import COMMAND_FLAGS
+    from ..flags import COMMAND_FLAGS, parse_command_flags
 
     specs = COMMAND_FLAGS.get(ctx.cmd_name)
     if not specs:
@@ -329,32 +329,61 @@ async def _complete_command_flags(ctx: ArgCtx) -> PickerModel | None:
                             payload=ctx.payload(f"-a:{acc.key}"),
                         )
                     )
-        elif spec.name == "m" and ctx.pane.account_key:
-            for m in await ctx.app.completion_cache.get_models(
-                ctx.app.backend, ctx.pane.account_key
-            ):
-                if not val_low or val_low in m.id.lower() or val_low in m.title.lower():
-                    items.append(
-                        PickerOption(
-                            id=m.id,
-                            label=f"-m:{m.id}",
-                            detail=m.title,
-                            payload=ctx.payload(f"-m:{m.id}"),
+        elif spec.name == "m":
+            parsed_ctx = parse_command_flags(ctx.prefix_tokens, specs)
+            target_acc = parsed_ctx.get("a") or ctx.pane.account_key
+            if target_acc:
+                for m in await ctx.app.completion_cache.get_models(ctx.app.backend, target_acc):
+                    if not val_low or val_low in m.id.lower() or val_low in m.title.lower():
+                        items.append(
+                            PickerOption(
+                                id=m.id,
+                                label=f"-m:{m.id}",
+                                detail=m.title,
+                                payload=ctx.payload(f"-m:{m.id}"),
+                            )
                         )
+        elif spec.name == "c":
+            parsed_ctx = parse_command_flags(ctx.prefix_tokens, specs)
+            explicit_acc = parsed_ctx.get("a")
+            accounts = await ctx.app.completion_cache.get_accounts(ctx.app.backend)
+            if explicit_acc:
+                acc_low = explicit_acc.lower()
+                matched = [
+                    a
+                    for a in accounts
+                    if a.key.lower() == acc_low or (a.label or "").lower() == acc_low
+                ]
+                target_accounts = matched or [
+                    type("_Acc", (), {"key": explicit_acc, "label": explicit_acc, "provider": ""})()
+                ]
+            else:
+                target_accounts = list(accounts)
+            for acc in target_accounts:
+                try:
+                    chats = await ctx.app.completion_cache.get_chats(
+                        ctx.app.backend, acc.key, limit=30
                     )
-        elif spec.name == "c" and ctx.pane.account_key:
-            for c in await ctx.app.completion_cache.get_chats(
-                ctx.app.backend, ctx.pane.account_key, limit=20
-            ):
-                if not val_low or val_low in c.title.lower() or val_low in c.id.lower():
-                    items.append(
-                        PickerOption(
-                            id=c.id,
-                            label=c.title[:36],
-                            detail=c.id,
-                            payload=ctx.payload(f"-c:{c.id}"),
+                except Exception:
+                    continue
+                acc_lbl = getattr(acc, "label", "") or acc.key
+                for c in chats:
+                    if (
+                        not val_low
+                        or val_low in c.title.lower()
+                        or val_low in c.id.lower()
+                        or val_low in acc_lbl.lower()
+                    ):
+                        detail = c.id if explicit_acc else f"{acc_lbl} · {c.id}"
+                        items.append(
+                            PickerOption(
+                                id=c.id,
+                                label=c.title[:36],
+                                detail=detail,
+                                provider=getattr(acc, "provider", "") or None,
+                                payload=ctx.payload(f"-c:{c.id}"),
+                            )
                         )
-                    )
         return ctx.make_picker(f"/{ctx.cmd_name} -{spec.name}:", items) if items else None
 
     # List available flags with clear short name + long meaning + localized description.

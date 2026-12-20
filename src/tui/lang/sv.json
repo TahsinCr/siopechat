@@ -196,7 +196,12 @@
     "flag_choice_ms_skip": "hoppa över körningar som missats när daemon var offline",
     "flag_choice_ms_run_once": "kör en gång vid uppvaknande och fortsätt sedan",
     "flag_choice_n_on": "skicka avisering vid körning",
-    "flag_choice_n_off": "tyst körning utan avisering"
+    "flag_choice_n_off": "tyst körning utan avisering",
+    "flag_desc_nc": "ny beständig chatt (återanvänds vid framtida körningar)",
+    "flag_desc_tc": "tillfällig chatt för varje körning",
+    "toast_schedule_created_chat": "Schema skapat: {name} (chatt: {chat})",
+    "toast_schedule_created_new": "Schema skapat: {name} (ny chatt)",
+    "toast_schedule_created_temp": "Schema skapat: {name} (tillfällig chatt)"
   },
   "commands": {
     "help": {

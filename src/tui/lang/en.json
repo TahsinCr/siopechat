@@ -196,7 +196,12 @@
     "flag_choice_ms_skip": "skip missed runs while daemon was offline",
     "flag_choice_ms_run_once": "run once on wake, then resume schedule",
     "flag_choice_n_on": "send notification when triggered",
-    "flag_choice_n_off": "silent run without notification"
+    "flag_choice_n_off": "silent run without notification",
+    "flag_desc_nc": "new persistent chat (reused on future runs)",
+    "flag_desc_tc": "temporary chat for each run",
+    "toast_schedule_created_chat": "Schedule created: {name} (chat: {chat})",
+    "toast_schedule_created_new": "Schedule created: {name} (new chat)",
+    "toast_schedule_created_temp": "Schedule created: {name} (temporary chat)"
   },
   "commands": {
     "help": {

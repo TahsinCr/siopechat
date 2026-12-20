@@ -196,7 +196,12 @@
     "flag_choice_ms_skip": "lewati jadwal yang terlewat saat daemon offline",
     "flag_choice_ms_run_once": "jalankan sekali saat aktif kembali, lalu lanjutkan",
     "flag_choice_n_on": "kirim notifikasi saat terpicu",
-    "flag_choice_n_off": "jalan senyap tanpa notifikasi"
+    "flag_choice_n_off": "jalan senyap tanpa notifikasi",
+    "flag_desc_nc": "obrolan permanen baru (dipakai ulang di jadwal berikutnya)",
+    "flag_desc_tc": "obrolan sementara untuk setiap eksekusi",
+    "toast_schedule_created_chat": "Jadwal dibuat: {name} (obrolan: {chat})",
+    "toast_schedule_created_new": "Jadwal dibuat: {name} (obrolan baru)",
+    "toast_schedule_created_temp": "Jadwal dibuat: {name} (obrolan sementara)"
   },
   "commands": {
     "help": {

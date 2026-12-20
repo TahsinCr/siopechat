@@ -196,7 +196,12 @@
     "flag_choice_ms_skip": "přeskočit zmeškaná spuštění, když byl daemon offline",
     "flag_choice_ms_run_once": "spustit jednou po probuzení a pak pokračovat",
     "flag_choice_n_on": "poslat oznámení při spuštění",
-    "flag_choice_n_off": "tiché spuštění bez oznámení"
+    "flag_choice_n_off": "tiché spuštění bez oznámení",
+    "flag_desc_nc": "nový trvalý chat (znovu použit při dalších spuštěních)",
+    "flag_desc_tc": "dočasný chat pro každé spuštění",
+    "toast_schedule_created_chat": "Plán vytvořen: {name} (chat: {chat})",
+    "toast_schedule_created_new": "Plán vytvořen: {name} (nový chat)",
+    "toast_schedule_created_temp": "Plán vytvořen: {name} (dočasný chat)"
   },
   "commands": {
     "help": {
