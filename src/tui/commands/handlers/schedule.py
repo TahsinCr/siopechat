@@ -75,10 +75,20 @@ def _parse_when(raw_kind: str | None, raw_when: str) -> tuple[str, str]:
         all(ch.isdigit() or ch in "*/,-" for ch in tok) for tok in text.split()
     ):
         return "cron", text
-    # Accept `YYYY-MM-DD HH:MM` convenience input as local -> UTC RFC3339.
+    # Accept `YYYY-MM-DD HH:MM`, `YYYY-MM-DD HH:MM:SS`, or bare `YYYY-MM-DD` (default 09:00 local).
     for pat in ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S"):
         try:
             dt = datetime.strptime(text, pat).astimezone().astimezone(timezone.utc)
+            return "once", dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+        except ValueError:
+            pass
+    if _DATE_RE.match(text):
+        try:
+            dt = (
+                datetime.strptime(f"{text} 09:00", "%Y-%m-%d %H:%M")
+                .astimezone()
+                .astimezone(timezone.utc)
+            )
             return "once", dt.strftime("%Y-%m-%dT%H:%M:%SZ")
         except ValueError:
             pass
@@ -170,6 +180,44 @@ async def _apply_autostart_choice(app: SiopeApp, enable: bool) -> None:
         app.notify_toast(app.lang.t("toast_autostart_enabled"))
     else:
         app.notify_toast(app.lang.t("toast_autostart_kept_off"))
+
+
+_SCHEDULE_KEYWORDS = frozenset({"once", "daily", "weekdays", "weekly", "hourly", "cron"})
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _extract_positional_schedule(
+    pos: list[str],
+    explicit_kind: str | None,
+    explicit_when: str | None,
+    explicit_prompt: str | None,
+) -> tuple[str | None, str, str]:
+    """Support both flag-based and natural positional `/schedule-add` syntax."""
+    title_rest = pos[1:]
+    kind = explicit_kind
+    when = explicit_when or ""
+    prompt = explicit_prompt or ""
+
+    if not when and title_rest:
+        first = title_rest[0].strip()
+        first_low = first.lower()
+        if first_low in _SCHEDULE_KEYWORDS and len(title_rest) >= 2:
+            kind = kind or first_low
+            when = title_rest[1].strip()
+            if not prompt:
+                prompt = " ".join(title_rest[2:]).strip()
+        elif _DATE_RE.match(first) and len(title_rest) >= 2 and _parse_hhmm(title_rest[1].strip()):
+            when = f"{first} {title_rest[1].strip()}"
+            if not prompt:
+                prompt = " ".join(title_rest[2:]).strip()
+        else:
+            when = first
+            if not prompt:
+                prompt = " ".join(title_rest[1:]).strip()
+    elif not prompt and title_rest:
+        prompt = " ".join(title_rest).strip()
+
+    return kind, when, prompt
 
 
 _SCHEDULE_KEYWORDS = frozenset({"once", "daily", "weekdays", "weekly", "hourly", "cron"})

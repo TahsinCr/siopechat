@@ -76,9 +76,45 @@ async def build_slash_picker(app: SiopeApp, text: str, cursor: int) -> PickerMod
     cmd_def = COMMAND_BY_NAME.get(cmd_name)
     if (flag_picker := await _complete_command_flags(ctx)) is not None:
         return flag_picker
+    if cmd_name == "schedule-add":
+        if (sched_picker := _complete_schedule_add_positional(ctx)) is not None:
+            return sched_picker
     if cmd_def is not None and cmd_def.fixed_args and arg_index == 0:
         cands = [(arg, "", False) for arg in cmd_def.fixed_args]
         return ctx.make_picker(f"/{cmd_name} options", filter_candidates(ctx, cands))
+    return None
+
+
+def _complete_schedule_add_positional(ctx: ArgCtx) -> PickerModel | None:
+    """Friendly positional timing hints for `/schedule-add "<title>" ...`."""
+    pos = [t for t in ctx.prefix_tokens if not t.startswith("-")]
+    if len(pos) == 1:
+        cands = [
+            ("daily", ctx.app.lang.t("flag_choice_t_daily"), False),
+            ("weekdays", ctx.app.lang.t("flag_choice_t_weekdays"), False),
+            ("weekly", ctx.app.lang.t("flag_choice_t_weekly"), False),
+            ("hourly", ctx.app.lang.t("flag_choice_t_hourly"), False),
+            ("03:00", ctx.app.lang.t("flag_choice_t_once"), False),
+            ("09:00", ctx.app.lang.t("flag_choice_t_once"), False),
+            ("30m", ctx.app.lang.t("flag_choice_t_once"), False),
+            ("2h", ctx.app.lang.t("flag_choice_t_once"), False),
+            ("1d", ctx.app.lang.t("flag_choice_t_once"), False),
+            ("2026-12-25", "YYYY-MM-DD (09:00)", False),
+            ("2026-12-25 14:30", "YYYY-MM-DD HH:MM", False),
+        ]
+        items = filter_candidates(ctx, cands)
+        return ctx.make_picker("/schedule-add when", items) if items else None
+    if len(pos) == 2 and pos[1].lower() in {"daily", "weekdays", "weekly", "hourly"}:
+        times = [
+            ("03:00", "", False),
+            ("08:00", "", False),
+            ("09:00", "", False),
+            ("12:00", "", False),
+            ("18:00", "", False),
+            ("21:00", "", False),
+        ]
+        items = filter_candidates(ctx, times)
+        return ctx.make_picker(f"/schedule-add {pos[1]} time", items) if items else None
     return None
 
 
