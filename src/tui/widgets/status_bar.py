@@ -272,6 +272,7 @@ class StatusBarWidget(Static):
         chord_prefix: str | None = None,
         swap_source_idx: int | None = None,
         daemon_state: str = "active",
+        backend_version: str | None = None,
     ) -> None:
         theme = self._app_theme
         lang = self._lang
@@ -294,6 +295,7 @@ class StatusBarWidget(Static):
             state.selected_turn_index,
             active_toast,
             daemon_state,
+            backend_version,
             width,
             theme.name,
             id(lang),
@@ -370,13 +372,21 @@ class StatusBarWidget(Static):
             or state.selected_turn_index is not None
             or active_toast
         )
-        hint_text = "ctrl+b sidebar · /help  " if show_hint else ""
-        right_width = cell_len(hint_text) + 3
+        hint_text = "ctrl+b sidebar · /help  ·  " if show_hint else ""
+        ver_label = f"backend v{backend_version} " if backend_version else ""
+        right_width = cell_len(hint_text) + cell_len(ver_label) + 3
         gap = width - bar.cell_len - right_width
         if gap >= 2:
             bar.append(" " * gap)
             if hint_text:
                 bar.append(hint_text, style=rich_style(theme.text_muted))
+            if ver_label:
+                bar.append(ver_label, style=rich_style(theme.text_muted))
+            bar.append(f"{dot_glyph}  ", style=rich_style(dot_color))
+        elif width - bar.cell_len >= cell_len(ver_label) + 3:
+            bar.append(" " * (width - bar.cell_len - cell_len(ver_label) - 3))
+            if ver_label:
+                bar.append(ver_label, style=rich_style(theme.text_muted))
             bar.append(f"{dot_glyph}  ", style=rich_style(dot_color))
         elif width - bar.cell_len >= 3:
             bar.append(" " * (width - bar.cell_len - 3))

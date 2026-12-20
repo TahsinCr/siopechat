@@ -88,7 +88,7 @@ class V2FeaturesTests(unittest.TestCase):
                 backend_update_version="2.1.0",
             )
         )
-        self.assertIn("backend v2.0.0", both)
+        self.assertNotIn("backend v2.0.0", both)
         self.assertIn("!new v3.0.0", both)
         self.assertNotIn("backend !new v2.1.0", both)
 
@@ -117,12 +117,33 @@ class V2FeaturesTests(unittest.TestCase):
         pane = PaneState(pane_id="p1", created_seq=1)
         captured: list[str] = []
         bar.update = lambda txt: captured.append(txt.plain)  # type: ignore[method-assign]
-        bar.sync_status(pane, pane_count=1, focused_idx=1, width=80, daemon_state="active")
-        bar.sync_status(pane, pane_count=1, focused_idx=1, width=80, daemon_state="sleep")
-        bar.sync_status(pane, pane_count=1, focused_idx=1, width=80, daemon_state="updating")
-        self.assertIn("●", captured[0])
-        self.assertIn("○", captured[1])
-        self.assertIn("●", captured[2])
+        bar.sync_status(
+            pane,
+            pane_count=1,
+            focused_idx=1,
+            width=80,
+            daemon_state="active",
+            backend_version="2.0.0",
+        )
+        bar.sync_status(
+            pane,
+            pane_count=1,
+            focused_idx=1,
+            width=80,
+            daemon_state="sleep",
+            backend_version="2.0.0",
+        )
+        bar.sync_status(
+            pane,
+            pane_count=1,
+            focused_idx=1,
+            width=80,
+            daemon_state="updating",
+            backend_version="2.0.0",
+        )
+        self.assertIn("backend v2.0.0 ●", captured[0])
+        self.assertIn("backend v2.0.0 ○", captured[1])
+        self.assertIn("backend v2.0.0 ●", captured[2])
 
     def test_zero_webaiprovider_references_in_src_and_tests(self) -> None:
         repo_root = Path(__file__).resolve().parents[1]

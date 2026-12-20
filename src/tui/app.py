@@ -809,6 +809,7 @@ class SiopeApp(App[None]):
             chord_prefix=self._chord_prefix,
             swap_source_idx=swap_idx,
             daemon_state=self.daemon_state,
+            backend_version=self.backend_version,
         )
 
     async def on_resize(self, event: events.Resize) -> None:

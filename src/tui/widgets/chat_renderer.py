@@ -197,8 +197,7 @@ def build_welcome_lines(
     title_line = Text()
     title_line.append("SiopeChat", style=rich_style(theme.accent_bright, bold=True))
     title_line.append(f"  v{__version__}", style=rich_style(theme.text_muted))
-    if backend_version:
-        title_line.append(f"  · backend v{backend_version}", style=rich_style(theme.text_muted))
+    del backend_version
     # Priority rule: SiopeChat update overrides Backend update; backend-only shown in muted gray.
     if available_update_version:
         title_line.append(
