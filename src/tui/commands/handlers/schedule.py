@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import re
+from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
 from ...datetime_fmt import format_timestamp
@@ -12,11 +13,62 @@ from ..flags import parse_flags_for_command
 if TYPE_CHECKING:
     from ...app import SiopeApp
 
+_HHMM_RE = re.compile(r"^(\d{1,2}):(\d{2})$")
+_DURATION_RE = re.compile(r"^(\d+)\s*([smhd])$", re.IGNORECASE)
+
+
+def _parse_hhmm(text: str) -> tuple[int, int] | None:
+    m = _HHMM_RE.match(text)
+    if not m:
+        return None
+    hour, minute = int(m.group(1)), int(m.group(2))
+    if 0 <= hour <= 23 and 0 <= minute <= 59:
+        return hour, minute
+    return None
+
 
 def _parse_when(raw_kind: str | None, raw_when: str) -> tuple[str, str]:
-    """Infer `(kind, expr)` from user input (`once` RFC3339 or 5-field `cron`)."""
+    """Convert friendly schedule input into backend `(kind, expr)` using local system timezone."""
     text = raw_when.strip()
     kind = (raw_kind or "").strip().lower()
+
+    # Relative duration (e.g. `30m`, `2h`, `1d`) -> one-shot UTC RFC3339.
+    dm = _DURATION_RE.match(text)
+    if dm:
+        qty = int(dm.group(1))
+        unit = dm.group(2).lower()
+        delta = {
+            "s": timedelta(seconds=qty),
+            "m": timedelta(minutes=qty),
+            "h": timedelta(hours=qty),
+            "d": timedelta(days=qty),
+        }[unit]
+        target = datetime.now(timezone.utc) + delta
+        return "once", target.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    # Friendly recurring types with local `HH:MM`.
+    hhmm = _parse_hhmm(text)
+    if kind == "daily":
+        h, m = hhmm if hhmm else (9, 0)
+        return "cron", f"{m} {h} * * *"
+    if kind == "weekdays":
+        h, m = hhmm if hhmm else (9, 0)
+        return "cron", f"{m} {h} * * 1-5"
+    if kind == "weekly":
+        h, m = hhmm if hhmm else (9, 0)
+        return "cron", f"{m} {h} * * 1"
+    if kind == "hourly":
+        m = hhmm[1] if hhmm else (int(text) if text.isdigit() and 0 <= int(text) <= 59 else 0)
+        return "cron", f"{m} * * * *"
+
+    # Plain `HH:MM` without explicit kind -> next local occurrence (`once`).
+    if hhmm is not None and kind in {"", "once"}:
+        now_local = datetime.now().astimezone()
+        cand = now_local.replace(hour=hhmm[0], minute=hhmm[1], second=0, microsecond=0)
+        if cand <= now_local:
+            cand += timedelta(days=1)
+        return "once", cand.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
     if kind in {"once", "cron"}:
         return kind, text
     if len(text.split()) == 5 and all(

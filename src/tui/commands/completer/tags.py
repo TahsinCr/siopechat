@@ -74,10 +74,143 @@ async def build_slash_picker(app: SiopeApp, text: str, cursor: int) -> PickerMod
         return await handler(ctx)
 
     cmd_def = COMMAND_BY_NAME.get(cmd_name)
+    if (flag_picker := await _complete_command_flags(ctx)) is not None:
+        return flag_picker
     if cmd_def is not None and cmd_def.fixed_args and arg_index == 0:
         cands = [(arg, "", False) for arg in cmd_def.fixed_args]
         return ctx.make_picker(f"/{cmd_name} options", filter_candidates(ctx, cands))
     return None
+
+
+async def _complete_command_flags(ctx: ArgCtx) -> PickerModel | None:
+    """Universal flag & value-option completer for every command registered in COMMAND_FLAGS."""
+    from ..flags import COMMAND_FLAGS, parse_command_flags
+
+    specs = COMMAND_FLAGS.get(ctx.cmd_name)
+    if not specs:
+        return None
+    raw = ctx.raw_q
+    if not raw.startswith("-"):
+        return None
+
+    # Value completion when user typed `-<flag>:<prefix>` or `--<long>:<prefix>`.
+    if ":" in raw:
+        prefix, val_q = raw.split(":", 1)
+        flag_body = prefix[2:] if prefix.startswith("--") else prefix[1:]
+        flag_low = flag_body.lower()
+        spec = next(
+            (
+                s
+                for s in specs
+                if s.takes_value
+                and (s.name.lower() == flag_low or (s.long_name or "").lower() == flag_low)
+            ),
+            None,
+        )
+        if spec is None:
+            return None
+        val_low = val_q.strip('"`').lower()
+        items: list[PickerOption] = []
+        if spec.choices:
+            for ch in spec.choices:
+                if not val_low or ch.lower().startswith(val_low) or val_low in ch.lower():
+                    desc_key = f"flag_choice_{spec.name}_{ch}"
+                    desc = ctx.app.lang.t(desc_key)
+                    if desc == desc_key:
+                        desc = ch
+                    items.append(
+                        PickerOption(
+                            id=f"{spec.name}:{ch}",
+                            label=f"-{spec.name}:{ch}",
+                            detail=desc,
+                            payload=ctx.payload(f"-{spec.name}:{ch}"),
+                        )
+                    )
+        elif spec.examples:
+            for ex in spec.examples:
+                if not val_low or val_low in ex.lower():
+                    val_tok = f'-{spec.name}:"{ex}"' if " " in ex else f"-{spec.name}:{ex}"
+                    items.append(
+                        PickerOption(
+                            id=f"{spec.name}:{ex}",
+                            label=ex,
+                            detail=ctx.app.lang.t(spec.description_key)
+                            if spec.description_key
+                            else "",
+                            payload=ctx.payload(val_tok),
+                        )
+                    )
+        elif spec.name == "a":
+            for acc in await ctx.app.completion_cache.get_accounts(ctx.app.backend):
+                if (
+                    not val_low
+                    or val_low in acc.key.lower()
+                    or val_low in (acc.label or "").lower()
+                ):
+                    items.append(
+                        PickerOption(
+                            id=acc.key,
+                            label=f"-a:{acc.key}",
+                            detail=acc.provider,
+                            provider=acc.provider,
+                            payload=ctx.payload(f"-a:{acc.key}"),
+                        )
+                    )
+        elif spec.name == "m" and ctx.pane.account_key:
+            for m in await ctx.app.completion_cache.get_models(
+                ctx.app.backend, ctx.pane.account_key
+            ):
+                if not val_low or val_low in m.id.lower() or val_low in m.title.lower():
+                    items.append(
+                        PickerOption(
+                            id=m.id,
+                            label=f"-m:{m.id}",
+                            detail=m.title,
+                            payload=ctx.payload(f"-m:{m.id}"),
+                        )
+                    )
+        elif spec.name == "c" and ctx.pane.account_key:
+            for c in await ctx.app.completion_cache.get_chats(
+                ctx.app.backend, ctx.pane.account_key, limit=20
+            ):
+                if not val_low or val_low in c.title.lower() or val_low in c.id.lower():
+                    items.append(
+                        PickerOption(
+                            id=c.id,
+                            label=c.title[:36],
+                            detail=c.id,
+                            payload=ctx.payload(f"-c:{c.id}"),
+                        )
+                    )
+        return ctx.make_picker(f"/{ctx.cmd_name} -{spec.name}:", items) if items else None
+
+    # List available flags with clear short name + long meaning + localized description.
+    parsed = parse_command_flags(ctx.prefix_tokens, specs)
+    q_low = raw.lower()
+    flag_items: list[PickerOption] = []
+    for spec in specs:
+        if spec.takes_value and spec.name in parsed.values:
+            continue
+        if not spec.takes_value and spec.name in parsed.bools:
+            continue
+        short_tok = f"-{spec.name}:" if spec.takes_value else f"-{spec.name}"
+        long_label = f"--{spec.long_name}" if spec.long_name else ""
+        if q_low != "-" and not (
+            short_tok.lower().startswith(q_low)
+            or (long_label and long_label.lower().startswith(q_low))
+        ):
+            continue
+        desc = ctx.app.lang.t(spec.description_key) if spec.description_key else ""
+        detail = f"{long_label} — {desc}" if (long_label and desc) else (long_label or desc)
+        flag_items.append(
+            PickerOption(
+                id=spec.name,
+                label=short_tok,
+                detail=detail,
+                payload=ctx.payload(short_tok),
+            )
+        )
+    return ctx.make_picker(f"/{ctx.cmd_name} flags", flag_items) if flag_items else None
 
 
 async def build_at_picker(app: SiopeApp, text: str, cursor: int) -> PickerModel | None:

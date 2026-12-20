@@ -15,21 +15,54 @@ class FlagSpec:
     name: str
     takes_value: bool = False
     long_name: str | None = None
+    description_key: str = ""
+    choices: tuple[str, ...] = ()
+    examples: tuple[str, ...] = ()
 
 
-FLAG_NO_PROJECT = FlagSpec("np", takes_value=False, long_name="no-project")
-FLAG_PROJECT = FlagSpec("p", takes_value=True, long_name="project")
-FLAG_WEB_PROVIDER = FlagSpec("wp", takes_value=True, long_name="with-project")
-FLAG_ACCOUNT = FlagSpec("a", takes_value=True, long_name="account")
-FLAG_LANG = FlagSpec("lang", takes_value=True, long_name="language")
-FLAG_TYPE = FlagSpec("t", takes_value=True, long_name="type")
-FLAG_WHEN = FlagSpec("w", takes_value=True, long_name="when")
-FLAG_PROMPT = FlagSpec("pr", takes_value=True, long_name="prompt")
-FLAG_MODEL = FlagSpec("m", takes_value=True, long_name="model")
-FLAG_EFFORT = FlagSpec("e", takes_value=True, long_name="effort")
-FLAG_CHAT = FlagSpec("c", takes_value=True, long_name="chat")
-FLAG_MISSED = FlagSpec("ms", takes_value=True, long_name="missed")
-FLAG_NOTIFY = FlagSpec("n", takes_value=True, long_name="notify")
+FLAG_NO_PROJECT = FlagSpec(
+    "np", takes_value=False, long_name="no-project", description_key="flag_desc_np"
+)
+FLAG_PROJECT = FlagSpec("p", takes_value=True, long_name="project", description_key="flag_desc_p")
+FLAG_WEB_PROVIDER = FlagSpec(
+    "wp", takes_value=True, long_name="with-project", description_key="flag_desc_wp"
+)
+FLAG_ACCOUNT = FlagSpec("a", takes_value=True, long_name="account", description_key="flag_desc_a")
+FLAG_LANG = FlagSpec(
+    "lang", takes_value=True, long_name="language", description_key="flag_desc_lang"
+)
+FLAG_TYPE = FlagSpec(
+    "t",
+    takes_value=True,
+    long_name="type",
+    description_key="flag_desc_t",
+    choices=("once", "daily", "weekdays", "weekly", "hourly", "cron"),
+)
+FLAG_WHEN = FlagSpec(
+    "w",
+    takes_value=True,
+    long_name="when",
+    description_key="flag_desc_w",
+    examples=("03:00", "09:00", "30m", "2h", "1d", "2026-12-25 09:30"),
+)
+FLAG_PROMPT = FlagSpec("pr", takes_value=True, long_name="prompt", description_key="flag_desc_pr")
+FLAG_MODEL = FlagSpec("m", takes_value=True, long_name="model", description_key="flag_desc_m")
+FLAG_EFFORT = FlagSpec("e", takes_value=True, long_name="effort", description_key="flag_desc_e")
+FLAG_CHAT = FlagSpec("c", takes_value=True, long_name="chat", description_key="flag_desc_c")
+FLAG_MISSED = FlagSpec(
+    "ms",
+    takes_value=True,
+    long_name="missed",
+    description_key="flag_desc_ms",
+    choices=("skip", "run_once"),
+)
+FLAG_NOTIFY = FlagSpec(
+    "n",
+    takes_value=True,
+    long_name="notify",
+    description_key="flag_desc_n",
+    choices=("on", "off"),
+)
 
 COMMAND_FLAGS: dict[str, tuple[FlagSpec, ...]] = {
     "chat-open": (FLAG_NO_PROJECT, FLAG_PROJECT, FLAG_WEB_PROVIDER, FLAG_ACCOUNT),
