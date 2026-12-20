@@ -16,9 +16,13 @@ from ..registry import available_commands
 from .core import (
     ArgCompleter,
     ArgCtx,
+    active_effort_id,
     eligible_models_for_pane,
     filter_candidates,
+    find_model_entry,
+    format_model_title,
     path_picker,
+    sort_models_latest_first,
 )
 
 _PROVIDERS: tuple[tuple[str, str], ...] = (
@@ -193,14 +197,22 @@ async def _complete_model(ctx: ArgCtx) -> PickerModel | None:
     if not pairs:
         return None
     multi_acc = len({a.key for a, _ in pairs}) > 1
+    wm_accounts = {a.key for a, m in pairs if getattr(m, "work_mode", False)}
     if ctx.arg_index == 0:
         items = [
             PickerOption(
                 id=f"{acc.key}:{m.id}",
                 label=m.id,
-                detail=f"{m.title} · {acc.label or acc.provider}" if multi_acc else m.title,
+                detail=(
+                    f"{format_model_title(m, has_work_mode=acc.key in wm_accounts)} · {acc.label or acc.provider}"
+                    if multi_acc
+                    else format_model_title(m, has_work_mode=acc.key in wm_accounts)
+                ),
                 provider=m.provider,
-                active=(acc.key == ctx.pane.account_key and m.id == ctx.pane.model),
+                active=(
+                    acc.key == ctx.pane.account_key
+                    and (m.id == ctx.pane.model or ctx.pane.model in getattr(m, "_member_ids", ()))
+                ),
                 payload=f"/model {m.id}",
             )
             for acc, m in pairs
@@ -246,18 +258,21 @@ async def _complete_model(ctx: ArgCtx) -> PickerModel | None:
 async def _complete_effort(ctx: ArgCtx) -> PickerModel | None:
     if not ctx.pane.account_key or ctx.arg_index != 0:
         return None
-    models = await ctx.app.completion_cache.get_models(
-        ctx.app.backend, ctx.pane.account_key, prefer_cache=True
+    models = sort_models_latest_first(
+        await ctx.app.completion_cache.get_models(
+            ctx.app.backend, ctx.pane.account_key, prefer_cache=True
+        )
     )
-    current = next((m for m in models if m.id == ctx.pane.model), models[0] if models else None)
+    current = find_model_entry(models, ctx.pane.model) or (models[0] if models else None)
     if current is None or not current.efforts:
         return None
+    cur_eff = active_effort_id(current, ctx.pane.model, ctx.pane.effort)
     items = [
         PickerOption(
             id=e.id,
-            label=e.id,
+            label=e.name,
             detail=e.name,
-            active=(e.id == ctx.pane.effort),
+            active=(e.id == cur_eff),
             payload=ctx.payload(e.id),
         )
         for e in current.efforts

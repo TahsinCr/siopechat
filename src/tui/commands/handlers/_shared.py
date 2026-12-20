@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 from ...state import PaneState
 from ...widgets.picker import PickerModel, PickerOption
+from ..completer import resolve_model_effort, sort_models_latest_first
 
 if TYPE_CHECKING:
     from ...app import SiopeApp
@@ -40,6 +41,46 @@ def _finish_open_url(app: SiopeApp, opt: PickerOption) -> None:
         if os.environ.get("SIOPECHAT_NO_BROWSER") != "1":
             webbrowser.open(str(opt.payload))
         app.notify_toast(f"Opened {opt.payload}")
+
+
+async def ensure_compatible_model_for_pane(
+    app: SiopeApp,
+    pane: PaneState,
+    *,
+    temporary: bool = False,
+    project_only: bool = False,
+) -> None:
+    """Switch away from incompatible work-mode models and notify the user."""
+    if not pane.account_key or (not temporary and not project_only):
+        return
+    models = await app.completion_cache.get_models(app.backend, pane.account_key, prefer_cache=True)
+    current = next((m for m in models if m.id == pane.model), None)
+    if current is None:
+        return
+    blocked = (temporary and not getattr(current, "supports_temporary", True)) or (
+        project_only and not getattr(current, "supports_project_only", True)
+    )
+    if not blocked:
+        return
+    compatible = sort_models_latest_first(
+        [
+            m
+            for m in models
+            if (not temporary or getattr(m, "supports_temporary", True))
+            and (not project_only or getattr(m, "supports_project_only", True))
+        ]
+    )
+    if not compatible:
+        return
+    fallback = compatible[0]
+    target_eff = next(
+        (e.id for e in getattr(fallback, "efforts", ()) or () if e.id == "instant"),
+        fallback.default_effort,
+    )
+    pane.model, pane.effort = resolve_model_effort(fallback, target_eff)
+    label = f"{fallback.title} ({target_eff})" if target_eff else str(fallback.title)
+    key = "model_switched_temporary" if temporary else "model_switched_project_only"
+    app.notify_toast(app.lang.t(key, model=label))
 
 
 async def bind_pane_to_account(app: SiopeApp, pane: PaneState, info: Any) -> None:

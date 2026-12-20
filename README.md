@@ -37,6 +37,8 @@ Connect **as many web accounts as you need**—across different providers (ChatG
 - **Manual fallback & unlimited account control:** Using an unsupported browser (e.g. Safari) or custom setup? Export cookies as JSON and import them under any label via `/account-add <name> <provider> <cookies_path>`. Switch accounts per pane with `F3` (`/account-list`), verify/refresh sessions with `/account-verify`, rename with `/account-update`, toggle with `/account-disable` / `/account-enable`, or inspect state with `/account-status`.
 - **Model picker, thinking effort & built-in tools:** Switch models across your connected accounts with `Ctrl+N` (`/model`) and adjust thinking effort on supported models with `Ctrl+E` (`/effort`). Enable provider web search, image generation, or Deep Research via `/tool` (`none`, `web`, `research`, `image`), and manage long-running research jobs with `/research` (`start`, `pause`, `cancel`, `wait`).
 
+> *Note (temporary ChatGPT exception):* Work-mode (`-wm`) models currently apply only to standard chats and global-memory projects. In temporary chats or project-only memory projects, SiopeChat automatically switches to the latest compatible `(chatmode)` model (defaulting to `instant` when available) and shows a brief notice.
+
 ---
 
 ### Live Streaming, Attachments, Detail Sidebar & Artifact Preview

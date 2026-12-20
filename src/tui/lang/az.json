@@ -162,94 +162,647 @@
     "voice_error": "Səs tanınması uğursuz oldu: {error}"
   },
   "commands": {
-    "help": {"desc": "Əsas əmrləri və ya konkret əməliyyat üçün ətraflı köməyi göstərir", "args": "[əməliyyat]", "usage": ["/help", "/help project-list", "/help split"]},
-    "news": {"desc": "Buraxılış qeydlərini və dəyişiklik jurnalını Markdown kimi göstərir", "usage": ["/news"]},
-    "account": {"desc": "Aktiv panel hesabını seçir və ya hesabları idarə edir", "args": "<alt_əməliyyat>", "usage": ["/account", "/account-list", "/account-verify chatgpt"]},
-    "account-list": {"desc": "Quraşdırılmış hesabları və onların vəziyyətini siyahılayır", "usage": ["/account-list"]},
-    "account-add": {"desc": "JSON kuki faylından əl ilə hesab əlavə edir", "args": "<ad> <provayder> <kuki_yolu>", "usage": ["/account-add is chatgpt ./cookies.json"]},
-    "account-update": {"desc": "Mövcud hesabın görünən adını dəyişir", "args": "<hesab> <yeni_ad>", "usage": ["/account-update sexsi \"Şəxsi ChatGPT\""]},
-    "account-disable": {"desc": "Tarixçəni silmədən hesabı deaktiv edir", "args": "<ad>", "usage": ["/account-disable sexsi"]},
-    "account-enable": {"desc": "Deaktiv edilmiş hesabı yenidən aktivləşdirir", "args": "<ad>", "usage": ["/account-enable sexsi"]},
-    "account-delete": {"desc": "Hesabı və yerli tarixçəsini birdəfəlik silir", "args": "<ad>", "usage": ["/account-delete is"]},
-    "account-verify": {"desc": "Sessiyanın aktuallığını yoxlayır və ya ilkin üsulla yeniləyir", "args": "<ad>", "usage": ["/account-verify sexsi"]},
-    "account-status": {"desc": "Hesabın canlı sessiya vəziyyətini yoxlayır", "args": "[ad]", "usage": ["/account-status", "/account-status sexsi"]},
-    "auth": {"desc": "Brauzer sessiyalarını avtomatik idxal edir və ya müvəqqəti brauzerdə daxil olur", "args": "[login <provayder> | provayder] [brauzer] [profil]", "usage": ["/auth", "/auth login chatgpt", "/auth login chatgpt edge", "/auth chatgpt chrome"]},
-    "model": {"desc": "Aktiv modeli (yeni söhbətdə bütün hesablar) və istəyə bağlı düşünmə səviyyəsini seçir", "args": "[model_id] [səviyyə]", "usage": ["/model", "/model gpt-5", "/model gpt-5 high"]},
-    "effort": {"desc": "Aktiv model üçün düşünmə səviyyəsini təyin edir", "args": "[səviyyə]", "usage": ["/effort", "/effort high"]},
-    "tool": {"desc": "Növbəti sorğular üçün provayder alətini təyin edir və ya təmizləyir", "args": "[none|web|research|image]", "usage": ["/tool", "/tool web", "/tool none"]},
-    "research": {"desc": "Hədəf cavabda Dərin Araşdırma (Deep Research) icrasını idarə edir", "args": "<start|pause|cancel|wait>", "usage": ["/research start", "/research wait"]},
-    "chat": {"desc": "Söhbətləri, tarixçəni və ixracı idarə edir", "args": "<alt_əməliyyat>", "usage": ["/chat-list", "/chat-new", "/chat-temp"]},
-    "chat-list": {"desc": "Son söhbətləri sətir içi siyahılayır", "usage": ["/chat-list"]},
-    "chat-open": {"desc": "Fokusdakı paneldə başqa söhbəti açır", "args": "[-np] [-p:<layihə>] [-wp:<provayder>] [-a:<hesab>] <söhbət>", "usage": ["/chat-open Demo Söhbət", "/chat-open -np -wp:gemini", "/chat-open -p:Araşdırma -a:work"]},
-    "chat-new": {"desc": "Yeni daimi söhbət açır", "args": "[başlıq]", "usage": ["/chat-new", "/chat-new Yenidənqurma Planı"]},
-    "chat-temp": {"desc": "Yadda saxlanılmayan müvəqqəti gizli söhbət açır", "args": "[başlıq]", "usage": ["/chat-temp"]},
-    "chat-close": {"desc": "Cari söhbəti bağlayıb qarşılama ekranına qayıdır", "usage": ["/chat-close"]},
-    "chat-top": {"desc": "Fokusdakı söhbəti ən yuxarı sürüşdürür", "usage": ["/chat-top"]},
-    "chat-bottom": {"desc": "Fokusdakı söhbəti ən aşağı sürüşdürür", "usage": ["/chat-bottom"]},
-    "chat-prev": {"desc": "Fokusdakı söhbətdə əvvəlki istifadəçi sorğusuna keçir", "usage": ["/chat-prev"]},
-    "chat-next": {"desc": "Fokusdakı söhbətdə növbəti istifadəçi sorğusuna keçir", "usage": ["/chat-next"]},
-    "chat-older": {"desc": "Fokusdakı söhbətə daha köhnə mesajları yükləyir", "usage": ["/chat-older"]},
-    "chat-rename": {"desc": "Fokusdakı söhbətin adını dəyişir", "args": "<başlıq>", "usage": ["/chat-rename Memarlıq Qeydləri"]},
-    "chat-delete": {"desc": "Fokusdakı söhbəti silir", "usage": ["/chat-delete"]},
-    "chat-move": {"desc": "Fokusdakı söhbəti layihəyə köçürür", "args": "<layihə>", "usage": ["/chat-move İşSahəsi"]},
-    "chat-copy": {"desc": "Fokusdakı bütün söhbəti JSON formatında kopyalayır", "usage": ["/chat-copy"]},
-    "chat-download": {"desc": "Fokusdakı söhbəti JSON və ya Markdown kimi endirir", "args": "[json|markdown]", "usage": ["/chat-download", "/chat-download markdown"]},
-    "project": {"desc": "Uzaq provayder layihələrini idarə edir", "args": "<alt_əməliyyat>", "usage": ["/project-list", "/project-create Layihəm"]},
-    "project-list": {"desc": "Aktiv hesabın layihələrini siyahılayır", "usage": ["/project-list"]},
-    "project-info": {"desc": "Layihənin təfərrüatlarını, təlimatlarını, fayllarını və söhbətlərini göstərir", "args": "<layihə>", "usage": ["/project-info Araşdırma"]},
-    "project-chat-list": {"desc": "Layihə daxilindəki söhbətləri siyahılayır", "args": "<layihə>", "usage": ["/project-chat-list Araşdırma"]},
-    "project-chat-open": {"desc": "Layihə daxilindəki söhbəti açır (layihə söhbətlərini siyahılayır)", "args": "[-wp:<provayder>] [-a:<hesab>] <layihə> <söhbət>", "usage": ["/project-chat-open Araşdırma Qeydlər", "/project-chat-open -wp:gemini Araşdırma"]},
-    "project-chat-new": {"desc": "Layihə daxilində yeni söhbət başladır", "args": "<layihə> [başlıq]", "usage": ["/project-chat-new Araşdırma"]},
-    "project-create": {"desc": "Yeni layihə yaradır", "args": "<ad>", "usage": ["/project-create Araşdırma"]},
-    "project-rename": {"desc": "Layihənin adını dəyişir", "args": "<layihə> <yeni_ad>", "usage": ["/project-rename Araşdırma Məqalələr"]},
-    "project-delete": {"desc": "Layihəni silir", "args": "<layihə>", "usage": ["/project-delete Araşdırma"]},
-    "project-instructions": {"desc": "Layihə təlimatlarını yeniləyir", "args": "<layihə> <mətn>", "usage": ["/project-instructions Araşdırma Qısa cavab ver."]},
-    "project-files": {"desc": "Layihəyə əlavə olunmuş faylları siyahılayır", "args": "<layihə>", "usage": ["/project-files Araşdırma"]},
-    "project-attach": {"desc": "Layihəyə yerli fayl əlavə edir", "args": "<layihə> <yol>", "usage": ["/project-attach Araşdırma ./spec.md"]},
-    "project-detach": {"desc": "Əlavə olunmuş faylı layihədən çıxarır", "args": "<layihə> <əlavə>", "usage": ["/project-detach Araşdırma spec.md"]},
-    "attach": {"desc": "Növbəti sorğuya fayl əlavə edir", "args": "<yol>", "usage": ["/attach ./main.py"]},
-    "attach-remove": {"desc": "Göndərmədən əvvəl gözləyən əlavəni silir", "args": "<ad>", "usage": ["/attach-remove main.py"]},
-    "attach-clear": {"desc": "Bütün gözləyən əlavələri təmizləyir", "usage": ["/attach-clear"]},
-    "attach-download": {"desc": "Əvvəlcə yüklənmiş söhbət əlavəsini endirir", "args": "<ad>", "usage": ["/attach-download qeydler.txt"]},
-    "artifact": {"desc": "AI cavabındakı artifaktları yoxlayır və ya endirir", "args": "<alt_əməliyyat>", "usage": ["/artifact-open snippet.py", "/artifact-download hesabat.md"]},
-    "artifact-open": {"desc": "Mətn/kod/markdown artifaktına sətir içi ön baxış açır", "args": "<ad>", "usage": ["/artifact-open snippet.py"]},
-    "artifact-close": {"desc": "Müvəqqəti artifakt ön baxışını və ya kömək kartını bağlayır", "usage": ["/artifact-close"]},
-    "artifact-download": {"desc": "AI artifaktını endirmələr qovluğuna yadda saxlayır", "args": "<ad>", "usage": ["/artifact-download hesabat.md"]},
-    "download-list": {"desc": "Saxlanılmış endirmələri sətir içi siyahılayır", "usage": ["/download-list"]},
-    "download-remove": {"desc": "Saxlanılmış endirmə qeydini və faylını silir", "args": "<id>", "usage": ["/download-remove dl_1234abcd"]},
-    "copy": {"desc": "Seçilmiş addımın AI cavabını, istifadəçi sorğusunu və ya düşünmə izini kopyalayır", "args": "[response|prompt|think]", "usage": ["/copy", "/copy response", "/copy prompt", "/copy think"]},
-    "select": {"desc": "Addım seçimi rejimini açır/bağlayır və ya indeksə keçir", "args": "[indeks]", "usage": ["/select", "/select 0"]},
-    "edit": {"desc": "İstifadəçi addımını redaktə edir (seçim yoxdursa seçim rejiminə keçir)", "args": "[yeni_mətn]", "usage": ["/edit Daha sadə izah et"]},
-    "retry": {"desc": "Seçilmiş AI cavabını yenidən yaradır", "usage": ["/retry"]},
-    "branch": {"desc": "Seçilmiş addımdan söhbəti budaqlandırır", "args": "[başlıq]", "usage": ["/branch Yan Araşdırma"]},
-    "branch-split": {"desc": "Seçilmiş addımdan budaqlandırıb yan paneldə açır", "args": "[başlıq]", "usage": ["/branch-split Yan Araşdırma"]},
-    "collapse-prompts": {"desc": "Uzun istifadəçi sorğularının ... ilə qısaldılmasını açır/bağlayır", "usage": ["/collapse-prompts"]},
-    "search": {"desc": "Söhbətlər, mesajlar, artifaktlar və mənbələr üzrə axtarış edir", "args": "<sorğu> [əhatə]", "usage": ["/search kvant", "/search hesabat artifacts"]},
-    "panel-split": {"desc": "Fokusdakı paneli üfüqi və ya şaquli bölür (maks. 10)", "args": "[h|v]", "usage": ["/panel-split", "/panel-split-h", "/panel-split-v"]},
-    "panel-split-h": {"desc": "Fokusdakı paneli üfüqi olaraq yan-yana bölür", "usage": ["/panel-split-h"]},
-    "panel-split-v": {"desc": "Fokusdakı paneli şaquli olaraq alt-üst bölür", "usage": ["/panel-split-v"]},
-    "panel-move": {"desc": "İki panelin yerini dəyişir və ya fokusdakı paneli hədəf indeksə köçürür (0..9)", "args": "<indeks> [indeks2]", "usage": ["/panel-move 1", "/panel-move 0 2"]},
-    "pane-close": {"desc": "Fokusdakı bölünmüş paneli bağlayır", "usage": ["/pane-close"]},
-    "pane-focus": {"desc": "0-dan başlayan indeksə görə bölünmüş panelə fokuslanır", "args": "<0..9>", "usage": ["/pane-focus 0", "/pane-focus 1"]},
-    "sidebar": {"desc": "Animasiyalı sağ təfərrüat panelini açır/bağlayır", "usage": ["/sidebar"]},
-    "thinking": {"desc": "Düşünmə izinin görünməsini açır/bağlayır", "usage": ["/thinking"]},
-    "theme": {"desc": "Rəng palitrasını və maskot mövzusunu dəyişir", "args": "[mövzu_adı]", "usage": ["/theme", "/theme amethyst-obsidian"]},
-    "shortcut": {"desc": "Bütün klaviatura qısayollarını söhbətdə göstərir", "usage": ["/shortcut", "/shortcut-list", "/shortcut-edit"]},
-    "shortcut-edit": {"desc": "Əməliyyatlar üçün klaviatura qısayollarını fərdiləşdirir və ya düymə tutur", "args": "[əməliyyat] [düymə|clear]", "usage": ["/shortcut-edit", "/shortcut-edit model", "/shortcut-edit sidebar ctrl+b"]},
-    "shortcut-list": {"desc": "Bütün fərdiləşdirilə bilən və sistem qısayollarını söhbətdə göstərir", "usage": ["/shortcut-list"]},
-    "shortcut-reset": {"desc": "Bütün qısayolları standart təyinatlara qaytarır", "usage": ["/shortcut-reset"]},
-    "lang": {"desc": "İnterfeys dilini dəyişir", "args": "[dil]", "usage": ["/lang", "/lang az"]},
-    "voice": {"desc": "Səsli diktəni başladır və ya bitirib kursorun yerinə yazır", "args": "[hesab] [-lang:<dil>]", "usage": ["/voice", "/voice chatgpt:personal", "/voice -lang:az"]},
-    "voice-provider": {"desc": "Defolt STT hesabını göstərir və ya təyin edir (auto aktiv söhbətə uyğunlaşır)", "args": "[auto|hesab]", "usage": ["/voice-provider", "/voice-provider auto", "/voice-provider chatgpt:personal"]},
-    "voice-lang": {"desc": "Defolt STT dil ipucunu göstərir və ya təyin edir", "args": "[auto|<dil>]", "usage": ["/voice-lang", "/voice-lang auto", "/voice-lang az"]},
-    "voice-file": {"desc": "Yerli səs faylını mətnə çevirib kursorun yerinə əlavə edir", "args": "<yol> [hesab] [-lang:<dil>]", "usage": ["/voice-file ./qeyd.wav"]},
-    "sync": {"desc": "Bütün hesabları və ya müəyyən hesabı sinxronlaşdırır", "args": "[hesab]", "usage": ["/sync", "/sync sexsi"]},
-    "chat-sync": {"desc": "Yalnız aktiv söhbəti sinxronlaşdırır", "usage": ["/chat-sync"]},
-    "update": {"desc": "SiopeChat yeniləmələrini yoxlayır və birbaşa quraşdırır", "usage": ["/update"]},
-    "tag": {"desc": "Yenidən istifadə olunan fərdi @teq makrolarını idarə edir", "args": "<alt_əməliyyat>", "usage": ["/tag-add qisa Qısa cavab ver.", "/tag-list"]},
-    "tag-add": {"desc": "Fərdi açar-dəyər @teq makrosu yaradır", "args": "<ad> <dəyər>", "usage": ["/tag-add xulase 3 bənddə xülasə et."]},
-    "tag-list": {"desc": "Fərdi və daxili @ teqlərini siyahılayır", "usage": ["/tag-list"]},
-    "tag-remove": {"desc": "Fərdi @teqi silir", "args": "<ad>", "usage": ["/tag-remove xulase"]},
-    "quit": {"desc": "SiopeChat-dən çıxır (aktiv axınları ləğv edir, iş sahəsini saxlayır)", "usage": ["/quit"]}
-  }
+    "help": {
+      "desc": "Əsas əmrləri və ya konkret əməliyyat üçün ətraflı köməyi göstərir",
+      "args": "[əməliyyat]",
+      "usage": [
+        "/help",
+        "/help project-list",
+        "/help split"
+      ]
+    },
+    "news": {
+      "desc": "Buraxılış qeydlərini və dəyişiklik jurnalını Markdown kimi göstərir",
+      "usage": [
+        "/news"
+      ]
+    },
+    "account": {
+      "desc": "Aktiv panel hesabını seçir və ya hesabları idarə edir",
+      "args": "<alt_əməliyyat>",
+      "usage": [
+        "/account",
+        "/account-list",
+        "/account-verify chatgpt"
+      ]
+    },
+    "account-list": {
+      "desc": "Quraşdırılmış hesabları və onların vəziyyətini siyahılayır",
+      "usage": [
+        "/account-list"
+      ]
+    },
+    "account-add": {
+      "desc": "JSON kuki faylından əl ilə hesab əlavə edir",
+      "args": "<ad> <provayder> <kuki_yolu>",
+      "usage": [
+        "/account-add is chatgpt ./cookies.json"
+      ]
+    },
+    "account-update": {
+      "desc": "Mövcud hesabın görünən adını dəyişir",
+      "args": "<hesab> <yeni_ad>",
+      "usage": [
+        "/account-update sexsi \"Şəxsi ChatGPT\""
+      ]
+    },
+    "account-disable": {
+      "desc": "Tarixçəni silmədən hesabı deaktiv edir",
+      "args": "<ad>",
+      "usage": [
+        "/account-disable sexsi"
+      ]
+    },
+    "account-enable": {
+      "desc": "Deaktiv edilmiş hesabı yenidən aktivləşdirir",
+      "args": "<ad>",
+      "usage": [
+        "/account-enable sexsi"
+      ]
+    },
+    "account-delete": {
+      "desc": "Hesabı və yerli tarixçəsini birdəfəlik silir",
+      "args": "<ad>",
+      "usage": [
+        "/account-delete is"
+      ]
+    },
+    "account-verify": {
+      "desc": "Sessiyanın aktuallığını yoxlayır və ya ilkin üsulla yeniləyir",
+      "args": "<ad>",
+      "usage": [
+        "/account-verify sexsi"
+      ]
+    },
+    "account-status": {
+      "desc": "Hesabın canlı sessiya vəziyyətini yoxlayır",
+      "args": "[ad]",
+      "usage": [
+        "/account-status",
+        "/account-status sexsi"
+      ]
+    },
+    "auth": {
+      "desc": "Brauzer sessiyalarını avtomatik idxal edir və ya müvəqqəti brauzerdə daxil olur",
+      "args": "[login <provayder> | provayder] [brauzer] [profil]",
+      "usage": [
+        "/auth",
+        "/auth login chatgpt",
+        "/auth login chatgpt edge",
+        "/auth chatgpt chrome"
+      ]
+    },
+    "model": {
+      "desc": "Aktiv modeli (yeni söhbətdə bütün hesablar) və istəyə bağlı düşünmə səviyyəsini seçir",
+      "args": "[model_id] [səviyyə]",
+      "usage": [
+        "/model",
+        "/model gpt-5",
+        "/model gpt-5 high"
+      ]
+    },
+    "effort": {
+      "desc": "Aktiv model üçün düşünmə səviyyəsini təyin edir",
+      "args": "[səviyyə]",
+      "usage": [
+        "/effort",
+        "/effort high"
+      ]
+    },
+    "tool": {
+      "desc": "Növbəti sorğular üçün provayder alətini təyin edir və ya təmizləyir",
+      "args": "[none|web|research|image]",
+      "usage": [
+        "/tool",
+        "/tool web",
+        "/tool none"
+      ]
+    },
+    "research": {
+      "desc": "Hədəf cavabda Dərin Araşdırma (Deep Research) icrasını idarə edir",
+      "args": "<start|pause|cancel|wait>",
+      "usage": [
+        "/research start",
+        "/research wait"
+      ]
+    },
+    "chat": {
+      "desc": "Söhbətləri, tarixçəni və ixracı idarə edir",
+      "args": "<alt_əməliyyat>",
+      "usage": [
+        "/chat-list",
+        "/chat-new",
+        "/chat-temp"
+      ]
+    },
+    "chat-list": {
+      "desc": "Son söhbətləri sətir içi siyahılayır",
+      "usage": [
+        "/chat-list"
+      ]
+    },
+    "chat-open": {
+      "desc": "Fokusdakı paneldə başqa söhbəti açır",
+      "args": "[-np] [-p:<layihə>] [-wp:<provayder>] [-a:<hesab>] <söhbət>",
+      "usage": [
+        "/chat-open Demo Söhbət",
+        "/chat-open -np -wp:gemini",
+        "/chat-open -p:Araşdırma -a:work"
+      ]
+    },
+    "chat-new": {
+      "desc": "Yeni daimi söhbət açır",
+      "args": "[başlıq]",
+      "usage": [
+        "/chat-new",
+        "/chat-new Yenidənqurma Planı"
+      ]
+    },
+    "chat-temp": {
+      "desc": "Yadda saxlanılmayan müvəqqəti gizli söhbət açır",
+      "args": "[başlıq]",
+      "usage": [
+        "/chat-temp"
+      ]
+    },
+    "chat-close": {
+      "desc": "Cari söhbəti bağlayıb qarşılama ekranına qayıdır",
+      "usage": [
+        "/chat-close"
+      ]
+    },
+    "chat-top": {
+      "desc": "Fokusdakı söhbəti ən yuxarı sürüşdürür",
+      "usage": [
+        "/chat-top"
+      ]
+    },
+    "chat-bottom": {
+      "desc": "Fokusdakı söhbəti ən aşağı sürüşdürür",
+      "usage": [
+        "/chat-bottom"
+      ]
+    },
+    "chat-prev": {
+      "desc": "Fokusdakı söhbətdə əvvəlki istifadəçi sorğusuna keçir",
+      "usage": [
+        "/chat-prev"
+      ]
+    },
+    "chat-next": {
+      "desc": "Fokusdakı söhbətdə növbəti istifadəçi sorğusuna keçir",
+      "usage": [
+        "/chat-next"
+      ]
+    },
+    "chat-older": {
+      "desc": "Fokusdakı söhbətə daha köhnə mesajları yükləyir",
+      "usage": [
+        "/chat-older"
+      ]
+    },
+    "chat-rename": {
+      "desc": "Fokusdakı söhbətin adını dəyişir",
+      "args": "<başlıq>",
+      "usage": [
+        "/chat-rename Memarlıq Qeydləri"
+      ]
+    },
+    "chat-delete": {
+      "desc": "Fokusdakı söhbəti silir",
+      "usage": [
+        "/chat-delete"
+      ]
+    },
+    "chat-move": {
+      "desc": "Fokusdakı söhbəti layihəyə köçürür",
+      "args": "<layihə>",
+      "usage": [
+        "/chat-move İşSahəsi"
+      ]
+    },
+    "chat-copy": {
+      "desc": "Fokusdakı bütün söhbəti JSON formatında kopyalayır",
+      "usage": [
+        "/chat-copy"
+      ]
+    },
+    "chat-download": {
+      "desc": "Fokusdakı söhbəti JSON və ya Markdown kimi endirir",
+      "args": "[json|markdown]",
+      "usage": [
+        "/chat-download",
+        "/chat-download markdown"
+      ]
+    },
+    "project": {
+      "desc": "Uzaq provayder layihələrini idarə edir",
+      "args": "<alt_əməliyyat>",
+      "usage": [
+        "/project-list",
+        "/project-create Layihəm"
+      ]
+    },
+    "project-list": {
+      "desc": "Aktiv hesabın layihələrini siyahılayır",
+      "usage": [
+        "/project-list"
+      ]
+    },
+    "project-info": {
+      "desc": "Layihənin təfərrüatlarını, təlimatlarını, fayllarını və söhbətlərini göstərir",
+      "args": "<layihə>",
+      "usage": [
+        "/project-info Araşdırma"
+      ]
+    },
+    "project-chat-list": {
+      "desc": "Layihə daxilindəki söhbətləri siyahılayır",
+      "args": "<layihə>",
+      "usage": [
+        "/project-chat-list Araşdırma"
+      ]
+    },
+    "project-chat-open": {
+      "desc": "Layihə daxilindəki söhbəti açır (layihə söhbətlərini siyahılayır)",
+      "args": "[-wp:<provayder>] [-a:<hesab>] <layihə> <söhbət>",
+      "usage": [
+        "/project-chat-open Araşdırma Qeydlər",
+        "/project-chat-open -wp:gemini Araşdırma"
+      ]
+    },
+    "project-chat-new": {
+      "desc": "Layihə daxilində yeni söhbət başladır",
+      "args": "<layihə> [başlıq]",
+      "usage": [
+        "/project-chat-new Araşdırma"
+      ]
+    },
+    "project-create": {
+      "desc": "Yeni layihə yaradır",
+      "args": "<ad>",
+      "usage": [
+        "/project-create Araşdırma"
+      ]
+    },
+    "project-rename": {
+      "desc": "Layihənin adını dəyişir",
+      "args": "<layihə> <yeni_ad>",
+      "usage": [
+        "/project-rename Araşdırma Məqalələr"
+      ]
+    },
+    "project-delete": {
+      "desc": "Layihəni silir",
+      "args": "<layihə>",
+      "usage": [
+        "/project-delete Araşdırma"
+      ]
+    },
+    "project-instructions": {
+      "desc": "Layihə təlimatlarını yeniləyir",
+      "args": "<layihə> <mətn>",
+      "usage": [
+        "/project-instructions Araşdırma Qısa cavab ver."
+      ]
+    },
+    "project-files": {
+      "desc": "Layihəyə əlavə olunmuş faylları siyahılayır",
+      "args": "<layihə>",
+      "usage": [
+        "/project-files Araşdırma"
+      ]
+    },
+    "project-attach": {
+      "desc": "Layihəyə yerli fayl əlavə edir",
+      "args": "<layihə> <yol>",
+      "usage": [
+        "/project-attach Araşdırma ./spec.md"
+      ]
+    },
+    "project-detach": {
+      "desc": "Əlavə olunmuş faylı layihədən çıxarır",
+      "args": "<layihə> <əlavə>",
+      "usage": [
+        "/project-detach Araşdırma spec.md"
+      ]
+    },
+    "attach": {
+      "desc": "Növbəti sorğuya fayl əlavə edir",
+      "args": "<yol>",
+      "usage": [
+        "/attach ./main.py"
+      ]
+    },
+    "attach-remove": {
+      "desc": "Göndərmədən əvvəl gözləyən əlavəni silir",
+      "args": "<ad>",
+      "usage": [
+        "/attach-remove main.py"
+      ]
+    },
+    "attach-clear": {
+      "desc": "Bütün gözləyən əlavələri təmizləyir",
+      "usage": [
+        "/attach-clear"
+      ]
+    },
+    "attach-download": {
+      "desc": "Əvvəlcə yüklənmiş söhbət əlavəsini endirir",
+      "args": "<ad>",
+      "usage": [
+        "/attach-download qeydler.txt"
+      ]
+    },
+    "artifact": {
+      "desc": "AI cavabındakı artifaktları yoxlayır və ya endirir",
+      "args": "<alt_əməliyyat>",
+      "usage": [
+        "/artifact-open snippet.py",
+        "/artifact-download hesabat.md"
+      ]
+    },
+    "artifact-open": {
+      "desc": "Mətn/kod/markdown artifaktına sətir içi ön baxış açır",
+      "args": "<ad>",
+      "usage": [
+        "/artifact-open snippet.py"
+      ]
+    },
+    "artifact-close": {
+      "desc": "Müvəqqəti artifakt ön baxışını və ya kömək kartını bağlayır",
+      "usage": [
+        "/artifact-close"
+      ]
+    },
+    "artifact-download": {
+      "desc": "AI artifaktını endirmələr qovluğuna yadda saxlayır",
+      "args": "<ad>",
+      "usage": [
+        "/artifact-download hesabat.md"
+      ]
+    },
+    "download-list": {
+      "desc": "Saxlanılmış endirmələri sətir içi siyahılayır",
+      "usage": [
+        "/download-list"
+      ]
+    },
+    "download-remove": {
+      "desc": "Saxlanılmış endirmə qeydini və faylını silir",
+      "args": "<id>",
+      "usage": [
+        "/download-remove dl_1234abcd"
+      ]
+    },
+    "copy": {
+      "desc": "Seçilmiş addımın AI cavabını, istifadəçi sorğusunu və ya düşünmə izini kopyalayır",
+      "args": "[response|prompt|think]",
+      "usage": [
+        "/copy",
+        "/copy response",
+        "/copy prompt",
+        "/copy think"
+      ]
+    },
+    "select": {
+      "desc": "Addım seçimi rejimini açır/bağlayır və ya indeksə keçir",
+      "args": "[indeks]",
+      "usage": [
+        "/select",
+        "/select 0"
+      ]
+    },
+    "edit": {
+      "desc": "İstifadəçi addımını redaktə edir (seçim yoxdursa seçim rejiminə keçir)",
+      "args": "[yeni_mətn]",
+      "usage": [
+        "/edit Daha sadə izah et"
+      ]
+    },
+    "retry": {
+      "desc": "Seçilmiş AI cavabını yenidən yaradır",
+      "usage": [
+        "/retry"
+      ]
+    },
+    "branch": {
+      "desc": "Seçilmiş addımdan söhbəti budaqlandırır",
+      "args": "[başlıq]",
+      "usage": [
+        "/branch Yan Araşdırma"
+      ]
+    },
+    "branch-split": {
+      "desc": "Seçilmiş addımdan budaqlandırıb yan paneldə açır",
+      "args": "[başlıq]",
+      "usage": [
+        "/branch-split Yan Araşdırma"
+      ]
+    },
+    "collapse-prompts": {
+      "desc": "Uzun istifadəçi sorğularının ... ilə qısaldılmasını açır/bağlayır",
+      "usage": [
+        "/collapse-prompts"
+      ]
+    },
+    "search": {
+      "desc": "Söhbətlər, mesajlar, artifaktlar və mənbələr üzrə axtarış edir",
+      "args": "<sorğu> [əhatə]",
+      "usage": [
+        "/search kvant",
+        "/search hesabat artifacts"
+      ]
+    },
+    "panel-split": {
+      "desc": "Fokusdakı paneli üfüqi və ya şaquli bölür (maks. 10)",
+      "args": "[h|v]",
+      "usage": [
+        "/panel-split",
+        "/panel-split-h",
+        "/panel-split-v"
+      ]
+    },
+    "panel-split-h": {
+      "desc": "Fokusdakı paneli üfüqi olaraq yan-yana bölür",
+      "usage": [
+        "/panel-split-h"
+      ]
+    },
+    "panel-split-v": {
+      "desc": "Fokusdakı paneli şaquli olaraq alt-üst bölür",
+      "usage": [
+        "/panel-split-v"
+      ]
+    },
+    "panel-move": {
+      "desc": "İki panelin yerini dəyişir və ya fokusdakı paneli hədəf indeksə köçürür (0..9)",
+      "args": "<indeks> [indeks2]",
+      "usage": [
+        "/panel-move 1",
+        "/panel-move 0 2"
+      ]
+    },
+    "pane-close": {
+      "desc": "Fokusdakı bölünmüş paneli bağlayır",
+      "usage": [
+        "/pane-close"
+      ]
+    },
+    "pane-focus": {
+      "desc": "0-dan başlayan indeksə görə bölünmüş panelə fokuslanır",
+      "args": "<0..9>",
+      "usage": [
+        "/pane-focus 0",
+        "/pane-focus 1"
+      ]
+    },
+    "sidebar": {
+      "desc": "Animasiyalı sağ təfərrüat panelini açır/bağlayır",
+      "usage": [
+        "/sidebar"
+      ]
+    },
+    "thinking": {
+      "desc": "Düşünmə izinin görünməsini açır/bağlayır",
+      "usage": [
+        "/thinking"
+      ]
+    },
+    "theme": {
+      "desc": "Rəng palitrasını və maskot mövzusunu dəyişir",
+      "args": "[mövzu_adı]",
+      "usage": [
+        "/theme",
+        "/theme amethyst-obsidian"
+      ]
+    },
+    "shortcut": {
+      "desc": "Bütün klaviatura qısayollarını söhbətdə göstərir",
+      "usage": [
+        "/shortcut",
+        "/shortcut-list",
+        "/shortcut-edit"
+      ]
+    },
+    "shortcut-edit": {
+      "desc": "Əməliyyatlar üçün klaviatura qısayollarını fərdiləşdirir və ya düymə tutur",
+      "args": "[əməliyyat] [düymə|clear]",
+      "usage": [
+        "/shortcut-edit",
+        "/shortcut-edit model",
+        "/shortcut-edit sidebar ctrl+b"
+      ]
+    },
+    "shortcut-list": {
+      "desc": "Bütün fərdiləşdirilə bilən və sistem qısayollarını söhbətdə göstərir",
+      "usage": [
+        "/shortcut-list"
+      ]
+    },
+    "shortcut-reset": {
+      "desc": "Bütün qısayolları standart təyinatlara qaytarır",
+      "usage": [
+        "/shortcut-reset"
+      ]
+    },
+    "lang": {
+      "desc": "İnterfeys dilini dəyişir",
+      "args": "[dil]",
+      "usage": [
+        "/lang",
+        "/lang az"
+      ]
+    },
+    "voice": {
+      "desc": "Səsli diktəni başladır və ya bitirib kursorun yerinə yazır",
+      "args": "[hesab] [-lang:<dil>]",
+      "usage": [
+        "/voice",
+        "/voice chatgpt:personal",
+        "/voice -lang:az"
+      ]
+    },
+    "voice-provider": {
+      "desc": "Defolt STT hesabını göstərir və ya təyin edir (auto aktiv söhbətə uyğunlaşır)",
+      "args": "[auto|hesab]",
+      "usage": [
+        "/voice-provider",
+        "/voice-provider auto",
+        "/voice-provider chatgpt:personal"
+      ]
+    },
+    "voice-lang": {
+      "desc": "Defolt STT dil ipucunu göstərir və ya təyin edir",
+      "args": "[auto|<dil>]",
+      "usage": [
+        "/voice-lang",
+        "/voice-lang auto",
+        "/voice-lang az"
+      ]
+    },
+    "voice-file": {
+      "desc": "Yerli səs faylını mətnə çevirib kursorun yerinə əlavə edir",
+      "args": "<yol> [hesab] [-lang:<dil>]",
+      "usage": [
+        "/voice-file ./qeyd.wav"
+      ]
+    },
+    "sync": {
+      "desc": "Bütün hesabları və ya müəyyən hesabı sinxronlaşdırır",
+      "args": "[hesab]",
+      "usage": [
+        "/sync",
+        "/sync sexsi"
+      ]
+    },
+    "chat-sync": {
+      "desc": "Yalnız aktiv söhbəti sinxronlaşdırır",
+      "usage": [
+        "/chat-sync"
+      ]
+    },
+    "update": {
+      "desc": "SiopeChat yeniləmələrini yoxlayır və birbaşa quraşdırır",
+      "usage": [
+        "/update"
+      ]
+    },
+    "tag": {
+      "desc": "Yenidən istifadə olunan fərdi @teq makrolarını idarə edir",
+      "args": "<alt_əməliyyat>",
+      "usage": [
+        "/tag-add qisa Qısa cavab ver.",
+        "/tag-list"
+      ]
+    },
+    "tag-add": {
+      "desc": "Fərdi açar-dəyər @teq makrosu yaradır",
+      "args": "<ad> <dəyər>",
+      "usage": [
+        "/tag-add xulase 3 bənddə xülasə et."
+      ]
+    },
+    "tag-list": {
+      "desc": "Fərdi və daxili @ teqlərini siyahılayır",
+      "usage": [
+        "/tag-list"
+      ]
+    },
+    "tag-remove": {
+      "desc": "Fərdi @teqi silir",
+      "args": "<ad>",
+      "usage": [
+        "/tag-remove xulase"
+      ]
+    },
+    "quit": {
+      "desc": "SiopeChat-dən çıxır (aktiv axınları ləğv edir, iş sahəsini saxlayır)",
+      "usage": [
+        "/quit"
+      ]
+    }
+  },
+  "model_switched_temporary": "İş rejimi modelləri müvəqqəti söhbətlərdə mövcud deyil; {model} modelinə keçildi.",
+  "model_switched_project_only": "İş rejimi modelləri yalnız layihə yaddaşlı layihələrdə mövcud deyil; {model} modelinə keçildi."
 }

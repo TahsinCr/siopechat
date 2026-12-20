@@ -1,6 +1,6 @@
 # Maintainer: TahsinCr <Tahsincr@outlook.com>
 pkgname=siopechat
-pkgver=2.5.2
+pkgver=2.5.3
 pkgrel=1
 pkgdesc="Textual split-pane terminal workspace for SiopeChat"
 arch=('any')

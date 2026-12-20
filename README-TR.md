@@ -37,6 +37,8 @@ Tarayıcı sekmeleri arasında kaybolmadan tüm yapay zekâ hesaplarınızı, pr
 - **Manuel yedek ve sınırsız hesap yönetimi:** Desteklenmeyen başka bir tarayıcı (ör. Safari) veya özel kurulum kullanıyorsanız çerezleri JSON olarak dışa aktarıp `/account-add <ad> <sağlayıcı> <çerez_yolu>` ile özel etiket altında ekleyebilirsiniz. Her hesap kendi etiketiyle (`chatgpt:personal`, `chatgpt:work`, `claude:pro` vb.) ayrılır; `F3` (`/account-list`) ile panel bazında hesap değiştirin, `/account-verify` ile oturumu doğrulayıp yenileyin, `/account-update` ile yeniden adlandırın, `/account-disable` / `/account-enable` ile duraklatıp açın veya `/account-status` ile durumunu izleyin.
 - **Model seçici, düşünme eforu ve yerleşik araçlar:** `Ctrl+N` (`/model`) ile bağlı hesaplarınızdaki modeller arasında geçin, desteklenen modellerde `Ctrl+E` (`/effort`) ile düşünme eforunu ayarlayın. `/tool` (`none`, `web`, `research`, `image`) ile web araması, görsel üretimi veya Deep Research seçin; uzun süren araştırmaları `/research` (`start`, `pause`, `cancel`, `wait`) ile kontrol edin.
 
+> *Not (geçici ChatGPT istisnası):* Work-mode (`-wm`) modelleri şu an yalnızca normal sohbetlerde ve global bellekli projelerde kullanılabilir. Geçici sohbetlerde veya bellek paylaşımsız projelerde SiopeChat otomatik olarak en güncel uyumlu `(chatmode)` modele (varsa `instant`) geçer ve kısa bir bildirim gösterir.
+
 ---
 
 ### Canlı Akış, Dosya Ekleme, Detay Kenar Çubuğu ve Artifact Önizleme

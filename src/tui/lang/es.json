@@ -162,94 +162,647 @@
     "voice_error": "Error al transcribir el audio: {error}"
   },
   "commands": {
-    "help": {"desc": "Mostrar comandos principales o ayuda detallada de una acción", "args": "[acción]", "usage": ["/help", "/help project-list", "/help panel-split"]},
-    "news": {"desc": "Mostrar notas de la versión y registro de cambios en Markdown", "usage": ["/news"]},
-    "account": {"desc": "Elegir cuenta activa del panel o gestionar cuentas", "args": "<subacción>", "usage": ["/account", "/account-list", "/account-verify chatgpt"]},
-    "account-list": {"desc": "Listar cuentas configuradas y su estado", "usage": ["/account-list"]},
-    "account-add": {"desc": "Añadir cuenta manualmente desde un JSON de cookies", "args": "<nombre> <proveedor> <ruta_cookies>", "usage": ["/account-add work chatgpt ./cookies.json"]},
-    "account-update": {"desc": "Cambiar la etiqueta de una cuenta existente", "args": "<cuenta> <nuevo_nombre>", "usage": ["/account-update personal \"Personal ChatGPT\""]},
-    "account-disable": {"desc": "Desactivar una cuenta sin borrar su historial", "args": "<nombre>", "usage": ["/account-disable personal"]},
-    "account-enable": {"desc": "Volver a activar una cuenta desactivada", "args": "<nombre>", "usage": ["/account-enable personal"]},
-    "account-delete": {"desc": "Eliminar una cuenta y su historial local", "args": "<nombre>", "usage": ["/account-delete work"]},
-    "account-verify": {"desc": "Comprobar vigencia de sesión o renovarla con su método original", "args": "<nombre>", "usage": ["/account-verify personal"]},
-    "account-status": {"desc": "Consultar el estado en vivo de una cuenta", "args": "[nombre]", "usage": ["/account-status", "/account-status personal"]},
-    "auth": {"desc": "Importar sesiones del navegador o iniciar sesión en ventana temporal", "args": "[login <proveedor> | proveedor] [navegador] [perfil]", "usage": ["/auth", "/auth login chatgpt", "/auth login chatgpt edge", "/auth chatgpt chrome"]},
-    "model": {"desc": "Elegir modelo activo y esfuerzo opcional", "args": "[id_modelo] [esfuerzo]", "usage": ["/model", "/model gpt-5", "/model gpt-5 high"]},
-    "effort": {"desc": "Elegir nivel de esfuerzo de razonamiento del modelo activo", "args": "[esfuerzo]", "usage": ["/effort", "/effort high"]},
-    "tool": {"desc": "Activar o limpiar la herramienta del proveedor para los próximos mensajes", "args": "[none|web|research|image]", "usage": ["/tool", "/tool web", "/tool none"]},
-    "research": {"desc": "Controlar la ejecución de Deep Research en la respuesta", "args": "<start|pause|cancel|wait>", "usage": ["/research start", "/research wait"]},
-    "chat": {"desc": "Gestionar chats, historial y exportación", "args": "<subacción>", "usage": ["/chat-list", "/chat-new", "/chat-temp"]},
-    "chat-list": {"desc": "Listar chats recientes en línea", "usage": ["/chat-list"]},
-    "chat-open": {"desc": "Abrir o cambiar a otro chat en el panel activo", "args": "[-np] [-p:<proyecto>] [-wp:<proveedor>] [-a:<cuenta>] <chat>", "usage": ["/chat-open Demo Chat", "/chat-open -np -wp:gemini", "/chat-open -p:Research -a:work"]},
-    "chat-new": {"desc": "Abrir un nuevo chat persistente", "args": "[título]", "usage": ["/chat-new", "/chat-new Plan de refactor"]},
-    "chat-temp": {"desc": "Abrir un chat temporal de incógnito (no se guarda)", "args": "[título]", "usage": ["/chat-temp"]},
-    "chat-close": {"desc": "Cerrar el chat actual y volver a la pantalla inicial", "usage": ["/chat-close"]},
-    "chat-top": {"desc": "Desplazar el chat activo al principio", "usage": ["/chat-top"]},
-    "chat-bottom": {"desc": "Desplazar el chat activo al final", "usage": ["/chat-bottom"]},
-    "chat-prev": {"desc": "Saltar al mensaje de usuario anterior", "usage": ["/chat-prev"]},
-    "chat-next": {"desc": "Saltar al siguiente mensaje de usuario", "usage": ["/chat-next"]},
-    "chat-older": {"desc": "Cargar mensajes anteriores en el chat activo", "usage": ["/chat-older"]},
-    "chat-rename": {"desc": "Renombrar el chat activo", "args": "<título>", "usage": ["/chat-rename Notas de arquitectura"]},
-    "chat-delete": {"desc": "Eliminar el chat activo", "usage": ["/chat-delete"]},
-    "chat-move": {"desc": "Mover el chat activo a un proyecto", "args": "<proyecto>", "usage": ["/chat-move Workspace"]},
-    "chat-copy": {"desc": "Copiar todo el chat activo en formato JSON", "usage": ["/chat-copy"]},
-    "chat-download": {"desc": "Descargar el chat activo en JSON o Markdown", "args": "[json|markdown]", "usage": ["/chat-download", "/chat-download markdown"]},
-    "project": {"desc": "Gestionar proyectos remotos del proveedor", "args": "<subacción>", "usage": ["/project-list", "/project-create MiProyecto"]},
-    "project-list": {"desc": "Listar proyectos de la cuenta activa", "usage": ["/project-list"]},
-    "project-info": {"desc": "Mostrar detalles, instrucciones, archivos y chats del proyecto", "args": "<proyecto>", "usage": ["/project-info Research"]},
-    "project-chat-list": {"desc": "Listar los chats dentro de un proyecto", "args": "<proyecto>", "usage": ["/project-chat-list Research"]},
-    "project-chat-open": {"desc": "Abrir un chat dentro de un proyecto", "args": "[-wp:<proveedor>] [-a:<cuenta>] <proyecto> <chat>", "usage": ["/project-chat-open Research Notes", "/project-chat-open -wp:gemini Research"]},
-    "project-chat-new": {"desc": "Iniciar un nuevo chat dentro de un proyecto", "args": "<proyecto> [título]", "usage": ["/project-chat-new Research"]},
-    "project-create": {"desc": "Crear un nuevo proyecto", "args": "<nombre>", "usage": ["/project-create Research"]},
-    "project-rename": {"desc": "Renombrar un proyecto", "args": "<proyecto> <nuevo_nombre>", "usage": ["/project-rename Research Papers"]},
-    "project-delete": {"desc": "Eliminar un proyecto", "args": "<proyecto>", "usage": ["/project-delete Research"]},
-    "project-instructions": {"desc": "Actualizar las instrucciones del proyecto", "args": "<proyecto> <texto>", "usage": ["/project-instructions Research Sé conciso."]},
-    "project-files": {"desc": "Listar archivos adjuntos de un proyecto", "args": "<proyecto>", "usage": ["/project-files Research"]},
-    "project-attach": {"desc": "Adjuntar un archivo local a un proyecto", "args": "<proyecto> <ruta>", "usage": ["/project-attach Research ./spec.md"]},
-    "project-detach": {"desc": "Quitar un archivo adjunto de un proyecto", "args": "<proyecto> <adjunto>", "usage": ["/project-detach Research spec.md"]},
-    "attach": {"desc": "Adjuntar un archivo al siguiente mensaje", "args": "<ruta>", "usage": ["/attach ./main.py"]},
-    "attach-remove": {"desc": "Quitar un adjunto pendiente antes de enviar", "args": "<nombre>", "usage": ["/attach-remove main.py"]},
-    "attach-clear": {"desc": "Limpiar todos los adjuntos pendientes", "usage": ["/attach-clear"]},
-    "attach-download": {"desc": "Descargar un adjunto enviado en el chat", "args": "<nombre>", "usage": ["/attach-download notes.txt"]},
-    "artifact": {"desc": "Inspeccionar o descargar artefactos de respuestas IA", "args": "<subacción>", "usage": ["/artifact-open snippet.py", "/artifact-download report.md"]},
-    "artifact-open": {"desc": "Previsualizar artefacto de texto/código/Markdown", "args": "<nombre>", "usage": ["/artifact-open snippet.py"]},
-    "artifact-close": {"desc": "Cerrar vista previa temporal o tarjeta de ayuda", "usage": ["/artifact-close"]},
-    "artifact-download": {"desc": "Descargar un artefacto a la carpeta de descargas", "args": "<nombre>", "usage": ["/artifact-download report.md"]},
-    "download-list": {"desc": "Listar descargas guardadas en línea", "usage": ["/download-list"]},
-    "download-remove": {"desc": "Eliminar una descarga guardada y su archivo", "args": "<id>", "usage": ["/download-remove dl_1234abcd"]},
-    "copy": {"desc": "Copiar respuesta IA, prompt o razonamiento del turno seleccionado", "args": "[response|prompt|think]", "usage": ["/copy", "/copy response", "/copy prompt", "/copy think"]},
-    "select": {"desc": "Alternar modo de selección de turno o ir a un índice", "args": "[índice]", "usage": ["/select", "/select 0"]},
-    "edit": {"desc": "Editar un mensaje de usuario (activa selección si no hay ninguno)", "args": "[nuevo_texto]", "usage": ["/edit Explícalo más simple"]},
-    "retry": {"desc": "Regenerar la respuesta IA del turno seleccionado", "usage": ["/retry"]},
-    "branch": {"desc": "Crear una rama de conversación desde el turno seleccionado", "args": "[título]", "usage": ["/branch Exploración alterna"]},
-    "branch-split": {"desc": "Crear una rama desde el turno y abrirla en panel paralelo", "args": "[título]", "usage": ["/branch-split Exploración alterna"]},
-    "collapse-prompts": {"desc": "Alternar el acortamiento de prompts largos", "usage": ["/collapse-prompts"]},
-    "search": {"desc": "Buscar en chats, mensajes, artefactos y fuentes", "args": "<consulta> [ámbito]", "usage": ["/search quantum", "/search report artifacts"]},
-    "panel-split": {"desc": "Dividir el panel activo horizontal o verticalmente (máx. 10)", "args": "[h|v]", "usage": ["/panel-split", "/panel-split-h", "/panel-split-v"]},
-    "panel-split-h": {"desc": "Dividir el panel activo en horizontal lado a lado", "usage": ["/panel-split-h"]},
-    "panel-split-v": {"desc": "Dividir el panel activo en vertical arriba y abajo", "usage": ["/panel-split-v"]},
-    "panel-move": {"desc": "Intercambiar dos paneles o mover el panel activo (0..9)", "args": "<índice> [índice2]", "usage": ["/panel-move 1", "/panel-move 0 2"]},
-    "pane-close": {"desc": "Cerrar el panel dividido activo", "usage": ["/pane-close"]},
-    "pane-focus": {"desc": "Enfocar panel dividido por índice desde 0", "args": "<0..9>", "usage": ["/pane-focus 0", "/pane-focus 1"]},
-    "sidebar": {"desc": "Mostrar u ocultar la barra lateral derecha", "usage": ["/sidebar"]},
-    "thinking": {"desc": "Mostrar u ocultar bloques de razonamiento", "usage": ["/thinking"]},
-    "theme": {"desc": "Cambiar paleta de colores y tema de la mascota", "args": "[tema]", "usage": ["/theme", "/theme amethyst-obsidian"]},
-    "shortcut": {"desc": "Mostrar todos los atajos de teclado en el chat", "usage": ["/shortcut", "/shortcut-list", "/shortcut-edit"]},
-    "shortcut-edit": {"desc": "Personalizar o capturar atajos para acciones", "args": "[acción] [tecla|clear]", "usage": ["/shortcut-edit", "/shortcut-edit model", "/shortcut-edit sidebar ctrl+b"]},
-    "shortcut-list": {"desc": "Mostrar todos los atajos personalizables y del sistema", "usage": ["/shortcut-list"]},
-    "shortcut-reset": {"desc": "Restaurar todos los atajos a los predeterminados", "usage": ["/shortcut-reset"]},
-    "lang": {"desc": "Cambiar el idioma de la interfaz", "args": "[idioma]", "usage": ["/lang", "/lang es"]},
-    "voice": {"desc": "Iniciar o finalizar el dictado por voz en la posición del cursor", "args": "[cuenta] [-lang:<código>]", "usage": ["/voice", "/voice chatgpt:personal", "/voice -lang:es"]},
-    "voice-provider": {"desc": "Ver o definir la cuenta STT predeterminada (auto sigue al chat activo)", "args": "[auto|cuenta]", "usage": ["/voice-provider", "/voice-provider auto", "/voice-provider chatgpt:personal"]},
-    "voice-lang": {"desc": "Ver o definir el idioma STT predeterminado", "args": "[auto|<código>]", "usage": ["/voice-lang", "/voice-lang auto", "/voice-lang es"]},
-    "voice-file": {"desc": "Transcribir un archivo de audio local e insertarlo en el cursor", "args": "<ruta> [cuenta] [-lang:<código>]", "usage": ["/voice-file ./nota.wav"]},
-    "sync": {"desc": "Sincronizar todas las cuentas o una cuenta específica", "args": "[cuenta]", "usage": ["/sync", "/sync personal"]},
-    "chat-sync": {"desc": "Sincronizar solo el chat activo", "usage": ["/chat-sync"]},
-    "update": {"desc": "Buscar e instalar actualizaciones de siopechat", "usage": ["/update"]},
-    "tag": {"desc": "Gestionar macros @etiqueta reutilizables", "args": "<subacción>", "usage": ["/tag-add concise Responde brevemente.", "/tag-list"]},
-    "tag-add": {"desc": "Crear una macro @etiqueta clave-valor", "args": "<nombre> <valor>", "usage": ["/tag-add summary Resume en 3 puntos."]},
-    "tag-list": {"desc": "Listar @etiquetas personalizadas e integradas", "usage": ["/tag-list"]},
-    "tag-remove": {"desc": "Eliminar una @etiqueta personalizada", "args": "<nombre>", "usage": ["/tag-remove summary"]},
-    "quit": {"desc": "Salir de SiopeChat (cancela flujos activos y guarda el espacio)", "usage": ["/quit"]}
-  }
+    "help": {
+      "desc": "Mostrar comandos principales o ayuda detallada de una acción",
+      "args": "[acción]",
+      "usage": [
+        "/help",
+        "/help project-list",
+        "/help panel-split"
+      ]
+    },
+    "news": {
+      "desc": "Mostrar notas de la versión y registro de cambios en Markdown",
+      "usage": [
+        "/news"
+      ]
+    },
+    "account": {
+      "desc": "Elegir cuenta activa del panel o gestionar cuentas",
+      "args": "<subacción>",
+      "usage": [
+        "/account",
+        "/account-list",
+        "/account-verify chatgpt"
+      ]
+    },
+    "account-list": {
+      "desc": "Listar cuentas configuradas y su estado",
+      "usage": [
+        "/account-list"
+      ]
+    },
+    "account-add": {
+      "desc": "Añadir cuenta manualmente desde un JSON de cookies",
+      "args": "<nombre> <proveedor> <ruta_cookies>",
+      "usage": [
+        "/account-add work chatgpt ./cookies.json"
+      ]
+    },
+    "account-update": {
+      "desc": "Cambiar la etiqueta de una cuenta existente",
+      "args": "<cuenta> <nuevo_nombre>",
+      "usage": [
+        "/account-update personal \"Personal ChatGPT\""
+      ]
+    },
+    "account-disable": {
+      "desc": "Desactivar una cuenta sin borrar su historial",
+      "args": "<nombre>",
+      "usage": [
+        "/account-disable personal"
+      ]
+    },
+    "account-enable": {
+      "desc": "Volver a activar una cuenta desactivada",
+      "args": "<nombre>",
+      "usage": [
+        "/account-enable personal"
+      ]
+    },
+    "account-delete": {
+      "desc": "Eliminar una cuenta y su historial local",
+      "args": "<nombre>",
+      "usage": [
+        "/account-delete work"
+      ]
+    },
+    "account-verify": {
+      "desc": "Comprobar vigencia de sesión o renovarla con su método original",
+      "args": "<nombre>",
+      "usage": [
+        "/account-verify personal"
+      ]
+    },
+    "account-status": {
+      "desc": "Consultar el estado en vivo de una cuenta",
+      "args": "[nombre]",
+      "usage": [
+        "/account-status",
+        "/account-status personal"
+      ]
+    },
+    "auth": {
+      "desc": "Importar sesiones del navegador o iniciar sesión en ventana temporal",
+      "args": "[login <proveedor> | proveedor] [navegador] [perfil]",
+      "usage": [
+        "/auth",
+        "/auth login chatgpt",
+        "/auth login chatgpt edge",
+        "/auth chatgpt chrome"
+      ]
+    },
+    "model": {
+      "desc": "Elegir modelo activo y esfuerzo opcional",
+      "args": "[id_modelo] [esfuerzo]",
+      "usage": [
+        "/model",
+        "/model gpt-5",
+        "/model gpt-5 high"
+      ]
+    },
+    "effort": {
+      "desc": "Elegir nivel de esfuerzo de razonamiento del modelo activo",
+      "args": "[esfuerzo]",
+      "usage": [
+        "/effort",
+        "/effort high"
+      ]
+    },
+    "tool": {
+      "desc": "Activar o limpiar la herramienta del proveedor para los próximos mensajes",
+      "args": "[none|web|research|image]",
+      "usage": [
+        "/tool",
+        "/tool web",
+        "/tool none"
+      ]
+    },
+    "research": {
+      "desc": "Controlar la ejecución de Deep Research en la respuesta",
+      "args": "<start|pause|cancel|wait>",
+      "usage": [
+        "/research start",
+        "/research wait"
+      ]
+    },
+    "chat": {
+      "desc": "Gestionar chats, historial y exportación",
+      "args": "<subacción>",
+      "usage": [
+        "/chat-list",
+        "/chat-new",
+        "/chat-temp"
+      ]
+    },
+    "chat-list": {
+      "desc": "Listar chats recientes en línea",
+      "usage": [
+        "/chat-list"
+      ]
+    },
+    "chat-open": {
+      "desc": "Abrir o cambiar a otro chat en el panel activo",
+      "args": "[-np] [-p:<proyecto>] [-wp:<proveedor>] [-a:<cuenta>] <chat>",
+      "usage": [
+        "/chat-open Demo Chat",
+        "/chat-open -np -wp:gemini",
+        "/chat-open -p:Research -a:work"
+      ]
+    },
+    "chat-new": {
+      "desc": "Abrir un nuevo chat persistente",
+      "args": "[título]",
+      "usage": [
+        "/chat-new",
+        "/chat-new Plan de refactor"
+      ]
+    },
+    "chat-temp": {
+      "desc": "Abrir un chat temporal de incógnito (no se guarda)",
+      "args": "[título]",
+      "usage": [
+        "/chat-temp"
+      ]
+    },
+    "chat-close": {
+      "desc": "Cerrar el chat actual y volver a la pantalla inicial",
+      "usage": [
+        "/chat-close"
+      ]
+    },
+    "chat-top": {
+      "desc": "Desplazar el chat activo al principio",
+      "usage": [
+        "/chat-top"
+      ]
+    },
+    "chat-bottom": {
+      "desc": "Desplazar el chat activo al final",
+      "usage": [
+        "/chat-bottom"
+      ]
+    },
+    "chat-prev": {
+      "desc": "Saltar al mensaje de usuario anterior",
+      "usage": [
+        "/chat-prev"
+      ]
+    },
+    "chat-next": {
+      "desc": "Saltar al siguiente mensaje de usuario",
+      "usage": [
+        "/chat-next"
+      ]
+    },
+    "chat-older": {
+      "desc": "Cargar mensajes anteriores en el chat activo",
+      "usage": [
+        "/chat-older"
+      ]
+    },
+    "chat-rename": {
+      "desc": "Renombrar el chat activo",
+      "args": "<título>",
+      "usage": [
+        "/chat-rename Notas de arquitectura"
+      ]
+    },
+    "chat-delete": {
+      "desc": "Eliminar el chat activo",
+      "usage": [
+        "/chat-delete"
+      ]
+    },
+    "chat-move": {
+      "desc": "Mover el chat activo a un proyecto",
+      "args": "<proyecto>",
+      "usage": [
+        "/chat-move Workspace"
+      ]
+    },
+    "chat-copy": {
+      "desc": "Copiar todo el chat activo en formato JSON",
+      "usage": [
+        "/chat-copy"
+      ]
+    },
+    "chat-download": {
+      "desc": "Descargar el chat activo en JSON o Markdown",
+      "args": "[json|markdown]",
+      "usage": [
+        "/chat-download",
+        "/chat-download markdown"
+      ]
+    },
+    "project": {
+      "desc": "Gestionar proyectos remotos del proveedor",
+      "args": "<subacción>",
+      "usage": [
+        "/project-list",
+        "/project-create MiProyecto"
+      ]
+    },
+    "project-list": {
+      "desc": "Listar proyectos de la cuenta activa",
+      "usage": [
+        "/project-list"
+      ]
+    },
+    "project-info": {
+      "desc": "Mostrar detalles, instrucciones, archivos y chats del proyecto",
+      "args": "<proyecto>",
+      "usage": [
+        "/project-info Research"
+      ]
+    },
+    "project-chat-list": {
+      "desc": "Listar los chats dentro de un proyecto",
+      "args": "<proyecto>",
+      "usage": [
+        "/project-chat-list Research"
+      ]
+    },
+    "project-chat-open": {
+      "desc": "Abrir un chat dentro de un proyecto",
+      "args": "[-wp:<proveedor>] [-a:<cuenta>] <proyecto> <chat>",
+      "usage": [
+        "/project-chat-open Research Notes",
+        "/project-chat-open -wp:gemini Research"
+      ]
+    },
+    "project-chat-new": {
+      "desc": "Iniciar un nuevo chat dentro de un proyecto",
+      "args": "<proyecto> [título]",
+      "usage": [
+        "/project-chat-new Research"
+      ]
+    },
+    "project-create": {
+      "desc": "Crear un nuevo proyecto",
+      "args": "<nombre>",
+      "usage": [
+        "/project-create Research"
+      ]
+    },
+    "project-rename": {
+      "desc": "Renombrar un proyecto",
+      "args": "<proyecto> <nuevo_nombre>",
+      "usage": [
+        "/project-rename Research Papers"
+      ]
+    },
+    "project-delete": {
+      "desc": "Eliminar un proyecto",
+      "args": "<proyecto>",
+      "usage": [
+        "/project-delete Research"
+      ]
+    },
+    "project-instructions": {
+      "desc": "Actualizar las instrucciones del proyecto",
+      "args": "<proyecto> <texto>",
+      "usage": [
+        "/project-instructions Research Sé conciso."
+      ]
+    },
+    "project-files": {
+      "desc": "Listar archivos adjuntos de un proyecto",
+      "args": "<proyecto>",
+      "usage": [
+        "/project-files Research"
+      ]
+    },
+    "project-attach": {
+      "desc": "Adjuntar un archivo local a un proyecto",
+      "args": "<proyecto> <ruta>",
+      "usage": [
+        "/project-attach Research ./spec.md"
+      ]
+    },
+    "project-detach": {
+      "desc": "Quitar un archivo adjunto de un proyecto",
+      "args": "<proyecto> <adjunto>",
+      "usage": [
+        "/project-detach Research spec.md"
+      ]
+    },
+    "attach": {
+      "desc": "Adjuntar un archivo al siguiente mensaje",
+      "args": "<ruta>",
+      "usage": [
+        "/attach ./main.py"
+      ]
+    },
+    "attach-remove": {
+      "desc": "Quitar un adjunto pendiente antes de enviar",
+      "args": "<nombre>",
+      "usage": [
+        "/attach-remove main.py"
+      ]
+    },
+    "attach-clear": {
+      "desc": "Limpiar todos los adjuntos pendientes",
+      "usage": [
+        "/attach-clear"
+      ]
+    },
+    "attach-download": {
+      "desc": "Descargar un adjunto enviado en el chat",
+      "args": "<nombre>",
+      "usage": [
+        "/attach-download notes.txt"
+      ]
+    },
+    "artifact": {
+      "desc": "Inspeccionar o descargar artefactos de respuestas IA",
+      "args": "<subacción>",
+      "usage": [
+        "/artifact-open snippet.py",
+        "/artifact-download report.md"
+      ]
+    },
+    "artifact-open": {
+      "desc": "Previsualizar artefacto de texto/código/Markdown",
+      "args": "<nombre>",
+      "usage": [
+        "/artifact-open snippet.py"
+      ]
+    },
+    "artifact-close": {
+      "desc": "Cerrar vista previa temporal o tarjeta de ayuda",
+      "usage": [
+        "/artifact-close"
+      ]
+    },
+    "artifact-download": {
+      "desc": "Descargar un artefacto a la carpeta de descargas",
+      "args": "<nombre>",
+      "usage": [
+        "/artifact-download report.md"
+      ]
+    },
+    "download-list": {
+      "desc": "Listar descargas guardadas en línea",
+      "usage": [
+        "/download-list"
+      ]
+    },
+    "download-remove": {
+      "desc": "Eliminar una descarga guardada y su archivo",
+      "args": "<id>",
+      "usage": [
+        "/download-remove dl_1234abcd"
+      ]
+    },
+    "copy": {
+      "desc": "Copiar respuesta IA, prompt o razonamiento del turno seleccionado",
+      "args": "[response|prompt|think]",
+      "usage": [
+        "/copy",
+        "/copy response",
+        "/copy prompt",
+        "/copy think"
+      ]
+    },
+    "select": {
+      "desc": "Alternar modo de selección de turno o ir a un índice",
+      "args": "[índice]",
+      "usage": [
+        "/select",
+        "/select 0"
+      ]
+    },
+    "edit": {
+      "desc": "Editar un mensaje de usuario (activa selección si no hay ninguno)",
+      "args": "[nuevo_texto]",
+      "usage": [
+        "/edit Explícalo más simple"
+      ]
+    },
+    "retry": {
+      "desc": "Regenerar la respuesta IA del turno seleccionado",
+      "usage": [
+        "/retry"
+      ]
+    },
+    "branch": {
+      "desc": "Crear una rama de conversación desde el turno seleccionado",
+      "args": "[título]",
+      "usage": [
+        "/branch Exploración alterna"
+      ]
+    },
+    "branch-split": {
+      "desc": "Crear una rama desde el turno y abrirla en panel paralelo",
+      "args": "[título]",
+      "usage": [
+        "/branch-split Exploración alterna"
+      ]
+    },
+    "collapse-prompts": {
+      "desc": "Alternar el acortamiento de prompts largos",
+      "usage": [
+        "/collapse-prompts"
+      ]
+    },
+    "search": {
+      "desc": "Buscar en chats, mensajes, artefactos y fuentes",
+      "args": "<consulta> [ámbito]",
+      "usage": [
+        "/search quantum",
+        "/search report artifacts"
+      ]
+    },
+    "panel-split": {
+      "desc": "Dividir el panel activo horizontal o verticalmente (máx. 10)",
+      "args": "[h|v]",
+      "usage": [
+        "/panel-split",
+        "/panel-split-h",
+        "/panel-split-v"
+      ]
+    },
+    "panel-split-h": {
+      "desc": "Dividir el panel activo en horizontal lado a lado",
+      "usage": [
+        "/panel-split-h"
+      ]
+    },
+    "panel-split-v": {
+      "desc": "Dividir el panel activo en vertical arriba y abajo",
+      "usage": [
+        "/panel-split-v"
+      ]
+    },
+    "panel-move": {
+      "desc": "Intercambiar dos paneles o mover el panel activo (0..9)",
+      "args": "<índice> [índice2]",
+      "usage": [
+        "/panel-move 1",
+        "/panel-move 0 2"
+      ]
+    },
+    "pane-close": {
+      "desc": "Cerrar el panel dividido activo",
+      "usage": [
+        "/pane-close"
+      ]
+    },
+    "pane-focus": {
+      "desc": "Enfocar panel dividido por índice desde 0",
+      "args": "<0..9>",
+      "usage": [
+        "/pane-focus 0",
+        "/pane-focus 1"
+      ]
+    },
+    "sidebar": {
+      "desc": "Mostrar u ocultar la barra lateral derecha",
+      "usage": [
+        "/sidebar"
+      ]
+    },
+    "thinking": {
+      "desc": "Mostrar u ocultar bloques de razonamiento",
+      "usage": [
+        "/thinking"
+      ]
+    },
+    "theme": {
+      "desc": "Cambiar paleta de colores y tema de la mascota",
+      "args": "[tema]",
+      "usage": [
+        "/theme",
+        "/theme amethyst-obsidian"
+      ]
+    },
+    "shortcut": {
+      "desc": "Mostrar todos los atajos de teclado en el chat",
+      "usage": [
+        "/shortcut",
+        "/shortcut-list",
+        "/shortcut-edit"
+      ]
+    },
+    "shortcut-edit": {
+      "desc": "Personalizar o capturar atajos para acciones",
+      "args": "[acción] [tecla|clear]",
+      "usage": [
+        "/shortcut-edit",
+        "/shortcut-edit model",
+        "/shortcut-edit sidebar ctrl+b"
+      ]
+    },
+    "shortcut-list": {
+      "desc": "Mostrar todos los atajos personalizables y del sistema",
+      "usage": [
+        "/shortcut-list"
+      ]
+    },
+    "shortcut-reset": {
+      "desc": "Restaurar todos los atajos a los predeterminados",
+      "usage": [
+        "/shortcut-reset"
+      ]
+    },
+    "lang": {
+      "desc": "Cambiar el idioma de la interfaz",
+      "args": "[idioma]",
+      "usage": [
+        "/lang",
+        "/lang es"
+      ]
+    },
+    "voice": {
+      "desc": "Iniciar o finalizar el dictado por voz en la posición del cursor",
+      "args": "[cuenta] [-lang:<código>]",
+      "usage": [
+        "/voice",
+        "/voice chatgpt:personal",
+        "/voice -lang:es"
+      ]
+    },
+    "voice-provider": {
+      "desc": "Ver o definir la cuenta STT predeterminada (auto sigue al chat activo)",
+      "args": "[auto|cuenta]",
+      "usage": [
+        "/voice-provider",
+        "/voice-provider auto",
+        "/voice-provider chatgpt:personal"
+      ]
+    },
+    "voice-lang": {
+      "desc": "Ver o definir el idioma STT predeterminado",
+      "args": "[auto|<código>]",
+      "usage": [
+        "/voice-lang",
+        "/voice-lang auto",
+        "/voice-lang es"
+      ]
+    },
+    "voice-file": {
+      "desc": "Transcribir un archivo de audio local e insertarlo en el cursor",
+      "args": "<ruta> [cuenta] [-lang:<código>]",
+      "usage": [
+        "/voice-file ./nota.wav"
+      ]
+    },
+    "sync": {
+      "desc": "Sincronizar todas las cuentas o una cuenta específica",
+      "args": "[cuenta]",
+      "usage": [
+        "/sync",
+        "/sync personal"
+      ]
+    },
+    "chat-sync": {
+      "desc": "Sincronizar solo el chat activo",
+      "usage": [
+        "/chat-sync"
+      ]
+    },
+    "update": {
+      "desc": "Buscar e instalar actualizaciones de siopechat",
+      "usage": [
+        "/update"
+      ]
+    },
+    "tag": {
+      "desc": "Gestionar macros @etiqueta reutilizables",
+      "args": "<subacción>",
+      "usage": [
+        "/tag-add concise Responde brevemente.",
+        "/tag-list"
+      ]
+    },
+    "tag-add": {
+      "desc": "Crear una macro @etiqueta clave-valor",
+      "args": "<nombre> <valor>",
+      "usage": [
+        "/tag-add summary Resume en 3 puntos."
+      ]
+    },
+    "tag-list": {
+      "desc": "Listar @etiquetas personalizadas e integradas",
+      "usage": [
+        "/tag-list"
+      ]
+    },
+    "tag-remove": {
+      "desc": "Eliminar una @etiqueta personalizada",
+      "args": "<nombre>",
+      "usage": [
+        "/tag-remove summary"
+      ]
+    },
+    "quit": {
+      "desc": "Salir de SiopeChat (cancela flujos activos y guarda el espacio)",
+      "usage": [
+        "/quit"
+      ]
+    }
+  },
+  "model_switched_temporary": "Los modelos en modo trabajo no están disponibles en chats temporales; se cambió a {model}.",
+  "model_switched_project_only": "Los modelos en modo trabajo no están disponibles en proyectos con memoria exclusiva del proyecto; se cambió a {model}."
 }

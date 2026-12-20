@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/microsoft/winget-cli/master/schemas/JSON/manifests/v1.9.0/manifest.singleton.1.9.0.json
 # Winget manifest template (submit via `wingetcreate new` or `wingetcreate update` to microsoft/winget-pkgs)
 PackageIdentifier: TahsinCr.SiopeChat
-PackageVersion: 2.5.2
+PackageVersion: 2.5.3
 PackageLocale: en-US
 Publisher: TahsinCr
 PublisherUrl: https://github.com/TahsinCr
@@ -13,7 +13,7 @@ Installers:
   - Architecture: x64
     InstallerType: msi
     Scope: user
-    InstallerUrl: https://github.com/TahsinCr/siopechat/releases/download/v2.5.2/siopechat-2.5.2-win-x64.msi
+    InstallerUrl: https://github.com/TahsinCr/siopechat/releases/download/v2.5.3/siopechat-2.5.3-win-x64.msi
     InstallerSha256: C33F8F2A2967BF26545CD531D91E4904EB022C36D0E06DE931DE573FEC26D02F
     Commands:
       - siopechat

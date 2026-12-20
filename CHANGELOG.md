@@ -8,6 +8,23 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+## [2.5.3] - 2026-12-20
+
+### Added
+
+- Group same-version ChatGPT `chatmode` variants dynamically into a single main model entry (ordered efforts: `auto`, `instant`, `standard`, `extended`) and a separate `Mini` entry (efforts: `instant`, `thinking`), preserving models with their own effort lists or non-standard variants (e.g. `gpt-5-pro`).
+- Label non-work-mode models with `(chatmode)` whenever an account mixes work-mode (`-wm`) and standard models (`format_model_title`).
+- Sort the unified model picker (`Ctrl+N`) and `/model` completer globally across all providers in two tiers: latest versions first, older versions below (keeping only the single highest numeric version for ChatGPT `chatmode` in Tier 0, including temporary/project-only views).
+- Add localized `model_switched_temporary` and `model_switched_project_only` notifications across all 24 language packs (`src/tui/lang/*.json`).
+
+### Changed
+
+- Upgrade `siopechat-backend` requirement to `>=1.4.2,<2` (bringing `webai-provider 3.2.5`, model context flags, project `memory_scope`, and ChatGPT retry `parent_message_id` resolution).
+- Filter models in `eligible_models_for_pane` by provider-reported context flags (`supports_temporary` and `supports_project_only`).
+- Automatically switch away from incompatible work-mode (`-wm`) models when entering temporary chats (`/chat-temp`) or project-only memory projects (`/project-chat-new`), defaulting to the Tier 0 compatible model (`instant` effort when available) with a brief localized toast notification (`ensure_compatible_model_for_pane`).
+- Document the temporary ChatGPT `-wm` vs `chatmode` exception briefly under the model-picker section in `README.md`, `README-TR.md`, and `README-RU.md`.
+- Bump packaging manifests (`siopechat.rb`, `PKGBUILD`, `winget.yaml`) to `2.5.3` (SHA256 checksums will be refreshed once `v2.5.3` publishes).
+
 ## [2.5.2] - 2026-12-19
 
 ### Changed

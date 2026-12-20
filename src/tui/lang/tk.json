@@ -162,94 +162,647 @@
     "voice_error": "Ses tanalmady: {error}"
   },
   "commands": {
-    "help": {"desc": "Esasy buýruklary ýa-da bir hereket üçin jikme-jik kömegi görkezýär", "args": "[hereket]", "usage": ["/help", "/help project-list", "/help split"]},
-    "news": {"desc": "Goýberiliş belliklerini we üýtgeşmeler ýazgysyny Markdown görnüşinde görkezýär", "usage": ["/news"]},
-    "account": {"desc": "Işjeň panel hasabyny saýlaýar ýa-da hasaplary dolandyrýar", "args": "<kiçi_hereket>", "usage": ["/account", "/account-list", "/account-verify chatgpt"]},
-    "account-list": {"desc": "Gurnalan hasaplary we olaryň ýagdaýyny görkezýär", "usage": ["/account-list"]},
-    "account-add": {"desc": "JSON kuki faýlyndan el bilen hasap goşýar", "args": "<at> <üpjünçilik> <kuki_ýoly>", "usage": ["/account-add is chatgpt ./cookies.json"]},
-    "account-update": {"desc": "Bar bolan hasabyň görünýän adyny üýtgedýär", "args": "<hasap> <täze_at>", "usage": ["/account-update sahsy \"Şahsy ChatGPT\""]},
-    "account-disable": {"desc": "Taryhyny pozman hasaby öçürýär", "args": "<at>", "usage": ["/account-disable sahsy"]},
-    "account-enable": {"desc": "Öçürilen hasaby täzeden açýar", "args": "<at>", "usage": ["/account-enable sahsy"]},
-    "account-delete": {"desc": "Hasaby we ýerli taryhyny hemişelik pozýar", "args": "<at>", "usage": ["/account-delete is"]},
-    "account-verify": {"desc": "Sessiýanyň täzeligini barlaýar ýa-da asyl usul bilen täzeleýär", "args": "<at>", "usage": ["/account-verify sahsy"]},
-    "account-status": {"desc": "Hasabyň göni sessiýa ýagdaýyny barlaýar", "args": "[at]", "usage": ["/account-status", "/account-status sahsy"]},
-    "auth": {"desc": "Brauzer sessiýalaryny awtomatiki alýar ýa-da wagtlaýyn brauzerde girizýär", "args": "[login <üpjünçilik> | üpjünçilik] [brauzer] [profil]", "usage": ["/auth", "/auth login chatgpt", "/auth login chatgpt edge", "/auth chatgpt chrome"]},
-    "model": {"desc": "Işjeň modeli (täze söhbetde ähli hasaplar) we islege görä pikirleniş derejesini saýlaýar", "args": "[model_id] [dereje]", "usage": ["/model", "/model gpt-5", "/model gpt-5 high"]},
-    "effort": {"desc": "Işjeň model üçin pikirleniş derejesini belleýär", "args": "[dereje]", "usage": ["/effort", "/effort high"]},
-    "tool": {"desc": "Indiki soraglar üçin üpjünçilik guralyny belleýär ýa-da arassalaýar", "args": "[none|web|research|image]", "usage": ["/tool", "/tool web", "/tool none"]},
-    "research": {"desc": "Maksat jogapda Çuňňur Gözleg (Deep Research) işini dolandyrýar", "args": "<start|pause|cancel|wait>", "usage": ["/research start", "/research wait"]},
-    "chat": {"desc": "Söhbetleri, taryhy we eksporty dolandyrýar", "args": "<kiçi_hereket>", "usage": ["/chat-list", "/chat-new", "/chat-temp"]},
-    "chat-list": {"desc": "Soňky söhbetleri setir içinde görkezýär", "usage": ["/chat-list"]},
-    "chat-open": {"desc": "Işjeň panelde başga söhbeti açýar", "args": "[-np] [-p:<taslama>] [-wp:<üpjünçilik>] [-a:<hasap>] <söhbet>", "usage": ["/chat-open Demo Söhbet", "/chat-open -np -wp:gemini", "/chat-open -p:Gözleg -a:work"]},
-    "chat-new": {"desc": "Täze hemişelik söhbet açýar", "args": "[at]", "usage": ["/chat-new", "/chat-new Täze Meýilnama"]},
-    "chat-temp": {"desc": "Ýatda saklanmaýan wagtlaýyn gizlin söhbet açýar", "args": "[at]", "usage": ["/chat-temp"]},
-    "chat-close": {"desc": "Häzirki söhbeti ýapyp, garşylama ekranyna gaýdýar", "usage": ["/chat-close"]},
-    "chat-top": {"desc": "Işjeň söhbeti iň ýokary süýşürýär", "usage": ["/chat-top"]},
-    "chat-bottom": {"desc": "Işjeň söhbeti iň aşak süýşürýär", "usage": ["/chat-bottom"]},
-    "chat-prev": {"desc": "Işjeň söhbetde öňki ulanyjy soragyna geçýär", "usage": ["/chat-prev"]},
-    "chat-next": {"desc": "Işjeň söhbetde indiki ulanyjy soragyna geçýär", "usage": ["/chat-next"]},
-    "chat-older": {"desc": "Işjeň söhbete has köne habarlary ýükleýär", "usage": ["/chat-older"]},
-    "chat-rename": {"desc": "Işjeň söhbetiň adyny üýtgedýär", "args": "<at>", "usage": ["/chat-rename Arhitektura Bellikleri"]},
-    "chat-delete": {"desc": "Işjeň söhbeti pozýar", "usage": ["/chat-delete"]},
-    "chat-move": {"desc": "Işjeň söhbeti taslama geçirýär", "args": "<taslama>", "usage": ["/chat-move IşMeýdany"]},
-    "chat-copy": {"desc": "Işjeň söhbetiň hemmesini JSON formatynda göçürýär", "usage": ["/chat-copy"]},
-    "chat-download": {"desc": "Işjeň söhbeti JSON ýa-da Markdown görnüşinde göçürip alýar", "args": "[json|markdown]", "usage": ["/chat-download", "/chat-download markdown"]},
-    "project": {"desc": "Uzak üpjünçilik taslamalaryny dolandyrýar", "args": "<kiçi_hereket>", "usage": ["/project-list", "/project-create Taslamam"]},
-    "project-list": {"desc": "Işjeň hasabyň taslamalaryny görkezýär", "usage": ["/project-list"]},
-    "project-info": {"desc": "Taslamanyň jikme-jikliklerini, görkezmelerini, faýllaryny we söhbetlerini görkezýär", "args": "<taslama>", "usage": ["/project-info Gözleg"]},
-    "project-chat-list": {"desc": "Taslamanyň içindäki söhbetleri görkezýär", "args": "<taslama>", "usage": ["/project-chat-list Gözleg"]},
-    "project-chat-open": {"desc": "Taslamanyň içindäki söhbeti açýar (taslama söhbetlerini görkezýär)", "args": "[-wp:<üpjünçilik>] [-a:<hasap>] <taslama> <söhbet>", "usage": ["/project-chat-open Gözleg Bellikler", "/project-chat-open -wp:gemini Gözleg"]},
-    "project-chat-new": {"desc": "Taslamanyň içinde täze söhbet başlaýar", "args": "<taslama> [at]", "usage": ["/project-chat-new Gözleg"]},
-    "project-create": {"desc": "Täze taslama döredýär", "args": "<at>", "usage": ["/project-create Gözleg"]},
-    "project-rename": {"desc": "Taslamanyň adyny üýtgedýär", "args": "<taslama> <täze_at>", "usage": ["/project-rename Gözleg Makalalar"]},
-    "project-delete": {"desc": "Taslamany pozýar", "args": "<taslama>", "usage": ["/project-delete Gözleg"]},
-    "project-instructions": {"desc": "Taslama görkezmelerini täzeleýär", "args": "<taslama> <tekst>", "usage": ["/project-instructions Gözleg Gysga jogap ber."]},
-    "project-files": {"desc": "Taslama goşulan faýllary görkezýär", "args": "<taslama>", "usage": ["/project-files Gözleg"]},
-    "project-attach": {"desc": "Taslama ýerli faýl goşýar", "args": "<taslama> <ýol>", "usage": ["/project-attach Gözleg ./spec.md"]},
-    "project-detach": {"desc": "Goşulan faýly taslamadan aýyrýar", "args": "<taslama> <goşundy>", "usage": ["/project-detach Gözleg spec.md"]},
-    "attach": {"desc": "Indiki soraga faýl goşýar", "args": "<ýol>", "usage": ["/attach ./main.py"]},
-    "attach-remove": {"desc": "Ibermezden öň garaşýan goşundyny aýyrýar", "args": "<at>", "usage": ["/attach-remove main.py"]},
-    "attach-clear": {"desc": "Garaşýan ähli goşundylary arassalaýar", "usage": ["/attach-clear"]},
-    "attach-download": {"desc": "Öň ýüklenen söhbet goşundysyny göçürip alýar", "args": "<at>", "usage": ["/attach-download bellikler.txt"]},
-    "artifact": {"desc": "AI jogabyndaky artifaktlary barlaýar ýa-da göçürip alýar", "args": "<kiçi_hereket>", "usage": ["/artifact-open snippet.py", "/artifact-download hasabat.md"]},
-    "artifact-open": {"desc": "Tekst/kod/markdown artifaktyna setir içi öňünden seredýär", "args": "<at>", "usage": ["/artifact-open snippet.py"]},
-    "artifact-close": {"desc": "Wagtlaýyn artifakt synlamasyny ýa-da kömek kartyny ýapýar", "usage": ["/artifact-close"]},
-    "artifact-download": {"desc": "AI artifaktyny göçürmeler bukjasyna saklaýar", "args": "<at>", "usage": ["/artifact-download hasabat.md"]},
-    "download-list": {"desc": "Saklanan göçürmeleri setir içinde görkezýär", "usage": ["/download-list"]},
-    "download-remove": {"desc": "Saklanan göçürme ýazgysyny we faýlyny pozýar", "args": "<id>", "usage": ["/download-remove dl_1234abcd"]},
-    "copy": {"desc": "Saýlanan ädimiň AI jogabyny, ulanyjy soragyny ýa-da pikirleniş yzyny göçürýär", "args": "[response|prompt|think]", "usage": ["/copy", "/copy response", "/copy prompt", "/copy think"]},
-    "select": {"desc": "Ädim saýlaw tertibini açýar/ýapýar ýa-da indekse geçýär", "args": "[indeks]", "usage": ["/select", "/select 0"]},
-    "edit": {"desc": "Ulanyjy ädimini düzedýär (saýlanan ýok bolsa saýlaw tertibine girýär)", "args": "[täze_tekst]", "usage": ["/edit Has sada düşündir"]},
-    "retry": {"desc": "Saýlanan AI jogabyny täzeden döredýär", "usage": ["/retry"]},
-    "branch": {"desc": "Saýlanan ädimden söhbeti şahalandyrýar", "args": "[at]", "usage": ["/branch Goşmaça Gözleg"]},
-    "branch-split": {"desc": "Saýlanan ädimden şahalandyryp gapdal panelde açýar", "args": "[at]", "usage": ["/branch-split Goşmaça Gözleg"]},
-    "collapse-prompts": {"desc": "Uzyn ulanyjy soraglaryny ... bilen gysgaltmagy açýar/ýapýar", "usage": ["/collapse-prompts"]},
-    "search": {"desc": "Söhbetlerde, habarlarda, artifaktlarda we çeşmelerde gözleg geçirýär", "args": "<sorag> [gerim]", "usage": ["/search kwant", "/search hasabat artifacts"]},
-    "panel-split": {"desc": "Işjeň paneli kese ýa-da dik bölýär (iň köp 10)", "args": "[h|v]", "usage": ["/panel-split", "/panel-split-h", "/panel-split-v"]},
-    "panel-split-h": {"desc": "Işjeň paneli kese görnüşde gapdalma-gapdal bölýär", "usage": ["/panel-split-h"]},
-    "panel-split-v": {"desc": "Işjeň paneli dik görnüşde ýokarly-aşakly bölýär", "usage": ["/panel-split-v"]},
-    "panel-move": {"desc": "Iki paneliň ornuny çalyşýar ýa-da işjeň paneli maksat indekse geçirýär (0..9)", "args": "<indeks> [indeks2]", "usage": ["/panel-move 1", "/panel-move 0 2"]},
-    "pane-close": {"desc": "Işjeň bölünen paneli ýapýar", "usage": ["/pane-close"]},
-    "pane-focus": {"desc": "0-dan başlaýan indekse görä bölünen panele geçýär", "args": "<0..9>", "usage": ["/pane-focus 0", "/pane-focus 1"]},
-    "sidebar": {"desc": "Animasiýaly sag jikme-jik paneli açýar/ýapýar", "usage": ["/sidebar"]},
-    "thinking": {"desc": "Pikirleniş yzynyň görünmegini açýar/ýapýar", "usage": ["/thinking"]},
-    "theme": {"desc": "Reňk palitrasyny we maskot temasyny üýtgedýär", "args": "[tema_ady]", "usage": ["/theme", "/theme amethyst-obsidian"]},
-    "shortcut": {"desc": "Ähli klawiatura gysga ýollaryny söhbetde görkezýär", "usage": ["/shortcut", "/shortcut-list", "/shortcut-edit"]},
-    "shortcut-edit": {"desc": "Hereketler üçin klawiatura gysga ýollaryny sazlaýar ýa-da düwme tutýar", "args": "[hereket] [düwme|clear]", "usage": ["/shortcut-edit", "/shortcut-edit model", "/shortcut-edit sidebar ctrl+b"]},
-    "shortcut-list": {"desc": "Ähli sazlanýan we ulgam gysga ýollaryny söhbetde görkezýär", "usage": ["/shortcut-list"]},
-    "shortcut-reset": {"desc": "Ähli gysga ýollary başlangyç sazlamalara gaýtarýar", "usage": ["/shortcut-reset"]},
-    "lang": {"desc": "Interfeýs dilini üýtgedýär", "args": "[dil]", "usage": ["/lang", "/lang tk"]},
-    "voice": {"desc": "Sesli ýazgyny başlatýar ýa-da tamamlap kursor ornuna goşýar", "args": "[hasap] [-lang:<dil>]", "usage": ["/voice", "/voice chatgpt:personal", "/voice -lang:tk"]},
-    "voice-provider": {"desc": "Başlangyç STT hasabyny görkezýär ýa-da belleýär (auto işjeň söhbete eýerýär)", "args": "[auto|hasap]", "usage": ["/voice-provider", "/voice-provider auto", "/voice-provider chatgpt:personal"]},
-    "voice-lang": {"desc": "Başlangyç STT dil belgisini görkezýär ýa-da belleýär", "args": "[auto|<dil>]", "usage": ["/voice-lang", "/voice-lang auto", "/voice-lang tk"]},
-    "voice-file": {"desc": "Ýerli ses faýlyny tekste geçirip kursor ornuna goşýar", "args": "<ýol> [hasap] [-lang:<dil>]", "usage": ["/voice-file ./bellik.wav"]},
-    "sync": {"desc": "Ähli hasaplary ýa-da görkezilen hasaby sinhronlaýar", "args": "[hasap]", "usage": ["/sync", "/sync sahsy"]},
-    "chat-sync": {"desc": "Diňe işjeň söhbeti sinhronlaýar", "usage": ["/chat-sync"]},
-    "update": {"desc": "SiopeChat täzelenmelerini barlaýar we göni gurnaýar", "usage": ["/update"]},
-    "tag": {"desc": "Gaýtadan ulanylýan şahsy @bellik makrolaryny dolandyrýar", "args": "<kiçi_hereket>", "usage": ["/tag-add gysga Gysga jogap ber.", "/tag-list"]},
-    "tag-add": {"desc": "Şahsy açar-baha @bellik makrosyny döredýär", "args": "<at> <baha>", "usage": ["/tag-add gysga 3 bentde jemle."]},
-    "tag-list": {"desc": "Şahsy we içerki @ belliklerini görkezýär", "usage": ["/tag-list"]},
-    "tag-remove": {"desc": "Şahsy @belligi pozýar", "args": "<at>", "usage": ["/tag-remove gysga"]},
-    "quit": {"desc": "SiopeChat-den çykýar (işjeň akyşlary ýatyrýar, iş meýdanyny saklaýar)", "usage": ["/quit"]}
-  }
+    "help": {
+      "desc": "Esasy buýruklary ýa-da bir hereket üçin jikme-jik kömegi görkezýär",
+      "args": "[hereket]",
+      "usage": [
+        "/help",
+        "/help project-list",
+        "/help split"
+      ]
+    },
+    "news": {
+      "desc": "Goýberiliş belliklerini we üýtgeşmeler ýazgysyny Markdown görnüşinde görkezýär",
+      "usage": [
+        "/news"
+      ]
+    },
+    "account": {
+      "desc": "Işjeň panel hasabyny saýlaýar ýa-da hasaplary dolandyrýar",
+      "args": "<kiçi_hereket>",
+      "usage": [
+        "/account",
+        "/account-list",
+        "/account-verify chatgpt"
+      ]
+    },
+    "account-list": {
+      "desc": "Gurnalan hasaplary we olaryň ýagdaýyny görkezýär",
+      "usage": [
+        "/account-list"
+      ]
+    },
+    "account-add": {
+      "desc": "JSON kuki faýlyndan el bilen hasap goşýar",
+      "args": "<at> <üpjünçilik> <kuki_ýoly>",
+      "usage": [
+        "/account-add is chatgpt ./cookies.json"
+      ]
+    },
+    "account-update": {
+      "desc": "Bar bolan hasabyň görünýän adyny üýtgedýär",
+      "args": "<hasap> <täze_at>",
+      "usage": [
+        "/account-update sahsy \"Şahsy ChatGPT\""
+      ]
+    },
+    "account-disable": {
+      "desc": "Taryhyny pozman hasaby öçürýär",
+      "args": "<at>",
+      "usage": [
+        "/account-disable sahsy"
+      ]
+    },
+    "account-enable": {
+      "desc": "Öçürilen hasaby täzeden açýar",
+      "args": "<at>",
+      "usage": [
+        "/account-enable sahsy"
+      ]
+    },
+    "account-delete": {
+      "desc": "Hasaby we ýerli taryhyny hemişelik pozýar",
+      "args": "<at>",
+      "usage": [
+        "/account-delete is"
+      ]
+    },
+    "account-verify": {
+      "desc": "Sessiýanyň täzeligini barlaýar ýa-da asyl usul bilen täzeleýär",
+      "args": "<at>",
+      "usage": [
+        "/account-verify sahsy"
+      ]
+    },
+    "account-status": {
+      "desc": "Hasabyň göni sessiýa ýagdaýyny barlaýar",
+      "args": "[at]",
+      "usage": [
+        "/account-status",
+        "/account-status sahsy"
+      ]
+    },
+    "auth": {
+      "desc": "Brauzer sessiýalaryny awtomatiki alýar ýa-da wagtlaýyn brauzerde girizýär",
+      "args": "[login <üpjünçilik> | üpjünçilik] [brauzer] [profil]",
+      "usage": [
+        "/auth",
+        "/auth login chatgpt",
+        "/auth login chatgpt edge",
+        "/auth chatgpt chrome"
+      ]
+    },
+    "model": {
+      "desc": "Işjeň modeli (täze söhbetde ähli hasaplar) we islege görä pikirleniş derejesini saýlaýar",
+      "args": "[model_id] [dereje]",
+      "usage": [
+        "/model",
+        "/model gpt-5",
+        "/model gpt-5 high"
+      ]
+    },
+    "effort": {
+      "desc": "Işjeň model üçin pikirleniş derejesini belleýär",
+      "args": "[dereje]",
+      "usage": [
+        "/effort",
+        "/effort high"
+      ]
+    },
+    "tool": {
+      "desc": "Indiki soraglar üçin üpjünçilik guralyny belleýär ýa-da arassalaýar",
+      "args": "[none|web|research|image]",
+      "usage": [
+        "/tool",
+        "/tool web",
+        "/tool none"
+      ]
+    },
+    "research": {
+      "desc": "Maksat jogapda Çuňňur Gözleg (Deep Research) işini dolandyrýar",
+      "args": "<start|pause|cancel|wait>",
+      "usage": [
+        "/research start",
+        "/research wait"
+      ]
+    },
+    "chat": {
+      "desc": "Söhbetleri, taryhy we eksporty dolandyrýar",
+      "args": "<kiçi_hereket>",
+      "usage": [
+        "/chat-list",
+        "/chat-new",
+        "/chat-temp"
+      ]
+    },
+    "chat-list": {
+      "desc": "Soňky söhbetleri setir içinde görkezýär",
+      "usage": [
+        "/chat-list"
+      ]
+    },
+    "chat-open": {
+      "desc": "Işjeň panelde başga söhbeti açýar",
+      "args": "[-np] [-p:<taslama>] [-wp:<üpjünçilik>] [-a:<hasap>] <söhbet>",
+      "usage": [
+        "/chat-open Demo Söhbet",
+        "/chat-open -np -wp:gemini",
+        "/chat-open -p:Gözleg -a:work"
+      ]
+    },
+    "chat-new": {
+      "desc": "Täze hemişelik söhbet açýar",
+      "args": "[at]",
+      "usage": [
+        "/chat-new",
+        "/chat-new Täze Meýilnama"
+      ]
+    },
+    "chat-temp": {
+      "desc": "Ýatda saklanmaýan wagtlaýyn gizlin söhbet açýar",
+      "args": "[at]",
+      "usage": [
+        "/chat-temp"
+      ]
+    },
+    "chat-close": {
+      "desc": "Häzirki söhbeti ýapyp, garşylama ekranyna gaýdýar",
+      "usage": [
+        "/chat-close"
+      ]
+    },
+    "chat-top": {
+      "desc": "Işjeň söhbeti iň ýokary süýşürýär",
+      "usage": [
+        "/chat-top"
+      ]
+    },
+    "chat-bottom": {
+      "desc": "Işjeň söhbeti iň aşak süýşürýär",
+      "usage": [
+        "/chat-bottom"
+      ]
+    },
+    "chat-prev": {
+      "desc": "Işjeň söhbetde öňki ulanyjy soragyna geçýär",
+      "usage": [
+        "/chat-prev"
+      ]
+    },
+    "chat-next": {
+      "desc": "Işjeň söhbetde indiki ulanyjy soragyna geçýär",
+      "usage": [
+        "/chat-next"
+      ]
+    },
+    "chat-older": {
+      "desc": "Işjeň söhbete has köne habarlary ýükleýär",
+      "usage": [
+        "/chat-older"
+      ]
+    },
+    "chat-rename": {
+      "desc": "Işjeň söhbetiň adyny üýtgedýär",
+      "args": "<at>",
+      "usage": [
+        "/chat-rename Arhitektura Bellikleri"
+      ]
+    },
+    "chat-delete": {
+      "desc": "Işjeň söhbeti pozýar",
+      "usage": [
+        "/chat-delete"
+      ]
+    },
+    "chat-move": {
+      "desc": "Işjeň söhbeti taslama geçirýär",
+      "args": "<taslama>",
+      "usage": [
+        "/chat-move IşMeýdany"
+      ]
+    },
+    "chat-copy": {
+      "desc": "Işjeň söhbetiň hemmesini JSON formatynda göçürýär",
+      "usage": [
+        "/chat-copy"
+      ]
+    },
+    "chat-download": {
+      "desc": "Işjeň söhbeti JSON ýa-da Markdown görnüşinde göçürip alýar",
+      "args": "[json|markdown]",
+      "usage": [
+        "/chat-download",
+        "/chat-download markdown"
+      ]
+    },
+    "project": {
+      "desc": "Uzak üpjünçilik taslamalaryny dolandyrýar",
+      "args": "<kiçi_hereket>",
+      "usage": [
+        "/project-list",
+        "/project-create Taslamam"
+      ]
+    },
+    "project-list": {
+      "desc": "Işjeň hasabyň taslamalaryny görkezýär",
+      "usage": [
+        "/project-list"
+      ]
+    },
+    "project-info": {
+      "desc": "Taslamanyň jikme-jikliklerini, görkezmelerini, faýllaryny we söhbetlerini görkezýär",
+      "args": "<taslama>",
+      "usage": [
+        "/project-info Gözleg"
+      ]
+    },
+    "project-chat-list": {
+      "desc": "Taslamanyň içindäki söhbetleri görkezýär",
+      "args": "<taslama>",
+      "usage": [
+        "/project-chat-list Gözleg"
+      ]
+    },
+    "project-chat-open": {
+      "desc": "Taslamanyň içindäki söhbeti açýar (taslama söhbetlerini görkezýär)",
+      "args": "[-wp:<üpjünçilik>] [-a:<hasap>] <taslama> <söhbet>",
+      "usage": [
+        "/project-chat-open Gözleg Bellikler",
+        "/project-chat-open -wp:gemini Gözleg"
+      ]
+    },
+    "project-chat-new": {
+      "desc": "Taslamanyň içinde täze söhbet başlaýar",
+      "args": "<taslama> [at]",
+      "usage": [
+        "/project-chat-new Gözleg"
+      ]
+    },
+    "project-create": {
+      "desc": "Täze taslama döredýär",
+      "args": "<at>",
+      "usage": [
+        "/project-create Gözleg"
+      ]
+    },
+    "project-rename": {
+      "desc": "Taslamanyň adyny üýtgedýär",
+      "args": "<taslama> <täze_at>",
+      "usage": [
+        "/project-rename Gözleg Makalalar"
+      ]
+    },
+    "project-delete": {
+      "desc": "Taslamany pozýar",
+      "args": "<taslama>",
+      "usage": [
+        "/project-delete Gözleg"
+      ]
+    },
+    "project-instructions": {
+      "desc": "Taslama görkezmelerini täzeleýär",
+      "args": "<taslama> <tekst>",
+      "usage": [
+        "/project-instructions Gözleg Gysga jogap ber."
+      ]
+    },
+    "project-files": {
+      "desc": "Taslama goşulan faýllary görkezýär",
+      "args": "<taslama>",
+      "usage": [
+        "/project-files Gözleg"
+      ]
+    },
+    "project-attach": {
+      "desc": "Taslama ýerli faýl goşýar",
+      "args": "<taslama> <ýol>",
+      "usage": [
+        "/project-attach Gözleg ./spec.md"
+      ]
+    },
+    "project-detach": {
+      "desc": "Goşulan faýly taslamadan aýyrýar",
+      "args": "<taslama> <goşundy>",
+      "usage": [
+        "/project-detach Gözleg spec.md"
+      ]
+    },
+    "attach": {
+      "desc": "Indiki soraga faýl goşýar",
+      "args": "<ýol>",
+      "usage": [
+        "/attach ./main.py"
+      ]
+    },
+    "attach-remove": {
+      "desc": "Ibermezden öň garaşýan goşundyny aýyrýar",
+      "args": "<at>",
+      "usage": [
+        "/attach-remove main.py"
+      ]
+    },
+    "attach-clear": {
+      "desc": "Garaşýan ähli goşundylary arassalaýar",
+      "usage": [
+        "/attach-clear"
+      ]
+    },
+    "attach-download": {
+      "desc": "Öň ýüklenen söhbet goşundysyny göçürip alýar",
+      "args": "<at>",
+      "usage": [
+        "/attach-download bellikler.txt"
+      ]
+    },
+    "artifact": {
+      "desc": "AI jogabyndaky artifaktlary barlaýar ýa-da göçürip alýar",
+      "args": "<kiçi_hereket>",
+      "usage": [
+        "/artifact-open snippet.py",
+        "/artifact-download hasabat.md"
+      ]
+    },
+    "artifact-open": {
+      "desc": "Tekst/kod/markdown artifaktyna setir içi öňünden seredýär",
+      "args": "<at>",
+      "usage": [
+        "/artifact-open snippet.py"
+      ]
+    },
+    "artifact-close": {
+      "desc": "Wagtlaýyn artifakt synlamasyny ýa-da kömek kartyny ýapýar",
+      "usage": [
+        "/artifact-close"
+      ]
+    },
+    "artifact-download": {
+      "desc": "AI artifaktyny göçürmeler bukjasyna saklaýar",
+      "args": "<at>",
+      "usage": [
+        "/artifact-download hasabat.md"
+      ]
+    },
+    "download-list": {
+      "desc": "Saklanan göçürmeleri setir içinde görkezýär",
+      "usage": [
+        "/download-list"
+      ]
+    },
+    "download-remove": {
+      "desc": "Saklanan göçürme ýazgysyny we faýlyny pozýar",
+      "args": "<id>",
+      "usage": [
+        "/download-remove dl_1234abcd"
+      ]
+    },
+    "copy": {
+      "desc": "Saýlanan ädimiň AI jogabyny, ulanyjy soragyny ýa-da pikirleniş yzyny göçürýär",
+      "args": "[response|prompt|think]",
+      "usage": [
+        "/copy",
+        "/copy response",
+        "/copy prompt",
+        "/copy think"
+      ]
+    },
+    "select": {
+      "desc": "Ädim saýlaw tertibini açýar/ýapýar ýa-da indekse geçýär",
+      "args": "[indeks]",
+      "usage": [
+        "/select",
+        "/select 0"
+      ]
+    },
+    "edit": {
+      "desc": "Ulanyjy ädimini düzedýär (saýlanan ýok bolsa saýlaw tertibine girýär)",
+      "args": "[täze_tekst]",
+      "usage": [
+        "/edit Has sada düşündir"
+      ]
+    },
+    "retry": {
+      "desc": "Saýlanan AI jogabyny täzeden döredýär",
+      "usage": [
+        "/retry"
+      ]
+    },
+    "branch": {
+      "desc": "Saýlanan ädimden söhbeti şahalandyrýar",
+      "args": "[at]",
+      "usage": [
+        "/branch Goşmaça Gözleg"
+      ]
+    },
+    "branch-split": {
+      "desc": "Saýlanan ädimden şahalandyryp gapdal panelde açýar",
+      "args": "[at]",
+      "usage": [
+        "/branch-split Goşmaça Gözleg"
+      ]
+    },
+    "collapse-prompts": {
+      "desc": "Uzyn ulanyjy soraglaryny ... bilen gysgaltmagy açýar/ýapýar",
+      "usage": [
+        "/collapse-prompts"
+      ]
+    },
+    "search": {
+      "desc": "Söhbetlerde, habarlarda, artifaktlarda we çeşmelerde gözleg geçirýär",
+      "args": "<sorag> [gerim]",
+      "usage": [
+        "/search kwant",
+        "/search hasabat artifacts"
+      ]
+    },
+    "panel-split": {
+      "desc": "Işjeň paneli kese ýa-da dik bölýär (iň köp 10)",
+      "args": "[h|v]",
+      "usage": [
+        "/panel-split",
+        "/panel-split-h",
+        "/panel-split-v"
+      ]
+    },
+    "panel-split-h": {
+      "desc": "Işjeň paneli kese görnüşde gapdalma-gapdal bölýär",
+      "usage": [
+        "/panel-split-h"
+      ]
+    },
+    "panel-split-v": {
+      "desc": "Işjeň paneli dik görnüşde ýokarly-aşakly bölýär",
+      "usage": [
+        "/panel-split-v"
+      ]
+    },
+    "panel-move": {
+      "desc": "Iki paneliň ornuny çalyşýar ýa-da işjeň paneli maksat indekse geçirýär (0..9)",
+      "args": "<indeks> [indeks2]",
+      "usage": [
+        "/panel-move 1",
+        "/panel-move 0 2"
+      ]
+    },
+    "pane-close": {
+      "desc": "Işjeň bölünen paneli ýapýar",
+      "usage": [
+        "/pane-close"
+      ]
+    },
+    "pane-focus": {
+      "desc": "0-dan başlaýan indekse görä bölünen panele geçýär",
+      "args": "<0..9>",
+      "usage": [
+        "/pane-focus 0",
+        "/pane-focus 1"
+      ]
+    },
+    "sidebar": {
+      "desc": "Animasiýaly sag jikme-jik paneli açýar/ýapýar",
+      "usage": [
+        "/sidebar"
+      ]
+    },
+    "thinking": {
+      "desc": "Pikirleniş yzynyň görünmegini açýar/ýapýar",
+      "usage": [
+        "/thinking"
+      ]
+    },
+    "theme": {
+      "desc": "Reňk palitrasyny we maskot temasyny üýtgedýär",
+      "args": "[tema_ady]",
+      "usage": [
+        "/theme",
+        "/theme amethyst-obsidian"
+      ]
+    },
+    "shortcut": {
+      "desc": "Ähli klawiatura gysga ýollaryny söhbetde görkezýär",
+      "usage": [
+        "/shortcut",
+        "/shortcut-list",
+        "/shortcut-edit"
+      ]
+    },
+    "shortcut-edit": {
+      "desc": "Hereketler üçin klawiatura gysga ýollaryny sazlaýar ýa-da düwme tutýar",
+      "args": "[hereket] [düwme|clear]",
+      "usage": [
+        "/shortcut-edit",
+        "/shortcut-edit model",
+        "/shortcut-edit sidebar ctrl+b"
+      ]
+    },
+    "shortcut-list": {
+      "desc": "Ähli sazlanýan we ulgam gysga ýollaryny söhbetde görkezýär",
+      "usage": [
+        "/shortcut-list"
+      ]
+    },
+    "shortcut-reset": {
+      "desc": "Ähli gysga ýollary başlangyç sazlamalara gaýtarýar",
+      "usage": [
+        "/shortcut-reset"
+      ]
+    },
+    "lang": {
+      "desc": "Interfeýs dilini üýtgedýär",
+      "args": "[dil]",
+      "usage": [
+        "/lang",
+        "/lang tk"
+      ]
+    },
+    "voice": {
+      "desc": "Sesli ýazgyny başlatýar ýa-da tamamlap kursor ornuna goşýar",
+      "args": "[hasap] [-lang:<dil>]",
+      "usage": [
+        "/voice",
+        "/voice chatgpt:personal",
+        "/voice -lang:tk"
+      ]
+    },
+    "voice-provider": {
+      "desc": "Başlangyç STT hasabyny görkezýär ýa-da belleýär (auto işjeň söhbete eýerýär)",
+      "args": "[auto|hasap]",
+      "usage": [
+        "/voice-provider",
+        "/voice-provider auto",
+        "/voice-provider chatgpt:personal"
+      ]
+    },
+    "voice-lang": {
+      "desc": "Başlangyç STT dil belgisini görkezýär ýa-da belleýär",
+      "args": "[auto|<dil>]",
+      "usage": [
+        "/voice-lang",
+        "/voice-lang auto",
+        "/voice-lang tk"
+      ]
+    },
+    "voice-file": {
+      "desc": "Ýerli ses faýlyny tekste geçirip kursor ornuna goşýar",
+      "args": "<ýol> [hasap] [-lang:<dil>]",
+      "usage": [
+        "/voice-file ./bellik.wav"
+      ]
+    },
+    "sync": {
+      "desc": "Ähli hasaplary ýa-da görkezilen hasaby sinhronlaýar",
+      "args": "[hasap]",
+      "usage": [
+        "/sync",
+        "/sync sahsy"
+      ]
+    },
+    "chat-sync": {
+      "desc": "Diňe işjeň söhbeti sinhronlaýar",
+      "usage": [
+        "/chat-sync"
+      ]
+    },
+    "update": {
+      "desc": "SiopeChat täzelenmelerini barlaýar we göni gurnaýar",
+      "usage": [
+        "/update"
+      ]
+    },
+    "tag": {
+      "desc": "Gaýtadan ulanylýan şahsy @bellik makrolaryny dolandyrýar",
+      "args": "<kiçi_hereket>",
+      "usage": [
+        "/tag-add gysga Gysga jogap ber.",
+        "/tag-list"
+      ]
+    },
+    "tag-add": {
+      "desc": "Şahsy açar-baha @bellik makrosyny döredýär",
+      "args": "<at> <baha>",
+      "usage": [
+        "/tag-add gysga 3 bentde jemle."
+      ]
+    },
+    "tag-list": {
+      "desc": "Şahsy we içerki @ belliklerini görkezýär",
+      "usage": [
+        "/tag-list"
+      ]
+    },
+    "tag-remove": {
+      "desc": "Şahsy @belligi pozýar",
+      "args": "<at>",
+      "usage": [
+        "/tag-remove gysga"
+      ]
+    },
+    "quit": {
+      "desc": "SiopeChat-den çykýar (işjeň akyşlary ýatyrýar, iş meýdanyny saklaýar)",
+      "usage": [
+        "/quit"
+      ]
+    }
+  },
+  "model_switched_temporary": "Iş režimi modelleri wagtlaýyn söhbetlerde elýeterli däl; {model} modeline geçildi.",
+  "model_switched_project_only": "Iş režimi modelleri diňe taslama ýatly taslamalarda elýeterli däl; {model} modeline geçildi."
 }

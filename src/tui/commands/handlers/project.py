@@ -11,7 +11,11 @@ from ..flags import (
     matches_provider_filter,
     parse_flags_for_command,
 )
-from ._shared import refresh_account_projects_cache, resolve_project
+from ._shared import (
+    ensure_compatible_model_for_pane,
+    refresh_account_projects_cache,
+    resolve_project,
+)
 
 if TYPE_CHECKING:
     from ...app import SiopeApp
@@ -200,6 +204,11 @@ async def _h_project_chat_new(app: SiopeApp, pane: PaneState, _cmd: str, args: l
         project_id=proj.id,
         project_name=proj.name,
     )
+    is_project_only = bool(getattr(proj, "project_only", False)) or (
+        getattr(proj, "memory_scope", None) in {"project_only", "project_v2"}
+    )
+    if is_project_only:
+        await ensure_compatible_model_for_pane(app, pane, project_only=True)
     app.sync_ui()
 
 

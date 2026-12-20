@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, is_dataclass, replace
@@ -305,10 +306,252 @@ def should_auto_execute_arg_payload(payload: str, *, opt_id: str = "") -> bool:
     return len(args) >= required
 
 
+_GPT_MODEL_RE = re.compile(r"^gpt-(\d+)(?:[.-](\d{1,2}))?(?:-([a-z-]+?))?(?:-wm)?$")
+_CLAUDE_MODEL_RE = re.compile(r"^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8}.*)?$")
+_CHATMODE_MAIN_ORDER: dict[str, tuple[int, str]] = {
+    "default": (0, "Auto"),
+    "instant": (1, "Instant"),
+    "thinking": (2, "Thinking"),
+}
+_CHATMODE_MINI_ORDER: dict[str, tuple[int, str]] = {
+    "mini": (0, "Instant"),
+    "t-mini": (1, "Thinking"),
+}
+
+
+def _model_version_key(model_id: str) -> tuple[tuple[int, int] | None, str]:
+    """Extract `(version_tuple, family)` from GPT or Claude model IDs."""
+    low = model_id.lower()
+    if m := _GPT_MODEL_RE.match(low):
+        return (int(m.group(1)), int(m.group(2) or 0)), m.group(3) or "default"
+    if m := _CLAUDE_MODEL_RE.match(low):
+        return (int(m.group(2)), int(m.group(3) or 0)), m.group(1)
+    return None, ""
+
+
+def _fmt_ver(ver: tuple[int, int]) -> str:
+    return f"{ver[0]}.{ver[1]}" if ver[1] else f"{ver[0]}"
+
+
+def _effort_option_for_variant(
+    model: Any,
+    eff_id: str,
+    eff_name: str,
+    target_effort: str | None,
+    order_key: tuple[int, int],
+) -> tuple[tuple[int, int], Any]:
+    return (
+        order_key,
+        SimpleNamespace(
+            id=eff_id,
+            name=eff_name,
+            rank=0,
+            target_model=str(model.id),
+            target_effort=target_effort,
+        ),
+    )
+
+
+def group_chatmode_models(models: tuple[Any, ...] | list[Any]) -> tuple[Any, ...]:
+    """Collapse same-version chatmode GPT models into main and mini entries with ordered efforts."""
+    buckets: dict[tuple[tuple[int, int], bool], list[tuple[str, Any]]] = {}
+    passthrough: list[tuple[int, Any]] = []
+    first_pos: dict[tuple[tuple[int, int], bool], int] = {}
+
+    for idx, m in enumerate(models):
+        mid = str(getattr(m, "id", ""))
+        is_wm = bool(getattr(m, "work_mode", False))
+        ver, fam = _model_version_key(mid)
+        is_main = fam in _CHATMODE_MAIN_ORDER
+        is_mini = fam in _CHATMODE_MINI_ORDER
+        if (
+            not is_wm
+            and mid.lower().startswith("gpt-")
+            and ver is not None
+            and (is_main or is_mini)
+            and (fam == "thinking" or not getattr(m, "efforts", ()))
+        ):
+            bkey = (ver, is_mini)
+            buckets.setdefault(bkey, []).append((fam, m))
+            first_pos.setdefault(bkey, idx)
+        else:
+            passthrough.append((idx, m))
+
+    merged: list[tuple[int, Any]] = list(passthrough)
+    for (ver, is_mini), items in buckets.items():
+        if len(items) == 1:
+            merged.append((first_pos[(ver, is_mini)], items[0][1]))
+            continue
+        order_map = _CHATMODE_MINI_ORDER if is_mini else _CHATMODE_MAIN_ORDER
+        effort_entries: list[tuple[tuple[int, int], Any]] = []
+        member_ids: set[str] = set()
+        base_model: Any = None
+        for fam, m in items:
+            member_ids.add(str(m.id))
+            base_order, base_label = order_map[fam]
+            if fam in {"default", "mini"}:
+                base_model = m
+            if fam == "thinking":
+                raw_effs = tuple(getattr(m, "efforts", ()) or ())
+                if raw_effs:
+                    for e_idx, e in enumerate(raw_effs):
+                        eid = str(getattr(e, "id", e))
+                        ename = str(getattr(e, "name", eid))
+                        effort_entries.append(
+                            _effort_option_for_variant(m, eid, ename, eid, (base_order, e_idx))
+                        )
+                    continue
+            if is_mini:
+                eff_id = "instant" if fam == "mini" else "thinking"
+            else:
+                eff_id = "auto" if fam == "default" else fam
+            effort_entries.append(
+                _effort_option_for_variant(m, eff_id, base_label, None, (base_order, 0))
+            )
+
+        effort_entries.sort(key=lambda pair: pair[0])
+        efforts = tuple(
+            SimpleNamespace(
+                id=e.id,
+                name=e.name,
+                rank=rank,
+                target_model=e.target_model,
+                target_effort=e.target_effort,
+            )
+            for rank, (_, e) in enumerate(effort_entries)
+        )
+        rep = base_model or items[0][1]
+        ver_slug = f"gpt-{ver[0]}" + (f"-{ver[1]}" if ver[1] else "")
+        base_id = (
+            str(base_model.id)
+            if base_model is not None
+            else (f"{ver_slug}-mini" if is_mini else ver_slug)
+        )
+        title = f"GPT-{_fmt_ver(ver)} Mini" if is_mini else f"GPT-{_fmt_ver(ver)}"
+        merged.append(
+            (
+                first_pos[(ver, is_mini)],
+                SimpleNamespace(
+                    id=base_id,
+                    title=title,
+                    provider=getattr(rep, "provider", "chatgpt"),
+                    efforts=efforts,
+                    default_effort=efforts[0].id if efforts else None,
+                    rank=int(getattr(rep, "rank", 0) or 0),
+                    work_mode=False,
+                    supports_temporary=all(
+                        getattr(m, "supports_temporary", True) for _, m in items
+                    ),
+                    supports_project_only=all(
+                        getattr(m, "supports_project_only", True) for _, m in items
+                    ),
+                    _member_ids=frozenset(member_ids),
+                ),
+            )
+        )
+
+    merged.sort(key=lambda pair: pair[0])
+    return tuple(m for _, m in merged)
+
+
+def resolve_model_effort(model: Any, effort_id: str | None) -> tuple[str, str | None]:
+    """Resolve a (possibly grouped) model + effort into the real backend `(model_id, effort_id)`."""
+    if effort_id is not None:
+        q = effort_id.lower()
+        for e in getattr(model, "efforts", ()) or ():
+            eid = str(getattr(e, "id", ""))
+            ename = str(getattr(e, "name", eid))
+            if eid.lower() == q or ename.lower() == q:
+                target_model = getattr(e, "target_model", None)
+                if target_model is not None:
+                    return str(target_model), getattr(e, "target_effort", None)
+                return str(model.id), eid
+    if getattr(model, "_member_ids", None) and getattr(model, "efforts", ()):
+        first = model.efforts[0]
+        return str(getattr(first, "target_model", model.id)), getattr(first, "target_effort", None)
+    return str(model.id), effort_id
+
+
+def find_model_entry(models: tuple[Any, ...] | list[Any], model_id: str | None) -> Any | None:
+    """Find a model entry matching `model_id`, including grouped chatmode member IDs."""
+    if not model_id:
+        return None
+    for m in models:
+        if str(getattr(m, "id", "")) == model_id:
+            return m
+        members = getattr(m, "_member_ids", None)
+        if members and model_id in members:
+            return m
+    return None
+
+
+def active_effort_id(model: Any, pane_model: str | None, pane_effort: str | None) -> str | None:
+    """Return the active effort ID on a (possibly grouped) model entry."""
+    if not getattr(model, "_member_ids", None):
+        return pane_effort
+    for e in getattr(model, "efforts", ()) or ():
+        if getattr(e, "target_model", None) == pane_model and (
+            getattr(e, "target_effort", None) == pane_effort
+        ):
+            return str(e.id)
+    return getattr(model, "default_effort", None)
+
+
+def _rank_account_models(
+    models: tuple[Any, ...] | list[Any], acc_idx: int
+) -> list[tuple[tuple[Any, ...], Any]]:
+    """Assign global two-tier sort keys (`0` = latest generation, `1` = older) per account."""
+    grouped = group_chatmode_models(models)
+    max_by_group: dict[tuple[bool, str], tuple[int, int]] = {}
+    max_chatmode: tuple[int, int] | None = None
+
+    parsed: list[tuple[int, Any, bool, bool, tuple[int, int] | None, str]] = []
+    for m_idx, m in enumerate(grouped):
+        mid = str(getattr(m, "id", ""))
+        is_wm = bool(getattr(m, "work_mode", False))
+        is_chatmode_gpt = not is_wm and mid.lower().startswith("gpt-")
+        ver, fam = _model_version_key(mid)
+        parsed.append((m_idx, m, is_wm, is_chatmode_gpt, ver, fam))
+        if ver is None:
+            continue
+        if is_chatmode_gpt:
+            if max_chatmode is None or ver > max_chatmode:
+                max_chatmode = ver
+        else:
+            gk = (is_wm, fam)
+            prev = max_by_group.get(gk)
+            if prev is None or ver > prev:
+                max_by_group[gk] = ver
+
+    ranked: list[tuple[tuple[Any, ...], Any]] = []
+    for m_idx, m, is_wm, is_chatmode_gpt, ver, fam in parsed:
+        if ver is None:
+            ranked.append(((0, acc_idx, 0, 0, 0, m_idx), m))
+            continue
+        if is_chatmode_gpt:
+            is_latest = ver == max_chatmode
+            mode_rank = 1
+        else:
+            is_latest = ver == max_by_group[(is_wm, fam)]
+            mode_rank = 0
+        tier = 0 if is_latest else 1
+        ranked.append(((tier, acc_idx, mode_rank, -ver[0], -ver[1], m_idx), m))
+    return ranked
+
+
+def sort_models_latest_first(models: tuple[Any, ...] | list[Any]) -> tuple[Any, ...]:
+    """Group chatmode variants and sort models with latest versions before older ones."""
+    if not models:
+        return ()
+    ranked = _rank_account_models(models, 0)
+    ranked.sort(key=lambda item: item[0])
+    return tuple(m for _, m in ranked)
+
+
 async def eligible_models_for_pane(
     app: SiopeApp, pane: Any, *, prefer_cache: bool = False
 ) -> list[tuple[Any, Any]]:
-    """Return `(AccountInfo, ModelInfo)` pairs allowed for `pane`."""
+    """Return `(AccountInfo, ModelInfo)` pairs globally sorted in two tiers (latest, then older)."""
     accounts = await app.completion_cache.get_accounts(app.backend, prefer_cache=prefer_cache)
     if not accounts:
         return []
@@ -322,13 +565,45 @@ async def eligible_models_for_pane(
     else:
         eligible_accs = [a for a in accounts if a.enabled]
 
+    is_temp = bool(getattr(pane, "temporary", False))
+    is_project_only = False
+    proj_id = getattr(pane, "project_id", None)
+    if proj_id and pane.account_key:
+        projects = await app.completion_cache.get_projects(
+            app.backend, pane.account_key, prefer_cache=True
+        )
+        proj = next((p for p in projects if p.id == proj_id), None)
+        if proj is not None:
+            is_project_only = bool(getattr(proj, "project_only", False)) or (
+                getattr(proj, "memory_scope", None) in {"project_only", "project_v2"}
+            )
+
     results = await asyncio.gather(
         *(
             app.completion_cache.get_models(app.backend, acc.key, prefer_cache=prefer_cache)
             for acc in eligible_accs
         )
     )
-    return [(acc, m) for acc, models in zip(eligible_accs, results, strict=False) for m in models]
+    ranked_all: list[tuple[tuple[Any, ...], Any, Any]] = []
+    for acc_idx, (acc, models) in enumerate(zip(eligible_accs, results, strict=False)):
+        filtered = tuple(
+            m
+            for m in models
+            if (not is_temp or getattr(m, "supports_temporary", True))
+            and (not is_project_only or getattr(m, "supports_project_only", True))
+        )
+        for key, m in _rank_account_models(filtered, acc_idx):
+            ranked_all.append((key, acc, m))
+    ranked_all.sort(key=lambda item: item[0])
+    return [(acc, m) for _, acc, m in ranked_all]
+
+
+def format_model_title(model: Any, *, has_work_mode: bool = False) -> str:
+    """Append `(chatmode)` to non-work-mode models when an account mixes both modes."""
+    title = str(getattr(model, "title", None) or model.id)
+    if has_work_mode and not getattr(model, "work_mode", False) and "(chatmode)" not in title:
+        return f"{title} (chatmode)"
+    return title
 
 
 def path_completions(prefix_str: str) -> list[tuple[str, str]]:

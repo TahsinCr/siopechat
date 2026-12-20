@@ -6,10 +6,15 @@ import asyncio
 from typing import TYPE_CHECKING, Any
 
 from ..commands.completer import (
+    active_effort_id,
     build_at_picker,
     build_slash_picker,
     eligible_models_for_pane,
+    find_model_entry,
+    format_model_title,
+    resolve_model_effort,
     should_auto_execute_arg_payload,
+    sort_models_latest_first,
 )
 from ..commands.handlers import confirm_and_open_url, execute_command
 from ..commands.registry import COMMAND_BY_NAME
@@ -493,6 +498,7 @@ class PickerController:
             app.notify_toast("Add or enable an account first (/auth or /account-add).")
             return
         multi_acc = len({a.key for a, _ in pairs}) > 1
+        wm_accounts = {a.key for a, m in pairs if getattr(m, "work_mode", False)}
         app.picker.show_model(
             PickerModel(
                 mode="model",
@@ -500,10 +506,13 @@ class PickerController:
                 items=[
                     PickerOption(
                         id=f"{acc.key}:{m.id}",
-                        label=m.title,
+                        label=format_model_title(m, has_work_mode=acc.key in wm_accounts),
                         detail=f"{m.id} · {acc.label or acc.provider}" if multi_acc else m.id,
                         provider=m.provider,
-                        active=(acc.key == pane.account_key and m.id == pane.model),
+                        active=(
+                            acc.key == pane.account_key
+                            and (m.id == pane.model or pane.model in getattr(m, "_member_ids", ()))
+                        ),
                         payload=(acc, m),
                     )
                     for acc, m in pairs
@@ -522,11 +531,12 @@ class PickerController:
                 pane.chat_title = ""
             pane.account_key = acc.key
             pane.provider = acc.provider
-        pane.model = m.id
-        pane.effort = m.default_effort
+        real_model, real_effort = resolve_model_effort(m, m.default_effort)
+        pane.model = real_model
+        pane.effort = real_effort
         app.picker.show_model(None)
         await app.backend.accounts.set_preferences(
-            acc.key, default_model=m.id, default_effort=m.default_effort
+            acc.key, default_model=real_model, default_effort=real_effort
         )
         app.sync_ui()
 
@@ -535,13 +545,14 @@ class PickerController:
         pane = app.workspace.focused
         if not pane.account_key:
             return
-        models = await app.completion_cache.get_models(
-            app.backend, pane.account_key, prefer_cache=True
+        models = sort_models_latest_first(
+            await app.completion_cache.get_models(app.backend, pane.account_key, prefer_cache=True)
         )
-        current = next((m for m in models if m.id == pane.model), models[0] if models else None)
+        current = find_model_entry(models, pane.model) or (models[0] if models else None)
         if current is None or not current.efforts:
             app.notify_toast("Active model has no effort levels.")
             return
+        cur_eff = active_effort_id(current, pane.model, pane.effort)
         app.picker.show_model(
             PickerModel(
                 mode="effort",
@@ -551,8 +562,8 @@ class PickerController:
                         id=e.id,
                         label=e.name,
                         detail=e.id,
-                        active=(e.id == pane.effort),
-                        payload=e.id,
+                        active=(e.id == cur_eff),
+                        payload=(current, e.id),
                     )
                     for e in current.efforts
                 ],
@@ -563,10 +574,23 @@ class PickerController:
     async def _apply_effort_option(self, opt: PickerOption) -> None:
         app = self.app
         pane = app.workspace.focused
-        pane.effort = str(opt.payload)
-        app.picker.show_model(None)
-        if pane.account_key:
-            await app.backend.accounts.set_preferences(pane.account_key, default_effort=pane.effort)
+        if isinstance(opt.payload, tuple):
+            model_entry, eff_id = opt.payload
+            real_model, real_effort = resolve_model_effort(model_entry, eff_id)
+            pane.model = real_model
+            pane.effort = real_effort
+            app.picker.show_model(None)
+            if pane.account_key:
+                await app.backend.accounts.set_preferences(
+                    pane.account_key, default_model=real_model, default_effort=real_effort
+                )
+        else:
+            pane.effort = str(opt.payload)
+            app.picker.show_model(None)
+            if pane.account_key:
+                await app.backend.accounts.set_preferences(
+                    pane.account_key, default_effort=pane.effort
+                )
         app.sync_ui()
 
     def open_search_results_picker(self, query: str, hits: tuple[Any, ...]) -> None:

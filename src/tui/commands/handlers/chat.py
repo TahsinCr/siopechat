@@ -13,7 +13,11 @@ from ..flags import (
     matches_provider_filter,
     parse_flags_for_command,
 )
-from ._shared import refresh_account_chats_cache, resolve_project
+from ._shared import (
+    ensure_compatible_model_for_pane,
+    refresh_account_chats_cache,
+    resolve_project,
+)
 
 if TYPE_CHECKING:
     from ...app import SiopeApp
@@ -63,6 +67,8 @@ async def _h_chat_new(app: SiopeApp, pane: PaneState, cmd: str, args: list[str])
         project_id=None,
         project_name=None,
     )
+    if is_temp:
+        await ensure_compatible_model_for_pane(app, pane, temporary=True)
     app.sync_ui()
     app.schedule_precreate_chat(pane)
 

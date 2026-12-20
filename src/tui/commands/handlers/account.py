@@ -9,7 +9,12 @@ from typing import TYPE_CHECKING
 from siopechat_backend import DuplicateSessionError
 
 from ...state import EphemeralCard, PaneState
-from ..completer import eligible_models_for_pane
+from ..completer import (
+    eligible_models_for_pane,
+    find_model_entry,
+    resolve_model_effort,
+    sort_models_latest_first,
+)
 from ._shared import PROVIDERS, after_account_added, bind_pane_to_account, resolve_account_key
 
 if TYPE_CHECKING:
@@ -339,10 +344,11 @@ async def _h_model(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -
             pane.chat_title = ""
         pane.account_key = acc.key
         pane.provider = acc.provider
-    pane.model = target_m.id
-    pane.effort = chosen_effort
+    real_model, real_effort = resolve_model_effort(target_m, chosen_effort)
+    pane.model = real_model
+    pane.effort = real_effort
     await app.backend.accounts.set_preferences(
-        acc.key, default_model=target_m.id, default_effort=chosen_effort
+        acc.key, default_model=real_model, default_effort=real_effort
     )
     app.sync_ui()
 
@@ -352,8 +358,20 @@ async def _h_effort(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) 
         app.notify_toast("Add or select an account first.")
         return
     if args:
-        pane.effort = args[0]
-        await app.backend.accounts.set_preferences(pane.account_key, default_effort=pane.effort)
+        models = sort_models_latest_first(
+            await app.completion_cache.get_models(app.backend, pane.account_key, prefer_cache=True)
+        )
+        current = find_model_entry(models, pane.model)
+        if current is not None:
+            real_model, real_effort = resolve_model_effort(current, args[0])
+            pane.model = real_model
+            pane.effort = real_effort
+            await app.backend.accounts.set_preferences(
+                pane.account_key, default_model=real_model, default_effort=real_effort
+            )
+        else:
+            pane.effort = args[0]
+            await app.backend.accounts.set_preferences(pane.account_key, default_effort=pane.effort)
         app.sync_ui()
     else:
         await app.open_effort_picker()
