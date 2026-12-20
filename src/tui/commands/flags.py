@@ -10,23 +10,54 @@ from .registry import quote_backtick
 
 @dataclass(frozen=True, slots=True)
 class FlagSpec:
-    """Declarative specification for a command flag (`-np` or `-wp:<value>`)."""
+    """Declarative specification for a command flag (`-np`/`--no-project` or `-a:<val>`/`--account:<val>`)."""
 
     name: str
     takes_value: bool = False
+    long_name: str | None = None
 
 
-FLAG_NO_PROJECT = FlagSpec("np", takes_value=False)
-FLAG_PROJECT = FlagSpec("p", takes_value=True)
-FLAG_WEB_PROVIDER = FlagSpec("wp", takes_value=True)
-FLAG_ACCOUNT = FlagSpec("a", takes_value=True)
-FLAG_LANG = FlagSpec("lang", takes_value=True)
+FLAG_NO_PROJECT = FlagSpec("np", takes_value=False, long_name="no-project")
+FLAG_PROJECT = FlagSpec("p", takes_value=True, long_name="project")
+FLAG_WEB_PROVIDER = FlagSpec("wp", takes_value=True, long_name="with-project")
+FLAG_ACCOUNT = FlagSpec("a", takes_value=True, long_name="account")
+FLAG_LANG = FlagSpec("lang", takes_value=True, long_name="language")
+FLAG_TYPE = FlagSpec("t", takes_value=True, long_name="type")
+FLAG_WHEN = FlagSpec("w", takes_value=True, long_name="when")
+FLAG_PROMPT = FlagSpec("pr", takes_value=True, long_name="prompt")
+FLAG_MODEL = FlagSpec("m", takes_value=True, long_name="model")
+FLAG_EFFORT = FlagSpec("e", takes_value=True, long_name="effort")
+FLAG_CHAT = FlagSpec("c", takes_value=True, long_name="chat")
+FLAG_MISSED = FlagSpec("ms", takes_value=True, long_name="missed")
+FLAG_NOTIFY = FlagSpec("n", takes_value=True, long_name="notify")
 
 COMMAND_FLAGS: dict[str, tuple[FlagSpec, ...]] = {
     "chat-open": (FLAG_NO_PROJECT, FLAG_PROJECT, FLAG_WEB_PROVIDER, FLAG_ACCOUNT),
     "project-chat-open": (FLAG_WEB_PROVIDER, FLAG_ACCOUNT),
     "voice": (FLAG_LANG,),
     "voice-file": (FLAG_LANG,),
+    "schedule-add": (
+        FLAG_TYPE,
+        FLAG_WHEN,
+        FLAG_PROMPT,
+        FLAG_ACCOUNT,
+        FLAG_MODEL,
+        FLAG_EFFORT,
+        FLAG_CHAT,
+        FLAG_MISSED,
+        FLAG_NOTIFY,
+    ),
+    "schedule-edit": (
+        FLAG_TYPE,
+        FLAG_WHEN,
+        FLAG_PROMPT,
+        FLAG_ACCOUNT,
+        FLAG_MODEL,
+        FLAG_EFFORT,
+        FLAG_CHAT,
+        FLAG_MISSED,
+        FLAG_NOTIFY,
+    ),
 }
 
 
@@ -72,6 +103,10 @@ def _is_partial_flag(token_low: str, specs: Sequence[FlagSpec]) -> bool:
         target = f"-{spec.name}:" if spec.takes_value else f"-{spec.name}"
         if target.startswith(token_low):
             return True
+        if spec.long_name:
+            long_target = f"--{spec.long_name}:" if spec.takes_value else f"--{spec.long_name}"
+            if long_target.startswith(token_low):
+                return True
     return False
 
 
@@ -81,9 +116,14 @@ def parse_command_flags(
     *,
     allow_partial: bool = False,
 ) -> ParsedFlags:
-    """Extract flags matching `specs` from any position in `tokens`."""
-    bool_names = {s.name.lower() for s in specs if not s.takes_value}
-    value_names = {s.name.lower() for s in specs if s.takes_value}
+    """Extract flags matching `specs` (short `-a:` or long `--account:`) from any position."""
+    bool_map: dict[str, str] = {}
+    value_map: dict[str, str] = {}
+    for s in specs:
+        target_map = value_map if s.takes_value else bool_map
+        target_map[s.name.lower()] = s.name.lower()
+        if s.long_name:
+            target_map[s.long_name.lower()] = s.name.lower()
 
     bools: set[str] = set()
     values: dict[str, str] = {}
@@ -95,16 +135,26 @@ def parse_command_flags(
 
     for idx, tok in enumerate(cleaned_tokens):
         low = tok.lower()
-        if low.startswith("-") and low[1:] in bool_names:
-            bools.add(low[1:])
+        if low.startswith("--"):
+            body = tok[2:]
+            body_low = low[2:]
+        elif low.startswith("-"):
+            body = tok[1:]
+            body_low = low[1:]
+        else:
+            positional.append(tok)
             continue
-        if low.startswith("-") and ":" in tok:
-            prefix, raw_val = tok[1:].split(":", 1)
-            flag_name = prefix.lower()
-            if flag_name in value_names:
+
+        if body_low in bool_map:
+            bools.add(bool_map[body_low])
+            continue
+        if ":" in body:
+            prefix, raw_val = body.split(":", 1)
+            canon = value_map.get(prefix.lower())
+            if canon is not None:
                 val = _strip_wrapping_quotes(raw_val)
                 if val:
-                    values[flag_name] = val
+                    values[canon] = val
                 elif allow_partial and idx == last_idx:
                     incomplete_flag = tok
                 continue

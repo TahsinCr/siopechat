@@ -100,18 +100,29 @@ class SiopeApp(App[None]):
             return _make_isolated_linux_driver_class()
         return super().get_driver_class()
 
-    def __init__(self, backend: SiopeBackend) -> None:
+    def __init__(self, backend: SiopeBackend, *, initial_settings: Any = None) -> None:
+        from .tui_config import TuiConfigStore
+
         App.__init__(self, ansi_color=True)
         self.backend = backend
         self._theme_dirs = (backend.paths.config_dir / "themes",)
         self._lang_dirs = (backend.paths.config_dir / "lang",)
-        cfg = backend.settings.get()
-        theme_name = str(cfg.extra.get("theme", DEFAULT_THEME))
+        self.tui_config_store = TuiConfigStore(backend.paths.config_dir)
+        self.tui_config = self.tui_config_store.load()
+        cfg = initial_settings
+        cfg_extra = dict(getattr(cfg, "extra", None) or {})
+        theme_name = str(self.tui_config.theme or cfg_extra.get("theme", DEFAULT_THEME))
         loaded_theme, theme_err = load_theme(theme_name, extra_dirs=self._theme_dirs)
-        extra_cfg = dict(cfg.extra)
-        initial_lang = cfg.language or "en"
-        was_existing_install = bool(extra_cfg.get("language_initialized"))
-        last_seen_version = extra_cfg.get("last_seen_version")
+        lang_pref = self.tui_config.language or "auto"
+        initial_lang = (
+            detect_system_locale(available=available_locales(extra_dirs=self._lang_dirs))
+            if lang_pref == "auto"
+            else lang_pref
+        )
+        was_existing_install = bool(
+            self.tui_config.language_initialized or cfg_extra.get("language_initialized")
+        )
+        last_seen_version = self.tui_config.last_seen_version or cfg_extra.get("last_seen_version")
         self._show_news_on_startup: bool = (
             isinstance(last_seen_version, str)
             and bool(last_seen_version)
@@ -120,22 +131,35 @@ class SiopeApp(App[None]):
         extra_dirty = False
         pending_lang: str | None = None
         if not was_existing_install:
-            if initial_lang == "en":
-                initial_lang = detect_system_locale(
-                    available=available_locales(extra_dirs=self._lang_dirs)
-                )
-            extra_cfg["language_initialized"] = True
+            self.tui_config.language_initialized = True
             pending_lang = initial_lang
             extra_dirty = True
         if last_seen_version != __version__:
-            extra_cfg["last_seen_version"] = __version__
+            self.tui_config.last_seen_version = __version__
             extra_dirty = True
+        if extra_dirty:
+            self.tui_config_store.save(self.tui_config)
         self._pending_startup_settings: tuple[str | None, dict[str, Any]] | None = (
-            (pending_lang, extra_cfg) if extra_dirty else None
+            (pending_lang, cfg_extra) if extra_dirty else None
         )
         loaded_lang, lang_err = load_language_checked(initial_lang, extra_dirs=self._lang_dirs)
         self.app_theme: Theme = loaded_theme
         self.lang: LanguageBundle = loaded_lang
+        self.date_time_format: str = self.tui_config.date_time_format or "auto"
+        self.daemon_state: str = str(
+            (getattr(backend, "server_hello", None) or {}).get("state") or "active"
+        )
+        self.backend_version: str = str(
+            (getattr(backend, "server_hello", None) or {}).get("daemon_version") or ""
+        )
+        hello_notice = (getattr(backend, "server_hello", None) or {}).get("update_notice")
+        self.backend_update_version: str | None = (
+            str(hello_notice.get("latest_version"))
+            if isinstance(hello_notice, dict)
+            and hello_notice.get("update_available")
+            and hello_notice.get("latest_version")
+            else None
+        )
         self._startup_toasts: list[str] = []
         if theme_err:
             self._startup_toasts.append(
@@ -145,9 +169,12 @@ class SiopeApp(App[None]):
             self._startup_toasts.append(
                 self.lang.t("lang_format_error", locale=initial_lang, error=lang_err)
             )
-        self.show_thinking: bool = bool(cfg.extra.get("show_thinking", False))
-        raw_shortcuts = cfg.extra.get("shortcuts")
-        self.shortcuts = ShortcutManager.from_settings_extra(cfg.extra)
+        self.show_thinking: bool = bool(self.tui_config.show_thinking)
+        shortcut_source = (
+            {"shortcuts": self.tui_config.shortcuts} if self.tui_config.shortcuts else cfg_extra
+        )
+        raw_shortcuts = shortcut_source.get("shortcuts")
+        self.shortcuts = ShortcutManager.from_settings_extra(shortcut_source)
         self._pending_shortcuts_cleanup: bool = (
             isinstance(raw_shortcuts, dict) and self.shortcuts.to_settings_dict() != raw_shortcuts
         )
@@ -461,6 +488,8 @@ class SiopeApp(App[None]):
             thinking_key=self._thinking_shortcut(),
             prompt_collapse_key=self._prompt_collapse_shortcut(),
             available_update_version=self.available_update_version,
+            backend_version=self.backend_version,
+            backend_update_version=self.backend_update_version,
             animated_only=True,
             skip_widgets=set(self.screen.selections) if self.screen.selections else None,
         )
@@ -481,6 +510,8 @@ class SiopeApp(App[None]):
             thinking_key=self._thinking_shortcut(),
             prompt_collapse_key=self._prompt_collapse_shortcut(),
             available_update_version=self.available_update_version,
+            backend_version=self.backend_version,
+            backend_update_version=self.backend_update_version,
             pane_id=pane_id,
         )
         if pane_id is None or pane_id == self.workspace.focused_id:
@@ -777,6 +808,7 @@ class SiopeApp(App[None]):
             width=cols,
             chord_prefix=self._chord_prefix,
             swap_source_idx=swap_idx,
+            daemon_state=self.daemon_state,
         )
 
     async def on_resize(self, event: events.Resize) -> None:
@@ -870,23 +902,49 @@ class SiopeApp(App[None]):
         self.picker.show_model(None)
         self.sync_ui()
 
+    def save_tui_config(self) -> None:
+        self.tui_config_store.save(self.tui_config)
+
+    def set_date_time_format(self, fmt: str) -> None:
+        self.date_time_format = fmt
+        self.tui_config.date_time_format = fmt
+        self.save_tui_config()
+        self.picker.show_model(None)
+        self.notify_toast(self.lang.t("toast_datetime_set", fmt=fmt))
+        self.sync_ui()
+
+    def on_daemon_state_change(self, state: str) -> None:
+        prev = self.daemon_state
+        self.daemon_state = state
+        if state == "updating" and prev != "updating":
+            self.notify_toast(self.lang.t("toast_backend_updating"))
+        elif state == "active" and prev == "updating":
+            self.notify_toast(self.lang.t("toast_backend_updated"))
+        with contextlib.suppress(Exception):
+            self._sync_chrome_only()
+
     async def set_language(self, locale: str) -> None:
-        bundle, err = load_language_checked(locale, extra_dirs=self._lang_dirs)
+        target = (
+            detect_system_locale(available=available_locales(extra_dirs=self._lang_dirs))
+            if locale == "auto"
+            else locale
+        )
+        bundle, err = load_language_checked(target, extra_dirs=self._lang_dirs)
         if err:
             self.picker.show_model(None)
             self.notify_toast(self.lang.t("lang_format_error", locale=locale, error=err))
             self.sync_ui()
             return
         self.lang = bundle
+        self.tui_config.language = locale
+        self.tui_config.language_initialized = True
+        self.save_tui_config()
         self.composer.placeholder = self.lang.t("composer_placeholder")
         self.sidebar.apply_theme_and_lang(self.app_theme, self.lang)
         self.streaming_bar.apply_theme_and_lang(self.app_theme, self.lang)
         self.status_bar.apply_theme_and_lang(self.app_theme, self.lang)
         for view in self.grid.pane_views.values():
             view.set_theme_and_lang(self.app_theme, self.lang, show_thinking=self.show_thinking)
-        extra = dict(self.backend.settings.get().extra)
-        extra["language_initialized"] = True
-        await self.backend.settings.update(language=locale, extra=extra)
         self.picker.show_model(None)
         self.sync_ui()
 

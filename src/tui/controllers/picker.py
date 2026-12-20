@@ -280,20 +280,78 @@ class PickerController:
 
     def open_language_picker(self) -> None:
         app = self.app
+        active_pref = app.tui_config.language or "auto"
+        detected = locale_label(app.lang.locale)
+        items = [
+            PickerOption(
+                id="auto",
+                label=f"auto ({detected})",
+                active=(active_pref == "auto"),
+                payload="auto",
+            )
+        ]
+        items.extend(
+            PickerOption(
+                id=c,
+                label=locale_label(c),
+                active=(active_pref != "auto" and c == app.lang.locale),
+                payload=c,
+            )
+            for c in available_locales(extra_dirs=app._lang_dirs)
+        )
         app.picker.show_model(
             PickerModel(
                 mode="settings_lang",
                 title="Language",
+                items=items,
+                on_accept=lambda opt: app.set_language(str(opt.payload)),
+            )
+        )
+
+    def open_date_time_picker(self) -> None:
+        from ..datetime_fmt import DATE_TIME_FORMATS, format_timestamp
+
+        app = self.app
+        sample_ts = 1_797_782_400.0
+        current = app.date_time_format or "auto"
+        ordered = [current] + [f for f in DATE_TIME_FORMATS if f != current]
+        app.picker.show_model(
+            PickerModel(
+                mode="settings_datetime",
+                title="Date & Time Format",
                 items=[
                     PickerOption(
-                        id=c,
-                        label=locale_label(c),
-                        active=(c == app.lang.locale),
-                        payload=c,
+                        id=fmt,
+                        label=f"{fmt} ({format_timestamp(sample_ts, fmt)})",
+                        active=(fmt == current),
+                        payload=fmt,
                     )
-                    for c in available_locales(extra_dirs=app._lang_dirs)
+                    for fmt in ordered
                 ],
-                on_accept=lambda opt: app.set_language(str(opt.payload)),
+                on_accept=lambda opt: app.set_date_time_format(str(opt.payload)),
+            )
+        )
+
+    def open_confirm_picker(
+        self,
+        *,
+        question: str,
+        on_yes: Any,
+        on_no: Any,
+        yes_label: str = "Yes",
+        no_label: str = "No",
+    ) -> None:
+        app = self.app
+        app.picker.show_model(
+            PickerModel(
+                mode="confirm",
+                title=question,
+                question=question,
+                items=[
+                    PickerOption(id="yes", label=yes_label, payload="yes"),
+                    PickerOption(id="no", label=no_label, payload="no"),
+                ],
+                on_accept=lambda opt: on_yes() if opt.payload == "yes" else on_no(),
             )
         )
 

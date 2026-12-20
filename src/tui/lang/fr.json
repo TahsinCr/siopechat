@@ -159,7 +159,21 @@
     "voice_file_not_found": "Fichier audio introuvable : {path}",
     "voice_file_usage": "Usage : /voice-file <chemin> [compte] [-lang:<code_lang>]",
     "voice_mic_error": "Erreur microphone : {error}",
-    "voice_error": "Échec de la transcription : {error}"
+    "voice_error": "Échec de la transcription : {error}",
+    "schedule_card_title": "Schedules (/schedule)",
+    "autostart_prompt_question": "Start SiopeChat backend service automatically on system boot?",
+    "toast_autostart_enabled": "Backend autostart enabled.",
+    "toast_autostart_kept_off": "Backend autostart disabled.",
+    "toast_schedule_created": "Schedule created: {name}",
+    "toast_schedule_updated": "Schedule updated: {name}",
+    "toast_schedule_deleted": "Schedule deleted: {name}",
+    "toast_schedule_not_found": "Schedule not found: {name}",
+    "toast_schedule_missed_set": "Default missed policy: {value}",
+    "schedule_add_usage": "Usage: /schedule-add <title> -w:<expr> -pr:<prompt> [-t:once|cron] [-a:] [-m:] [-c:] [-ms:skip|run_once]",
+    "schedule_edit_usage": "Usage: /schedule-edit <title> [-w:<expr>] [-pr:<prompt>] [-a:] [-m:] [-c:] [-ms:skip|run_once] [-n:on|off]",
+    "toast_datetime_set": "Date/time format: {fmt}",
+    "toast_backend_updating": "Backend updating, waiting…",
+    "toast_backend_updated": "Backend updated."
   },
   "commands": {
     "help": {
@@ -800,6 +814,70 @@
       "desc": "Quitter SiopeChat (arrête les flux et sauvegarde l'espace)",
       "usage": [
         "/quit"
+      ]
+    },
+    "date-time": {
+      "desc": "Select or set timestamp display format (auto uses OS locale).",
+      "args": "[auto|24h|12h|iso|dmy|mdy]",
+      "usage": [
+        "/date-time",
+        "/date-time auto",
+        "/date-time 24h",
+        "/date-time iso"
+      ]
+    },
+    "backend-autostart": {
+      "desc": "Enable or disable automatic backend daemon start on system boot.",
+      "args": "[on|off]",
+      "usage": [
+        "/backend-autostart",
+        "/backend-autostart on",
+        "/backend-autostart off"
+      ]
+    },
+    "schedule": {
+      "desc": "Toggle the schedules overview panel.",
+      "args": "",
+      "usage": [
+        "/schedule",
+        "/schedule-list"
+      ]
+    },
+    "schedule-list": {
+      "desc": "Toggle the schedules overview panel.",
+      "args": "",
+      "usage": [
+        "/schedule-list"
+      ]
+    },
+    "schedule-add": {
+      "desc": "Create a one-shot or recurring scheduled prompt.",
+      "args": "<title> -w:<when> -pr:<prompt> [-t:once|cron] [-a:] [-m:] [-c:] [-ms:skip|run_once]",
+      "usage": [
+        "/schedule-add \"Morning Summary\" -w:\"0 9 * * *\" -pr:\"Summarize today\""
+      ]
+    },
+    "schedule-edit": {
+      "desc": "Edit an existing schedule by title or ID.",
+      "args": "<title> [-w:<when>] [-pr:<prompt>] [-a:] [-m:] [-c:] [-ms:skip|run_once] [-n:on|off]",
+      "usage": [
+        "/schedule-edit \"Morning Summary\" -w:\"0 10 * * *\""
+      ]
+    },
+    "schedule-delete": {
+      "desc": "Delete a schedule by title or ID.",
+      "args": "<title>",
+      "usage": [
+        "/schedule-delete \"Morning Summary\""
+      ]
+    },
+    "schedule-missed": {
+      "desc": "Set global policy for missed schedules while the daemon was off.",
+      "args": "[skip|run_once]",
+      "usage": [
+        "/schedule-missed",
+        "/schedule-missed skip",
+        "/schedule-missed run_once"
       ]
     }
   },

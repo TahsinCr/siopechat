@@ -123,6 +123,10 @@ def format_shortcuts_card(app: SiopeApp) -> str:
 
 
 async def _h_help(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
+    if not args and pane.ephemeral_card is not None and pane.ephemeral_card.kind == "help":
+        pane.ephemeral_card = None
+        app.sync_ui()
+        return
     if args:
         detail = format_help_detail(app, args[0])
         if detail is None:
@@ -136,6 +140,19 @@ async def _h_help(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) ->
             title="SiopeChat Actions (/help)", body=format_help_overview(app), kind="help"
         )
     app.sync_ui()
+
+
+async def _h_date_time(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
+    from ...datetime_fmt import DATE_TIME_FORMATS
+
+    if not args:
+        app.pickers.open_date_time_picker()
+        return
+    fmt = args[0].strip().lower()
+    if fmt not in DATE_TIME_FORMATS:
+        app.notify_toast(f"Usage: /date-time <{'|'.join(DATE_TIME_FORMATS)}>")
+        return
+    app.set_date_time_format(fmt)
 
 
 def load_changelog_markdown() -> str | None:
@@ -272,10 +289,14 @@ async def _h_theme(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) 
 
 async def _h_lang(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
     if args:
+        raw = args[0].strip().lower()
+        if raw == "auto":
+            await app.set_language("auto")
+            return
         locales = available_locales(extra_dirs=app._lang_dirs)
         target = args[0]
         if target not in locales:
-            normalized = target.strip().lower().replace("_", "-")
+            normalized = raw.replace("_", "-")
             if normalized in locales:
                 target = normalized
             else:
@@ -530,6 +551,7 @@ SYSTEM_HANDLERS = {
     "chat-next": _h_chat_next,
     "theme": _h_theme,
     "lang": _h_lang,
+    "date-time": _h_date_time,
     "shortcut": _h_shortcut_list,
     "shortcut-list": _h_shortcut_list,
     "shortcut-edit": _h_shortcut_edit,

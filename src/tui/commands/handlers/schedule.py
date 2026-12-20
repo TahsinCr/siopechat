@@ -1,0 +1,277 @@
+"""`/schedule*` and `/backend-autostart` command handlers."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import TYPE_CHECKING, Any
+
+from ...datetime_fmt import format_timestamp
+from ...state import EphemeralCard, PaneState
+from ..flags import parse_flags_for_command
+
+if TYPE_CHECKING:
+    from ...app import SiopeApp
+
+
+def _parse_when(raw_kind: str | None, raw_when: str) -> tuple[str, str]:
+    """Infer `(kind, expr)` from user input (`once` RFC3339 or 5-field `cron`)."""
+    text = raw_when.strip()
+    kind = (raw_kind or "").strip().lower()
+    if kind in {"once", "cron"}:
+        return kind, text
+    if len(text.split()) == 5 and all(
+        all(ch.isdigit() or ch in "*/,-" for ch in tok) for tok in text.split()
+    ):
+        return "cron", text
+    # Accept `YYYY-MM-DD HH:MM` convenience input as local -> UTC RFC3339.
+    for pat in ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S"):
+        try:
+            dt = datetime.strptime(text, pat).astimezone().astimezone(timezone.utc)
+            return "once", dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+        except ValueError:
+            pass
+    return "once", text
+
+
+def _find_schedule_by_title_or_id(items: tuple[Any, ...], query: str) -> Any | None:
+    q = query.strip().lower()
+    for s in items:
+        if s.id.lower() == q or s.name.lower() == q:
+            return s
+    for s in items:
+        if q in s.name.lower():
+            return s
+    return None
+
+
+def _format_schedules_card(app: SiopeApp, items: tuple[Any, ...], missed_default: str) -> str:
+    fmt = app.date_time_format
+    lines = ["# Schedules", "", f"- **Default missed policy:** `{missed_default}`", ""]
+    if not items:
+        lines.append("_No schedules configured yet. Use `/schedule-add` to create one._")
+        return "\n".join(lines)
+    for s in items:
+        state_badge = "active" if s.enabled else "paused"
+        next_str = format_timestamp(s.next_run_at_utc, fmt)
+        lines.append(f"## {s.name} (`{state_badge}`)")
+        lines.append(f"- **ID:** `{s.id}`")
+        lines.append(f"- **Schedule:** `{s.kind}` · `{s.expr}`")
+        lines.append(f"- **Next run:** `{next_str}`")
+        lines.append(f"- **Missed policy:** `{s.misfire_policy}`")
+        if s.account_key:
+            lines.append(f"- **Account:** `{s.account_key}`")
+        if s.model:
+            lines.append(f"- **Model:** `{s.model}`")
+        if s.chat_id:
+            lines.append(f"- **Chat:** `{s.chat_id}`")
+        if s.prompt:
+            lines.append(f"- **Prompt:** {s.prompt}")
+        if s.last_status:
+            lines.append(f"- **Last status:** `{s.last_status}`")
+        lines.append("")
+    lines.append("Run `/schedule` again or press `Esc` to close.")
+    return "\n".join(lines)
+
+
+async def _h_schedule_list(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
+    if pane.ephemeral_card is not None and pane.ephemeral_card.kind == "schedule":
+        pane.ephemeral_card = None
+        app.sync_ui()
+        return
+    try:
+        items = await app.backend.schedules.list()
+        settings = await app.backend.settings.get()
+    except Exception as exc:
+        app.notify_toast(f"Schedule error: {exc}")
+        return
+    pane.ephemeral_card = EphemeralCard(
+        title=app.lang.t("schedule_card_title"),
+        body=_format_schedules_card(app, items, settings.default_misfire_policy),
+        kind="schedule",
+    )
+    app.sync_ui()
+
+
+async def _maybe_prompt_autostart(app: SiopeApp) -> None:
+    if app.tui_config.daemon_autostart_prompted:
+        return
+    try:
+        settings = await app.backend.settings.get()
+    except Exception:
+        return
+    if settings.daemon_start_on_boot:
+        return
+    app.pickers.open_confirm_picker(
+        question=app.lang.t("autostart_prompt_question"),
+        yes_label=app.lang.t("confirm_yes"),
+        no_label=app.lang.t("confirm_no"),
+        on_yes=lambda: _apply_autostart_choice(app, True),
+        on_no=lambda: _apply_autostart_choice(app, False),
+    )
+
+
+async def _apply_autostart_choice(app: SiopeApp, enable: bool) -> None:
+    app.tui_config.daemon_autostart_prompted = True
+    app.save_tui_config()
+    if enable:
+        await app.backend.set_autostart(True)
+        app.notify_toast(app.lang.t("toast_autostart_enabled"))
+    else:
+        app.notify_toast(app.lang.t("toast_autostart_kept_off"))
+
+
+async def _h_schedule_add(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
+    parsed = parse_flags_for_command("schedule-add", args)
+    title = parsed.positional[0] if parsed.positional else ""
+    when = parsed.get("w") or ""
+    prompt = parsed.get("pr") or (
+        " ".join(parsed.positional[1:]) if len(parsed.positional) > 1 else ""
+    )
+    if not title or not when or not prompt:
+        app.notify_toast(app.lang.t("schedule_add_usage"))
+        return
+    kind, expr = _parse_when(parsed.get("t"), when)
+    try:
+        settings = await app.backend.settings.get()
+        missed = parsed.get("ms") or settings.default_misfire_policy
+        notify_flag = (parsed.get("n") or "on").lower() != "off"
+        rec = await app.backend.schedules.create(
+            title,
+            expr,
+            kind=kind,
+            misfire_policy=missed,
+            account_key=parsed.get("a") or pane.account_key,
+            chat_id=parsed.get("c"),
+            model=parsed.get("m") or pane.model,
+            effort=parsed.get("e") or pane.effort,
+            prompt=prompt,
+            notify=notify_flag,
+        )
+    except Exception as exc:
+        app.notify_toast(f"Schedule error: {exc}")
+        return
+    app.notify_toast(app.lang.t("toast_schedule_created", name=rec.name))
+    await _maybe_prompt_autostart(app)
+
+
+async def _h_schedule_edit(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
+    parsed = parse_flags_for_command("schedule-edit", args)
+    if not parsed.positional:
+        app.notify_toast(app.lang.t("schedule_edit_usage"))
+        return
+    try:
+        items = await app.backend.schedules.list()
+    except Exception as exc:
+        app.notify_toast(f"Schedule error: {exc}")
+        return
+    target = _find_schedule_by_title_or_id(items, parsed.positional[0])
+    if target is None:
+        app.notify_toast(app.lang.t("toast_schedule_not_found", name=parsed.positional[0]))
+        return
+    fields: dict[str, Any] = {}
+    if parsed.get("w"):
+        kind, expr = _parse_when(parsed.get("t") or target.kind, parsed.get("w") or "")
+        fields["kind"] = kind
+        fields["expr"] = expr
+    elif parsed.get("t"):
+        fields["kind"] = parsed.get("t")
+    if parsed.get("pr"):
+        fields["prompt"] = parsed.get("pr")
+    if parsed.get("a"):
+        fields["account_key"] = parsed.get("a")
+    if parsed.get("m"):
+        fields["model"] = parsed.get("m")
+    if parsed.get("e"):
+        fields["effort"] = parsed.get("e")
+    if parsed.get("c"):
+        fields["chat_id"] = parsed.get("c")
+    if parsed.get("ms") in {"skip", "run_once"}:
+        fields["misfire_policy"] = parsed.get("ms")
+    if parsed.get("n"):
+        fields["notify"] = parsed.get("n", "on").lower() != "off"
+    if not fields:
+        app.notify_toast(app.lang.t("schedule_edit_usage"))
+        return
+    try:
+        updated = await app.backend.schedules.update(target.id, **fields)
+    except Exception as exc:
+        app.notify_toast(f"Schedule error: {exc}")
+        return
+    app.notify_toast(app.lang.t("toast_schedule_updated", name=updated.name))
+
+
+async def _h_schedule_delete(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
+    if not args:
+        app.notify_toast("Usage: /schedule-delete <title>")
+        return
+    query = " ".join(args)
+    try:
+        items = await app.backend.schedules.list()
+        target = _find_schedule_by_title_or_id(items, query)
+        if target is None:
+            app.notify_toast(app.lang.t("toast_schedule_not_found", name=query))
+            return
+        await app.backend.schedules.delete(target.id)
+    except Exception as exc:
+        app.notify_toast(f"Schedule error: {exc}")
+        return
+    app.notify_toast(app.lang.t("toast_schedule_deleted", name=target.name))
+
+
+async def _h_schedule_missed(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
+    if not args:
+        try:
+            settings = await app.backend.settings.get()
+        except Exception as exc:
+            app.notify_toast(f"Schedule error: {exc}")
+            return
+        app.notify_toast(f"Missed policy: {settings.default_misfire_policy} (skip | run_once)")
+        return
+    val = args[0].strip().lower()
+    if val not in {"skip", "run_once"}:
+        app.notify_toast("Usage: /schedule-missed <skip|run_once>")
+        return
+    try:
+        await app.backend.settings.update(default_misfire_policy=val)
+    except Exception as exc:
+        app.notify_toast(f"Schedule error: {exc}")
+        return
+    app.notify_toast(app.lang.t("toast_schedule_missed_set", value=val))
+
+
+async def _h_backend_autostart(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
+    if not args:
+        try:
+            settings = await app.backend.settings.get()
+        except Exception as exc:
+            app.notify_toast(f"Backend error: {exc}")
+            return
+        state = "on" if settings.daemon_start_on_boot else "off"
+        app.notify_toast(f"Backend autostart: {state} (/backend-autostart on|off)")
+        return
+    val = args[0].strip().lower()
+    if val not in {"on", "off", "enable", "disable"}:
+        app.notify_toast("Usage: /backend-autostart <on|off>")
+        return
+    enable = val in {"on", "enable"}
+    try:
+        await app.backend.set_autostart(enable)
+        app.tui_config.daemon_autostart_prompted = True
+        app.save_tui_config()
+    except Exception as exc:
+        app.notify_toast(f"Backend error: {exc}")
+        return
+    app.notify_toast(
+        app.lang.t("toast_autostart_enabled" if enable else "toast_autostart_kept_off")
+    )
+
+
+SCHEDULE_HANDLERS = {
+    "schedule": _h_schedule_list,
+    "schedule-list": _h_schedule_list,
+    "schedule-add": _h_schedule_add,
+    "schedule-edit": _h_schedule_edit,
+    "schedule-delete": _h_schedule_delete,
+    "schedule-missed": _h_schedule_missed,
+    "backend-autostart": _h_backend_autostart,
+}

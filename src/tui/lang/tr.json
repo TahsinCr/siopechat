@@ -159,7 +159,21 @@
     "voice_file_not_found": "Ses dosyası bulunamadı: {path}",
     "voice_file_usage": "Kullanım: /voice-file <yol> [hesap] [-lang:<dil>]",
     "voice_mic_error": "Mikrofon hatası: {error}",
-    "voice_error": "Ses çözümlenemedi: {error}"
+    "voice_error": "Ses çözümlenemedi: {error}",
+    "schedule_card_title": "Zamanlayıcılar (/schedule)",
+    "autostart_prompt_question": "Sistem açılışında SiopeChat arka plan servisi otomatik başlasın mı?",
+    "toast_autostart_enabled": "Arka plan servisi otomatik başlatma açıldı.",
+    "toast_autostart_kept_off": "Arka plan servisi otomatik başlatma kapalı.",
+    "toast_schedule_created": "Zamanlayıcı oluşturuldu: {name}",
+    "toast_schedule_updated": "Zamanlayıcı güncellendi: {name}",
+    "toast_schedule_deleted": "Zamanlayıcı silindi: {name}",
+    "toast_schedule_not_found": "Zamanlayıcı bulunamadı: {name}",
+    "toast_schedule_missed_set": "Varsayılan kaçırılan iş politikası: {value}",
+    "schedule_add_usage": "Kullanım: /schedule-add <başlık> -w:<zaman> -pr:<prompt> [-t:once|cron] [-a:] [-m:] [-c:] [-ms:skip|run_once]",
+    "schedule_edit_usage": "Kullanım: /schedule-edit <başlık> [-w:<zaman>] [-pr:<prompt>] [-a:] [-m:] [-c:] [-ms:skip|run_once] [-n:on|off]",
+    "toast_datetime_set": "Tarih/saat biçimi: {fmt}",
+    "toast_backend_updating": "Backend güncelleniyor, bekleniyor…",
+    "toast_backend_updated": "Backend güncellendi."
   },
   "commands": {
     "help": {
@@ -802,6 +816,70 @@
       "desc": "SiopeChat'ten çıkar (aktif akışları iptal eder, panel düzenini kaydeder)",
       "usage": [
         "/quit"
+      ]
+    },
+    "date-time": {
+      "desc": "Tarih ve saat görünüm biçimini seçer (auto sistem yerel ayarını kullanır).",
+      "args": "[auto|24h|12h|iso|dmy|mdy]",
+      "usage": [
+        "/date-time",
+        "/date-time auto",
+        "/date-time dmy",
+        "/date-time iso"
+      ]
+    },
+    "backend-autostart": {
+      "desc": "Sistem açılışında backend servisinin otomatik başlamasını açar veya kapatır.",
+      "args": "[on|off]",
+      "usage": [
+        "/backend-autostart",
+        "/backend-autostart on",
+        "/backend-autostart off"
+      ]
+    },
+    "schedule": {
+      "desc": "Zamanlayıcı listesini açıp kapatır.",
+      "args": "",
+      "usage": [
+        "/schedule",
+        "/schedule-list"
+      ]
+    },
+    "schedule-list": {
+      "desc": "Zamanlayıcı listesini açıp kapatır.",
+      "args": "",
+      "usage": [
+        "/schedule-list"
+      ]
+    },
+    "schedule-add": {
+      "desc": "Tek seferlik veya tekrarlayan zamanlanmış prompt oluşturur.",
+      "args": "<başlık> -w:<zaman> -pr:<prompt> [-t:once|cron] [-a:] [-m:] [-c:] [-ms:skip|run_once]",
+      "usage": [
+        "/schedule-add \"Sabah Özeti\" -w:\"0 9 * * *\" -pr:\"Bugünü özetle\""
+      ]
+    },
+    "schedule-edit": {
+      "desc": "Mevcut bir zamanlayıcıyı başlık veya kimliğe göre düzenler.",
+      "args": "<başlık> [-w:<zaman>] [-pr:<prompt>] [-a:] [-m:] [-c:] [-ms:skip|run_once] [-n:on|off]",
+      "usage": [
+        "/schedule-edit \"Sabah Özeti\" -w:\"0 10 * * *\""
+      ]
+    },
+    "schedule-delete": {
+      "desc": "Bir zamanlayıcıyı başlık veya kimliğe göre siler.",
+      "args": "<başlık>",
+      "usage": [
+        "/schedule-delete \"Sabah Özeti\""
+      ]
+    },
+    "schedule-missed": {
+      "desc": "Servis kapalıyken kaçırılan işler için global varsayılan politikayı ayarlar.",
+      "args": "[skip|run_once]",
+      "usage": [
+        "/schedule-missed",
+        "/schedule-missed skip",
+        "/schedule-missed run_once"
       ]
     }
   },

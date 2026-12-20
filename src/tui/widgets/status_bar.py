@@ -271,6 +271,7 @@ class StatusBarWidget(Static):
         width: int = 80,
         chord_prefix: str | None = None,
         swap_source_idx: int | None = None,
+        daemon_state: str = "active",
     ) -> None:
         theme = self._app_theme
         lang = self._lang
@@ -292,6 +293,7 @@ class StatusBarWidget(Static):
             state.pending_action,
             state.selected_turn_index,
             active_toast,
+            daemon_state,
             width,
             theme.name,
             id(lang),
@@ -351,11 +353,33 @@ class StatusBarWidget(Static):
             )
         elif active_toast:
             bar.append(f"   {active_toast}", style=rich_style(theme.accent_bright))
-        else:
-            right = "ctrl+b sidebar · /help  "
-            gap = width - bar.cell_len - cell_len(right)
-            if gap >= 3:
-                bar.append(" " * gap)
-                bar.append(right, style=rich_style(theme.text_muted))
+
+        dot_map = {
+            "active": ("●", theme.ok),
+            "sleep": ("○", theme.text_muted),
+            "waking": ("●", theme.warn),
+            "updating": ("●", theme.warn),
+            "disconnected": ("●", theme.err),
+        }
+        dot_glyph, dot_color = dot_map.get(daemon_state, ("●", theme.warn))
+        show_hint = not (
+            chord_prefix
+            or swap_source_idx is not None
+            or state.editing_turn_index is not None
+            or state.pending_action
+            or state.selected_turn_index is not None
+            or active_toast
+        )
+        hint_text = "ctrl+b sidebar · /help  " if show_hint else ""
+        right_width = cell_len(hint_text) + 3
+        gap = width - bar.cell_len - right_width
+        if gap >= 2:
+            bar.append(" " * gap)
+            if hint_text:
+                bar.append(hint_text, style=rich_style(theme.text_muted))
+            bar.append(f"{dot_glyph}  ", style=rich_style(dot_color))
+        elif width - bar.cell_len >= 3:
+            bar.append(" " * (width - bar.cell_len - 3))
+            bar.append(f"{dot_glyph}  ", style=rich_style(dot_color))
 
         self.update(bar)

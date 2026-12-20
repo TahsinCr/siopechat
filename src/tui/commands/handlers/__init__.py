@@ -10,6 +10,7 @@ from .account import ACCOUNT_HANDLERS
 from .artifacts import ARTIFACT_HANDLERS
 from .chat import CHAT_HANDLERS
 from .project import PROJECT_HANDLERS, format_projects_card
+from .schedule import SCHEDULE_HANDLERS
 from .system import (
     SYSTEM_HANDLERS,
     format_help_detail,
@@ -29,6 +30,7 @@ HANDLERS: dict[str, CommandHandler] = {
     **CHAT_HANDLERS,
     **TURN_HANDLERS,
     **PROJECT_HANDLERS,
+    **SCHEDULE_HANDLERS,
     **VOICE_HANDLERS,
 }
 

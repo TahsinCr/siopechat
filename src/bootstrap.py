@@ -8,8 +8,10 @@ import contextlib
 import os
 from collections.abc import Sequence
 
-from siopechat_backend import SiopeBackend
+from siopechat_backend import AppPaths, SiopeBackend
 
+from legacy_migrate import migrate_tui_config_once
+from tui import __version__
 from tui.app import SiopeApp
 from tui.audio import warmup_sounddevice
 
@@ -28,13 +30,31 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 async def run_tui(root: str | None = None, *, prepare_accounts: bool = False) -> int:
-    """Open SiopeBackend cleanly and run the Textual application."""
+    """Open SiopeBackend v2 daemon connection cleanly and run the Textual application."""
+    del prepare_accounts
+    paths = AppPaths.resolve(root)
+    migrate_tui_config_once(paths.config_dir)
+    app_ref: dict[str, SiopeApp] = {}
+
+    def _on_state(state: str) -> None:
+        inst = app_ref.get("app")
+        if inst is not None:
+            inst.on_daemon_state_change(state)
+
     warmup_task = asyncio.create_task(asyncio.to_thread(warmup_sounddevice))
     try:
-        async with SiopeBackend.open(root=root, prepare_accounts=prepare_accounts) as backend:
+        async with SiopeBackend.open(
+            root=root,
+            client_name="siopechat",
+            client_version=__version__,
+            retry_timeout_seconds=10.0,
+            on_state_change=_on_state,
+        ) as backend:
+            initial_settings = await backend.settings.get()
             with contextlib.suppress(Exception):
                 await warmup_task
-            app = SiopeApp(backend)
+            app = SiopeApp(backend, initial_settings=initial_settings)
+            app_ref["app"] = app
             await app.run_async()
     finally:
         if not warmup_task.done():

@@ -191,14 +191,24 @@ def build_welcome_lines(
     has_accounts: bool,
     frame_idx: int,
     available_update_version: str | None = None,
+    backend_version: str | None = None,
+    backend_update_version: str | None = None,
 ) -> list[Text]:
     title_line = Text()
     title_line.append("SiopeChat", style=rich_style(theme.accent_bright, bold=True))
     title_line.append(f"  v{__version__}", style=rich_style(theme.text_muted))
+    if backend_version:
+        title_line.append(f"  · backend v{backend_version}", style=rich_style(theme.text_muted))
+    # Priority rule: SiopeChat update overrides Backend update; backend-only shown in muted gray.
     if available_update_version:
         title_line.append(
             f"  !new v{available_update_version}",
             style=rich_style(theme.accent_bright, bold=True),
+        )
+    elif backend_update_version:
+        title_line.append(
+            f"  backend !new v{backend_update_version}",
+            style=rich_style(theme.text_muted),
         )
 
     meta_lines: list[Text] = []
