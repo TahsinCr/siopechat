@@ -172,17 +172,57 @@ async def _apply_autostart_choice(app: SiopeApp, enable: bool) -> None:
         app.notify_toast(app.lang.t("toast_autostart_kept_off"))
 
 
+_SCHEDULE_KEYWORDS = frozenset({"once", "daily", "weekdays", "weekly", "hourly", "cron"})
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _extract_positional_schedule(
+    pos: list[str],
+    explicit_kind: str | None,
+    explicit_when: str | None,
+    explicit_prompt: str | None,
+) -> tuple[str | None, str, str]:
+    """Support both flag-based and natural positional `/schedule-add` syntax."""
+    title_rest = pos[1:]
+    kind = explicit_kind
+    when = explicit_when or ""
+    prompt = explicit_prompt or ""
+
+    if not when and title_rest:
+        first = title_rest[0].strip()
+        first_low = first.lower()
+        if first_low in _SCHEDULE_KEYWORDS and len(title_rest) >= 2:
+            kind = kind or first_low
+            when = title_rest[1].strip()
+            if not prompt:
+                prompt = " ".join(title_rest[2:]).strip()
+        elif _DATE_RE.match(first) and len(title_rest) >= 2 and _parse_hhmm(title_rest[1].strip()):
+            when = f"{first} {title_rest[1].strip()}"
+            if not prompt:
+                prompt = " ".join(title_rest[2:]).strip()
+        else:
+            when = first
+            if not prompt:
+                prompt = " ".join(title_rest[1:]).strip()
+    elif not prompt and title_rest:
+        prompt = " ".join(title_rest).strip()
+
+    return kind, when, prompt
+
+
 async def _h_schedule_add(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
     parsed = parse_flags_for_command("schedule-add", args)
     title = parsed.positional[0] if parsed.positional else ""
-    when = parsed.get("w") or ""
-    prompt = parsed.get("pr") or (
-        " ".join(parsed.positional[1:]) if len(parsed.positional) > 1 else ""
+    raw_kind, when, prompt = _extract_positional_schedule(
+        parsed.positional,
+        parsed.get("t"),
+        parsed.get("w"),
+        parsed.get("pr"),
     )
     if not title or not when or not prompt:
         app.notify_toast(app.lang.t("schedule_add_usage"))
         return
-    kind, expr = _parse_when(parsed.get("t"), when)
+    kind, expr = _parse_when(raw_kind, when)
     try:
         settings = await app.backend.settings.get()
         missed = parsed.get("ms") or settings.default_misfire_policy

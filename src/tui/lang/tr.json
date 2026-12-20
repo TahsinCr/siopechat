@@ -169,7 +169,7 @@
     "toast_schedule_deleted": "Zamanlayıcı silindi: {name}",
     "toast_schedule_not_found": "Zamanlayıcı bulunamadı: {name}",
     "toast_schedule_missed_set": "Varsayılan kaçırılan iş politikası: {value}",
-    "schedule_add_usage": "Kullanım: /schedule-add \"<başlık>\" -t:daily -w:03:00 -pr:\"<prompt>\"",
+    "schedule_add_usage": "Kullanım: /schedule-add \"<başlık>\" <daily 03:00 | 30m | YYYY-AA-GG SS:DD> \"<prompt>\"",
     "schedule_edit_usage": "Kullanım: /schedule-edit \"<başlık>\" [-t:daily] [-w:03:00] [-pr:\"...\"]",
     "toast_datetime_set": "Tarih/saat biçimi: {fmt}",
     "toast_backend_updating": "Backend güncelleniyor, bekleniyor…",

@@ -169,7 +169,7 @@
     "toast_schedule_deleted": "Schedule deleted: {name}",
     "toast_schedule_not_found": "Schedule not found: {name}",
     "toast_schedule_missed_set": "Default missed policy: {value}",
-    "schedule_add_usage": "Usage: /schedule-add \"<title>\" -t:daily -w:03:00 -pr:\"<prompt>\"",
+    "schedule_add_usage": "Usage: /schedule-add \"<title>\" <daily 03:00 | 30m | YYYY-MM-DD HH:MM> \"<prompt>\"",
     "schedule_edit_usage": "Usage: /schedule-edit \"<title>\" [-t:daily] [-w:03:00] [-pr:\"...\"]",
     "toast_datetime_set": "Date/time format: {fmt}",
     "toast_backend_updating": "Backend updating, waiting…",

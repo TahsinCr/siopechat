@@ -169,7 +169,7 @@
     "toast_schedule_deleted": "Расписание удалено: {name}",
     "toast_schedule_not_found": "Расписание не найдено: {name}",
     "toast_schedule_missed_set": "Политика пропусков по умолчанию: {value}",
-    "schedule_add_usage": "Использование: /schedule-add \"<название>\" -t:daily -w:03:00 -pr:\"<prompt>\"",
+    "schedule_add_usage": "Использование: /schedule-add \"<название>\" <daily 03:00 | 30m | ГГГГ-ММ-ДД ЧЧ:ММ> \"<prompt>\"",
     "schedule_edit_usage": "Использование: /schedule-edit \"<название>\" [-t:daily] [-w:03:00] [-pr:\"...\"]",
     "toast_datetime_set": "Формат даты/времени: {fmt}",
     "toast_backend_updating": "Обновление backend, ожидание…",
