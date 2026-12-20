@@ -13,10 +13,16 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from siopechat_backend import MessageRecord, SiopeBackend, StreamUpdate, WebAIProviderType
+from siopechat_backend import (
+    AccountInfo,
+    BrowserAuthError,
+    BrowserAuthReport,
+    MessageRecord,
+    StreamUpdate,
+)
 from textual.widgets import TextArea
 
-from tests.fakes import FakeProviderRegistry
+from tests.fakes import open_fake_backend
 from tui.app import SiopeApp
 from tui.commands.handlers import execute_command
 from tui.state import StreamManager
@@ -26,11 +32,10 @@ from tui.widgets.composer import ComposerWidget
 
 class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
     async def test_new_chat_stream_updates_do_not_leak_after_pane_switches_chat(self) -> None:
-        registry = FakeProviderRegistry()
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
-                acc = await backend.accounts.add_from_cookies(
-                    WebAIProviderType.CHATGPT, {"session": "tok"}
+            async with open_fake_backend(tmp) as backend:
+                acc = await backend.accounts.import_cookies(
+                    "chatgpt", [{"name": "session", "value": "tok"}]
                 )
                 other = await backend.chats.create(acc.key, title="Other Chat")
                 async for _ in backend.messages.send(other.id, "other hello"):
@@ -110,11 +115,10 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(second_called)
 
     async def test_empty_text_replace_clears_streamed_text(self) -> None:
-        registry = FakeProviderRegistry()
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
-                acc = await backend.accounts.add_from_cookies(
-                    WebAIProviderType.CHATGPT, {"session": "tok"}
+            async with open_fake_backend(tmp) as backend:
+                acc = await backend.accounts.import_cookies(
+                    "chatgpt", [{"name": "session", "value": "tok"}]
                 )
                 chat = await backend.chats.create(acc.key, title="Replace Empty")
                 app = SiopeApp(backend)
@@ -151,11 +155,10 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
                     await asyncio.sleep(0.02)
 
     async def test_startup_honors_settings_and_sync_failure_toast_is_visible(self) -> None:
-        registry = FakeProviderRegistry()
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
-                await backend.accounts.add_from_cookies(
-                    WebAIProviderType.CHATGPT, {"session": "tok"}
+            async with open_fake_backend(tmp) as backend:
+                await backend.accounts.import_cookies(
+                    "chatgpt", [{"name": "session", "value": "tok"}]
                 )
                 await backend.settings.update(
                     auto_sync_chats=False,
@@ -218,9 +221,8 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("highlight_cursor_line", seen_kwargs)
 
     async def test_update_apply_kills_subprocess_on_timeout(self) -> None:
-        registry = FakeProviderRegistry()
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
+            async with open_fake_backend(tmp) as backend:
                 app = SiopeApp(backend)
                 async with app.run_test(size=(120, 36)) as pilot:
                     await pilot.pause()
@@ -347,9 +349,8 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
     async def test_auth_emits_sequential_localized_toasts_and_completion(self) -> None:
         from tui.lang import load_language
 
-        registry = FakeProviderRegistry()
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
+            async with open_fake_backend(tmp) as backend:
                 app = SiopeApp(backend)
                 async with app.run_test(size=(120, 36)) as pilot:
                     await pilot.pause()
@@ -362,15 +363,30 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
                         orig_notify(msg)
 
                     async def _fake_auth(
-                        prov: str = "all", *, browser: str | None = None, profile: str | None = None
-                    ) -> dict[str, object]:
-                        del browser, profile
+                        prov: str = "all",
+                        *,
+                        browser: str | None = None,
+                        profile_id: str | None = None,
+                    ) -> BrowserAuthReport:
+                        del browser, profile_id
                         self.assertEqual(prov, "all")
-                        return {
-                            "added": [SimpleNamespace(key="chatgpt:personal", provider="chatgpt")],
-                            "updated": [SimpleNamespace(key="gemini:work", provider="gemini")],
-                            "errors": [],
-                        }
+                        return BrowserAuthReport(
+                            added=(
+                                AccountInfo(
+                                    key="chatgpt:personal",
+                                    provider="chatgpt",
+                                    label="personal",
+                                ),
+                            ),
+                            updated=(
+                                AccountInfo(
+                                    key="gemini:work",
+                                    provider="gemini",
+                                    label="work",
+                                ),
+                            ),
+                            errors=(),
+                        )
 
                     with (
                         patch.object(app, "notify_toast", side_effect=_capture_toast),
@@ -406,7 +422,9 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(bar, "update") as mock_update:
             bar.sync_status(pane, pane_count=1, focused_idx=1, width=80)
         rendered = mock_update.call_args.args[0].plain
-        self.assertNotIn("●", rendered)
+        left_side = rendered.split("ctrl+b", 1)[0]
+        self.assertNotIn("●", left_side)
+        self.assertTrue(rendered.rstrip().endswith("●"))
 
     def test_welcome_screen_encourages_auth_with_optional_parameters(self) -> None:
         from tui.lang import load_language
@@ -490,14 +508,21 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
                 backend=SimpleNamespace(
                     accounts=SimpleNamespace(
                         auth_from_browser=AsyncMock(
-                            return_value={
-                                "added": [],
-                                "updated": [],
-                                "errors": [
-                                    "chatgpt (Default): Access to profile file was denied; "
-                                    "run the application as the profile owner"
-                                ],
-                            }
+                            return_value=BrowserAuthReport(
+                                added=(),
+                                updated=(),
+                                errors=(
+                                    BrowserAuthError(
+                                        provider="chatgpt",
+                                        code="profile_permission",
+                                        message=(
+                                            "chatgpt (Default): Access to profile file was denied; "
+                                            "run the application as the profile owner"
+                                        ),
+                                        profile="Default",
+                                    ),
+                                ),
+                            )
                         )
                     )
                 ),
@@ -508,8 +533,6 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
     async def test_auth_v20_decrypt_guidance_login_and_account_commands_contract(self) -> None:
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, MagicMock
-
-        from siopechat_backend import AccountInfo
 
         from tui.commands.handlers.account import ACCOUNT_HANDLERS, _h_auth
         from tui.commands.handlers.system import _h_sync
@@ -543,11 +566,18 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
                 backend=SimpleNamespace(
                     accounts=SimpleNamespace(
                         auth_from_browser=AsyncMock(
-                            return_value={
-                                "added": [],
-                                "updated": [],
-                                "errors": ["chatgpt (Default): could not decrypt browser cookies"],
-                            }
+                            return_value=BrowserAuthReport(
+                                added=(),
+                                updated=(),
+                                errors=(
+                                    BrowserAuthError(
+                                        provider="chatgpt",
+                                        code="decrypt_failed",
+                                        message="chatgpt (Default): could not decrypt browser cookies",
+                                        profile="Default",
+                                    ),
+                                ),
+                            )
                         )
                     )
                 ),
@@ -559,18 +589,12 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
         # /auth login requires explicit single provider (rejects missing and 'all')
         lang_en = load_language("en")
         login_toasts: list[str] = []
-        auth_with_login = AsyncMock(
-            return_value={
-                "added": [
-                    AccountInfo(
-                        key="chatgpt:chatgpt",
-                        provider="chatgpt",
-                        label="chatgpt",
-                    )
-                ],
-                "updated": [],
-                "errors": [],
-            }
+        auth_login = AsyncMock(
+            return_value=AccountInfo(
+                key="chatgpt:chatgpt",
+                provider="chatgpt",
+                label="chatgpt",
+            )
         )
         app_login = SimpleNamespace(
             lang=lang_en,
@@ -585,7 +609,7 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
             _refresh_header_model=MagicMock(),
             sync_ui=MagicMock(),
             backend=SimpleNamespace(
-                accounts=SimpleNamespace(auth_with_login=auth_with_login),
+                accounts=SimpleNamespace(auth_login=auth_login),
                 models=SimpleNamespace(list=AsyncMock(return_value=())),
             ),
         )
@@ -593,12 +617,12 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(login_toasts[-1], lang_en.t("auth_login_usage"))
         await _h_auth(app_login, PaneState(pane_id="p1", created_seq=1), "auth", ["login", "all"])
         self.assertEqual(login_toasts[-1], lang_en.t("auth_login_usage"))
-        auth_with_login.assert_not_awaited()
+        auth_login.assert_not_awaited()
 
         await _h_auth(
             app_login, PaneState(pane_id="p1", created_seq=1), "auth", ["login", "chatgpt", "edge"]
         )
-        auth_with_login.assert_awaited_once_with("chatgpt", browser="edge")
+        auth_login.assert_awaited_once_with("chatgpt", browser="edge")
 
         # Partial /auth errors must still be surfaced even when another provider succeeds.
         partial_toasts: list[str] = []
@@ -615,17 +639,24 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
             backend=SimpleNamespace(
                 accounts=SimpleNamespace(
                     auth_from_browser=AsyncMock(
-                        return_value={
-                            "added": [
+                        return_value=BrowserAuthReport(
+                            added=(
                                 AccountInfo(
                                     key="chatgpt:main",
                                     provider="chatgpt",
                                     label="main",
-                                )
-                            ],
-                            "updated": [],
-                            "errors": ["Gemini (Default): Chrome profile locked"],
-                        }
+                                ),
+                            ),
+                            updated=(),
+                            errors=(
+                                BrowserAuthError(
+                                    provider="gemini",
+                                    code="profile_locked",
+                                    message="Gemini (Default): Chrome profile locked",
+                                    profile="Default",
+                                ),
+                            ),
+                        )
                     )
                 ),
                 models=SimpleNamespace(list=AsyncMock(return_value=())),
@@ -716,8 +747,10 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(bar, "update") as mock_update:
             bar.sync_status(pane, pane_count=1, focused_idx=1, width=80)
         rendered = mock_update.call_args.args[0].plain
-        self.assertIn(PROVIDERS["chatgpt"][0], rendered)
-        self.assertNotIn("●", rendered)
+        left_side = rendered.split("ctrl+b", 1)[0]
+        self.assertIn(PROVIDERS["chatgpt"][0], left_side)
+        self.assertNotIn("●", left_side)
+        self.assertTrue(rendered.rstrip().endswith("●"))
 
     def test_stream_errors_are_localized_for_rate_limit_and_prompt_too_long(self) -> None:
         from types import SimpleNamespace
@@ -809,9 +842,8 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
                 (["xclip", "-o", "-selection", "clipboard"], "utf-8"),
             )
 
-        registry = FakeProviderRegistry()
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
+            async with open_fake_backend(tmp) as backend:
                 app = SiopeApp(backend=backend)
                 with patch.object(app, "_startup_catalogs_and_sync", new_callable=AsyncMock):
                     async with app.run_test(size=(100, 30)) as pilot:

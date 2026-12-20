@@ -387,7 +387,7 @@ async def _complete_tag_remove(ctx: ArgCtx) -> PickerModel | None:
 
 
 async def _complete_voice_lang_values(ctx: ArgCtx, *, flag_prefix: str = "") -> list[PickerOption]:
-    cfg = ctx.app.backend.settings.get()
+    cfg = await ctx.app.backend.settings.get()
     configured = get_voice_language_setting(cfg.extra)
     q = ctx.q[len(flag_prefix) :] if (flag_prefix and ctx.q.startswith(flag_prefix)) else ctx.q
     items: list[PickerOption] = []
@@ -441,7 +441,7 @@ async def _voice_account_options(
 async def _complete_voice_provider(ctx: ArgCtx) -> PickerModel | None:
     if ctx.arg_index != 0:
         return None
-    cfg = ctx.app.backend.settings.get()
+    cfg = await ctx.app.backend.settings.get()
     configured = get_voice_account_setting(cfg.extra)
     items: list[PickerOption] = []
     if not ctx.q or "auto".startswith(ctx.q):

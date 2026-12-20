@@ -74,7 +74,7 @@ class SessionController:
         return updated
 
     async def load_chats_catalog(self, account_key: str) -> None:
-        page = await self.app.backend.chats.list(account_key, limit=5000, sync=False)
+        page = await self.app.backend.chats.list(account_key, limit=5000)
         self.app.completion_cache.set_chats(account_key, page.items)
 
     async def refresh_local_catalog_for(self, account_key: str) -> None:
@@ -106,7 +106,7 @@ class SessionController:
         auto_sync_chats = True
         check_updates = True
         with contextlib.suppress(Exception):
-            settings = app.backend.settings.get()
+            settings = await app.backend.settings.get()
             auto_sync_chats = bool(settings.auto_sync_chats)
             check_updates = bool(settings.check_updates_on_start)
         if check_updates:
@@ -152,11 +152,16 @@ class SessionController:
         try:
             if account_key is not None:
                 res = await app.backend.sync_account(account_key)
-                any_changed = any(bool(v) for v in res.values())
+                any_changed = bool(
+                    res.chats_changed or res.projects_synced > 0 or res.models_synced > 0
+                )
                 await self.refresh_local_catalog_for(account_key)
             else:
                 all_res = await app.backend.sync_all()
-                any_changed = any(bool(v) for acc_res in all_res.values() for v in acc_res.values())
+                any_changed = any(
+                    bool(r.chats_changed or r.projects_synced > 0 or r.models_synced > 0)
+                    for r in all_res.values()
+                )
                 await asyncio.gather(
                     *(self.refresh_local_catalog_for(k) for k in all_res),
                     return_exceptions=True,
@@ -291,9 +296,7 @@ class SessionController:
                             )
                             win = None
                             if messages_changed:
-                                win = await app.backend.chats.open(
-                                    cid, local_only=True, auto_prepare=False
-                                )
+                                win = await app.backend.chats.open(cid)
                                 summary = win.chat
                             else:
                                 summary = await app.backend.chats.get_summary(cid)
@@ -341,7 +344,7 @@ class SessionController:
     async def sanitize_restored_panes(self) -> None:
         app = self.app
         accounts = await app.backend.accounts.list()
-        cfg = app.backend.settings.get()
+        cfg = await app.backend.settings.get()
         fallback = next((a for a in accounts if a.key == cfg.default_account_key), None)
         if fallback is None and accounts:
             fallback = accounts[0]
@@ -368,7 +371,7 @@ class SessionController:
         pane = app.workspace.focused
         if not accounts:
             return
-        cfg = app.backend.settings.get()
+        cfg = await app.backend.settings.get()
         chosen = next((a for a in accounts if a.key == cfg.default_account_key), accounts[0])
         pane.account_key = chosen.key
         pane.provider = chosen.provider
@@ -504,7 +507,6 @@ class SessionController:
         pane.apply_summary(window.chat, project_name=pane.project_name)
         pane.loading_source = None
         app.sync_ui(pane_id=pane.pane_id)
-        app.backend.chats.schedule_prepare(chat_id)
         if has_more is not False:
             app.schedule_deferred_precompute(pane)
         await self.apply_chat_model_and_effort(pane, window.chat.account_key, msgs)
@@ -527,7 +529,7 @@ class SessionController:
             ):
                 await app.backend.chats.evict(old_chat_id)
 
-            window = await app.backend.chats.open(chat_id, local_only=True, auto_prepare=False)
+            window = await app.backend.chats.open(chat_id)
             if pane.pane_id not in app.workspace.panes or pane.chat_id != chat_id:
                 return
 
@@ -541,7 +543,7 @@ class SessionController:
             app.sync_ui()
             await asyncio.sleep(0)
             await app.backend.chats.sync_chat(chat_id)
-            window = await app.backend.chats.open(chat_id, local_only=True, auto_prepare=False)
+            window = await app.backend.chats.open(chat_id)
         except asyncio.CancelledError:
             return
         except Exception as exc:

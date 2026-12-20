@@ -47,7 +47,7 @@ async def _h_account_add(app: SiopeApp, pane: PaneState, _cmd: str, args: list[s
     name, prov_name, path_arg = args[0], args[1], " ".join(args[2:])
     cookie_path = Path(path_arg).expanduser()
     try:
-        info = await app.backend.accounts.add_from_cookies(prov_name, cookie_path, label=name)
+        info = await app.backend.accounts.import_cookie_file(prov_name, cookie_path, label=name)
     except DuplicateSessionError as dup:
         app.notify_toast(app.lang.t("toast_duplicate_session", existing=dup.existing_account_key))
         return
@@ -122,14 +122,12 @@ async def _h_account_verify(app: SiopeApp, _pane: PaneState, _cmd: str, args: li
         return
     app.completion_cache.invalidate("accounts")
     await app._refresh_accounts_cache()
-    acc = res["account"]
-    if res.get("refreshed"):
+    acc = res.account
+    if res.refreshed:
         app.notify_toast(
-            app.lang.t(
-                "account_verify_refreshed", account=acc.key, method=res.get("method") or "cookies"
-            )
+            app.lang.t("account_verify_refreshed", account=acc.key, method=res.method or "cookies")
         )
-    elif res.get("method") == "manual":
+    elif res.method == "manual":
         app.notify_toast(app.lang.t("account_verify_manual", account=acc.key))
     else:
         app.notify_toast(app.lang.t("account_verify_ok", account=acc.key, state=acc.session_state))
@@ -142,7 +140,7 @@ async def _h_account_status(app: SiopeApp, pane: PaneState, _cmd: str, args: lis
         app.notify_toast("No active account selected.")
         return
     target_key = await resolve_account_key(app, raw_target)
-    info = await app.backend.accounts.session_status(target_key)
+    info = await app.backend.accounts.get(target_key)
     app.completion_cache.invalidate("accounts")
     await app._refresh_accounts_cache()
     app.notify_toast(
@@ -213,11 +211,14 @@ async def _h_auth(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) ->
             app.lang.t("auth_login_opening", provider=_PROVIDER_LABELS.get(prov_arg, prov_arg))
         )
         try:
-            res = await app.backend.accounts.auth_with_login(prov_arg, browser=browser_arg)
+            logged_in = await app.backend.accounts.auth_login(prov_arg, browser=browser_arg)
         except Exception as exc:
             guided = _format_browser_auth_error(app, exc)
             app.notify_toast(guided or app.lang.t("auth_failed", error=exc))
             return
+        added = [logged_in]
+        updated = []
+        errors = []
     else:
         prov_arg = args[0].strip().lower() if args else "all"
         if prov_arg != "all" and prov_arg not in PROVIDERS:
@@ -238,19 +239,18 @@ async def _h_auth(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) ->
             )
 
         try:
-            res = await app.backend.accounts.auth_from_browser(
+            report = await app.backend.accounts.auth_from_browser(
                 prov_arg,
                 browser=browser_arg,
-                profile=profile_arg,
+                profile_id=profile_arg,
             )
         except Exception as exc:
             guided = _format_browser_auth_error(app, exc)
             app.notify_toast(guided or app.lang.t("auth_failed", error=exc))
             return
-
-    added = list(res.get("added") or ())
-    updated = list(res.get("updated") or ())
-    errors = list(res.get("errors") or ())
+        added = list(report.added)
+        updated = list(report.updated)
+        errors = [e.message for e in report.errors]
     if not added and not updated:
         msg = _pick_auth_error(app, errors) if errors else app.lang.t("auth_none_found")
         app.notify_toast(msg)
@@ -429,7 +429,7 @@ async def _h_research(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]
         app.notify_toast("Usage: /research <start|pause|cancel|wait>")
         return
     rec = await fn(pane.chat_id, ai_msg.id)
-    state_label = rec.state if rec is not None else "done"
+    state_label = rec.status if rec is not None else "done"
     app.notify_toast(f"Research {sub}: {state_label}")
 
 

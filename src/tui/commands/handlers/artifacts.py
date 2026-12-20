@@ -79,16 +79,16 @@ async def _h_artifact_open_or_dl(app: SiopeApp, pane: PaneState, cmd: str, args:
         app.notify_toast(f"Artifact not found: {art_name}")
         return
     if cmd == "artifact-download":
-        dl = await app.backend.downloads.download_artifact(pane.chat_id, art)
+        dl = await app.backend.downloads.download_artifact(pane.chat_id, art.id)
         app.completion_cache.invalidate("downloads")
         app.notify_toast(app.lang.t("toast_saved", what=dl.name))
         return
     if not art.local_path:
-        dl = await app.backend.downloads.download_artifact(pane.chat_id, art)
+        dl = await app.backend.downloads.download_artifact(pane.chat_id, art.id)
         app.completion_cache.invalidate("downloads")
         preview = await app.backend.downloads.read_preview(dl.path)
     else:
-        preview = await app.backend.downloads.read_preview(art)
+        preview = await app.backend.downloads.read_preview(art.local_path)
     title, body, lang_name = format_preview_card_body(preview)
     pane.ephemeral_card = EphemeralCard(title=title, body=body, kind="preview", language=lang_name)
     app.sync_ui()
@@ -116,7 +116,7 @@ async def _h_download_remove(app: SiopeApp, _pane: PaneState, _cmd: str, args: l
     if not args:
         app.notify_toast("Usage: /download-remove <id>")
         return
-    await app.backend.downloads.remove_download(args[0], delete_file=True)
+    await app.backend.downloads.remove(args[0], delete_file=True)
     app.completion_cache.invalidate("downloads")
     app.notify_toast(f"Removed download {args[0]}.")
 

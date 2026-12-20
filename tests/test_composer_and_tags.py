@@ -12,9 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from siopechat_backend import SiopeBackend, WebAIProviderType
-
-from tests.fakes import FakeProviderRegistry
+from tests.fakes import open_fake_backend
 from tui.app import SiopeApp
 from tui.commands.completer import CompletionCache, build_at_picker, build_slash_picker
 from tui.commands.completer.core import path_completions
@@ -68,12 +66,11 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
             )
 
     async def test_live_highlights_atomic_tag_deletion_and_contents_json_expansion(self) -> None:
-        registry = FakeProviderRegistry()
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
-                acc = await backend.accounts.add_from_cookies(
-                    WebAIProviderType.CHATGPT,
-                    {"session": "tok"},
+            async with open_fake_backend(tmp) as backend:
+                acc = await backend.accounts.import_cookies(
+                    "chatgpt",
+                    [{"name": "session", "value": "tok"}],
                 )
                 proj = await backend.projects.create(acc.key, "My Project")
                 chat = await backend.chats.create(acc.key, title="Design Spec", project_id=proj.id)
@@ -370,12 +367,11 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("`a = 12`", rendered)
 
         # 3. Composer live code highlighting + 1..4 line auto-wrap growth + backtick completion payloads
-        registry = FakeProviderRegistry(stream_delay=0.005)
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
-                acc = await backend.accounts.add_from_cookies(
-                    WebAIProviderType.CHATGPT,
-                    {"session": "tok"},
+            async with open_fake_backend(tmp, stream_delay=0.005) as backend:
+                acc = await backend.accounts.import_cookies(
+                    "chatgpt",
+                    [{"name": "session", "value": "tok"}],
                     label="main",
                 )
                 proj = await backend.projects.create(acc.key, "SoloProj")
@@ -527,7 +523,7 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
         from textual._xterm_parser import XTermParser
 
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp) as backend:
+            async with open_fake_backend(tmp) as backend:
                 app = SiopeApp(backend)
                 async with app.run_test(size=(120, 40)) as pilot:
                     app.composer.focus()

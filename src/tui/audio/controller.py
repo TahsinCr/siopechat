@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING, Any, Literal
 from siopechat_backend import (
     AccountAuthError,
     AudioError,
-    AudioFormat,
     ManagedAudioSession,
 )
 
@@ -163,7 +162,7 @@ class VoiceController:
         app = self.app
         pane = app.workspace.focused
         accounts = await app.completion_cache.get_accounts(app.backend)
-        cfg = app.backend.settings.get()
+        cfg = await app.backend.settings.get()
         return resolve_voice_target(
             accounts,
             focused_account_key=pane.account_key,
@@ -240,14 +239,11 @@ class VoiceController:
 
             capture = self._capture_factory()
             self._capture = capture
-            session = app.backend.audio.session(
+            session = await app.backend.audio.session(
                 target.account_key,
-                language=eff_lang,
-                format=AudioFormat.PCM16,
-                sample_rate=TARGET_SAMPLE_RATE,
+                sample_rate_hz=TARGET_SAMPLE_RATE,
                 channels=TARGET_CHANNELS,
-                chat_id=target.chat_id,
-                replace_active=True,
+                language=eff_lang,
             )
             self._session = session
 
@@ -388,7 +384,15 @@ class VoiceController:
                 except asyncio.TimeoutError:
                     pump.cancel()
                     await asyncio.gather(pump, return_exceptions=True)
-            return await session.finish() if session is not None else None
+            if session is None:
+                return None
+            ret = await session.finish()
+            if ret is not None:
+                return ret
+            if self._events_task is not None:
+                with contextlib.suppress(Exception, asyncio.TimeoutError):
+                    await asyncio.wait_for(asyncio.shield(self._events_task), timeout=5.0)
+            return None
 
         task = self._finish_task = asyncio.create_task(finalize())
         result = None
@@ -403,6 +407,7 @@ class VoiceController:
         except Exception as exc:
             error = exc
 
+        final_partial = self._partial_text
         if not await self._release(revision, cancel_session=error is not None):
             return
         if error is not None:
@@ -411,6 +416,8 @@ class VoiceController:
             self._insert_transcript(
                 result.text, provider=result.provider or (target.provider if target else "")
             )
+        elif final_partial:
+            self._insert_transcript(final_partial, provider=(target.provider if target else ""))
 
     def _reset_state(self) -> None:
         self._state = "idle"
@@ -538,7 +545,6 @@ class VoiceController:
                 target.account_key,
                 path,
                 language=eff_lang,
-                chat_id=target.chat_id,
             )
 
         task = asyncio.create_task(_run())

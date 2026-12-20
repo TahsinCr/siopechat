@@ -7,11 +7,16 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Any
 
-from siopechat_backend import SiopeBackend, WebAIProviderType
+from siopechat_backend import (
+    AccountInfo,
+    BrowserAuthReport,
+    DuplicateSessionError,
+    EffortOption,
+    ModelInfo,
+)
 
-from tests.fakes import FakeProviderRegistry
+from tests.fakes import open_fake_backend
 from tui.app import SiopeApp
 from tui.commands.handlers import HANDLERS, execute_command
 from tui.commands.registry import COMMANDS
@@ -32,23 +37,20 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
         from tui.commands.completer import CompletionCache
 
         records = tuple(range(50))
-        read = AsyncMock(
-            side_effect=lambda _, *, limit, sync: SimpleNamespace(items=records[:limit])
-        )
+        read = AsyncMock(side_effect=lambda _, *, limit: SimpleNamespace(items=records[:limit]))
         backend = SimpleNamespace(chats=SimpleNamespace(list=read))
         cache = CompletionCache()
         self.assertEqual(await cache.get_chats(backend, "account", limit=25), records[:25])
         self.assertEqual(await cache.get_chats(backend, "account", limit=5000), records)
-        read.assert_awaited_once_with("account", limit=5000, sync=False)
+        read.assert_awaited_once_with("account", limit=5000)
 
     async def test_help_selection_search_artifacts_and_account_dedupe(self) -> None:
         os.environ["SIOPECHAT_NO_BROWSER"] = "1"
-        registry = FakeProviderRegistry(stream_delay=0.005)
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
-                acc = await backend.accounts.add_from_cookies(
-                    WebAIProviderType.CHATGPT,
-                    {"session": "tok1"},
+            async with open_fake_backend(tmp, stream_delay=0.005) as backend:
+                acc = await backend.accounts.import_cookies(
+                    "chatgpt",
+                    [{"name": "session", "value": "tok1"}],
                     label="personal",
                 )
                 chat = await backend.chats.create(acc.key, title="Demo Session")
@@ -111,7 +113,9 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIn("print('hello')", art_card.body)
 
                     await execute_command(app, "/chat-download")
-                    self.assertTrue((backend.paths.downloads_dir / "Demo Session.json").exists())
+                    self.assertTrue(
+                        (backend.paths.data_dir / "downloads" / "Demo Session.json").exists()
+                    )
 
                     # Selection stays pinned while sending a second prompt below!
                     await execute_command(app, "/select 0")
@@ -136,11 +140,9 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     # Duplicate session warning on /account-add when same cookies detected
                     from unittest.mock import patch
 
-                    from siopechat_backend import DuplicateSessionError
-
                     with patch.object(
                         backend.accounts,
-                        "add_from_cookies",
+                        "import_cookie_file",
                         side_effect=DuplicateSessionError(
                             "dup", existing_account_key="chatgpt:personal"
                         ),
@@ -192,40 +194,27 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(any(p.id == proj.id for p in remaining_projs))
 
                     # /account opens interactive account picker & /pane-focus switches split panes
-                    acc2 = await backend.accounts.add_from_cookies(
-                        WebAIProviderType.CLAUDE,
-                        {"session": "tok2"},
+                    acc2 = await backend.accounts.import_cookies(
+                        "claude",
+                        [{"name": "session", "value": "tok2"}],
                         label="work",
                     )
                     # Give claude:work a distinct model id so cross-account /model behavior is verified
-                    from webaiprovider import EffortRef, EffortSet, ModelRef
-
-                    prov2 = await backend.accounts.provider_for(acc2.key)
-                    prov2.models._models = [  # type: ignore[attr-defined]
-                        ModelRef(
-                            provider="claude",
-                            id="claude-sonnet-4",
-                            name="Claude Sonnet 4",
-                            efforts=EffortSet.from_refs(
-                                (
-                                    EffortRef(
-                                        provider="claude",
-                                        model_id="claude-sonnet-4",
-                                        id="standard",
-                                        name="Standard",
-                                        rank=1,
-                                    ),
-                                    EffortRef(
-                                        provider="claude",
-                                        model_id="claude-sonnet-4",
-                                        id="extended",
-                                        name="Extended",
-                                        rank=2,
-                                    ),
-                                )
-                            ),
-                        )
-                    ]
+                    backend.set_models(
+                        acc2.key,
+                        [
+                            ModelInfo(
+                                id="claude-sonnet-4",
+                                title="Claude Sonnet 4",
+                                provider="claude",
+                                efforts=(
+                                    EffortOption(id="standard", name="Standard", rank=1),
+                                    EffortOption(id="extended", name="Extended", rank=2),
+                                ),
+                                default_effort="standard",
+                            )
+                        ],
+                    )
                     await app._refresh_accounts_cache()
 
                     # New empty pane -> /model lists ALL enabled accounts' models!
@@ -276,40 +265,16 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIn(acc.key, app.status_bar._toast)
 
                     # /auth updates existing providers and adds missing authenticated providers
-                    from siopechat_backend import AccountInfo
-
-                    async def _fake_auth_browser(prov: str, *, label: str = "default", **kw: Any):
-                        if prov in {"gemini", "grok"}:
-                            return AccountInfo(
-                                key=f"{prov}:{label}",
-                                provider=prov,
-                                label=label,
-                                enabled=True,
-                                authenticated=True,
-                                session_state="authenticated",
-                            )
-                        raise RuntimeError("no cookies")
-
-                    async def _fake_update_creds(key: str, **kw: Any):
-                        prov = key.split(":", 1)[0]
-                        return AccountInfo(
-                            key=key,
-                            provider=prov,
-                            label=key.split(":", 1)[-1],
-                            enabled=True,
-                            authenticated=True,
-                            session_state="authenticated",
-                        )
-
                     async def _fake_auth_all(
                         provider: str = "all",
                         *,
                         browser: str | None = None,
-                        profile: str | None = None,
-                    ):
+                        profile_id: str | None = None,
+                    ) -> BrowserAuthReport:
+                        del browser, profile_id
                         if provider == "all":
-                            return {
-                                "added": [
+                            return BrowserAuthReport(
+                                added=(
                                     AccountInfo(
                                         key="gemini:gemini",
                                         provider="gemini",
@@ -326,11 +291,11 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                                         authenticated=True,
                                         session_state="authenticated",
                                     ),
-                                ],
-                                "updated": [acc, acc2],
-                                "errors": [],
-                            }
-                        return {"added": [], "updated": [acc], "errors": []}
+                                ),
+                                updated=(acc, acc2),
+                                errors=(),
+                            )
+                        return BrowserAuthReport(added=(), updated=(acc,), errors=())
 
                     with patch.object(
                         backend.accounts,
@@ -338,21 +303,23 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                         side_effect=_fake_auth_all,
                     ) as auth_mock:
                         await execute_command(app, "/auth")
-                        auth_mock.assert_called_with("all", browser=None, profile=None)
+                        auth_mock.assert_called_with("all", browser=None, profile_id=None)
                         self.assertIn("gemini:gemini", app.status_bar._toast)
 
                         await execute_command(app, "/auth chatgpt")
-                        auth_mock.assert_called_with("chatgpt", browser=None, profile=None)
+                        auth_mock.assert_called_with("chatgpt", browser=None, profile_id=None)
 
                         await execute_command(app, "/auth all chrome Profile 1")
-                        auth_mock.assert_called_with("all", browser="chrome", profile="Profile 1")
+                        auth_mock.assert_called_with(
+                            "all", browser="chrome", profile_id="Profile 1"
+                        )
 
                     # Customizable pane navigation shortcut + persistent clear
                     await execute_command(app, "/shortcut-edit pane_next ctrl+j")
                     self.assertEqual(app.shortcuts.key_for("pane_next"), "ctrl+j")
                     await execute_command(app, "/shortcut-edit pane_next clear")
                     self.assertEqual(app.shortcuts.key_for("pane_next"), "")
-                    saved_sc = backend.settings.get().extra.get("shortcuts", {})
+                    saved_sc = (await backend.settings.get()).extra.get("shortcuts", {})
                     self.assertEqual(saved_sc.get("pane_next"), "")
 
                     # Picker navigation works even if focus is not on composer (e.g. after click)
@@ -436,12 +403,11 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_new_actions_accounts_projects_downloads_tools_and_older(self) -> None:
-        registry = FakeProviderRegistry(stream_delay=0.005)
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
-                acc = await backend.accounts.add_from_cookies(
-                    WebAIProviderType.CHATGPT,
-                    {"session": "tok1"},
+            async with open_fake_backend(tmp, stream_delay=0.005) as backend:
+                acc = await backend.accounts.import_cookies(
+                    "chatgpt",
+                    [{"name": "session", "value": "tok1"}],
                     label="main",
                 )
                 proj = await backend.projects.create(acc.key, "DocsProj")
@@ -486,22 +452,24 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     if app.workspace.focused.loading_task is not None:
                         await app.workspace.focused.loading_task
                     await execute_command(app, "/chat-download markdown")
-                    self.assertTrue((backend.paths.downloads_dir / "Paged Chat.md").exists())
+                    self.assertTrue(
+                        (backend.paths.data_dir / "downloads" / "Paged Chat.md").exists()
+                    )
                     await execute_command(app, "/artifact-download snippet.py")
                     await execute_command(app, "/download-list")
                     dl_card = app.workspace.focused.ephemeral_card
                     self.assertIsNotNone(dl_card)
                     assert dl_card is not None
                     self.assertIn("snippet.py", dl_card.body)
-                    dls = await backend.downloads.list_downloads()
+                    dls = await backend.downloads.list()
                     self.assertGreaterEqual(len(dls), 1)
                     dl_id = dls[0].id
                     await execute_command(app, f"/download-remove {dl_id}")
-                    self.assertEqual(await backend.downloads.list_downloads(), ())
+                    self.assertEqual(await backend.downloads.list(), ())
 
                     # /chat-older loads prior page when has_older=True
                     pane = app.workspace.focused
-                    win = await backend.chats.open(chat.id, limit=2, auto_prepare=False)
+                    win = await backend.chats.open(chat.id, limit=2)
                     pane.messages = list(win.messages)
                     pane.has_older = win.has_older
                     pane.oldest_ordinal = win.oldest_ordinal
@@ -742,8 +710,6 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
     async def test_background_sync_project_info_and_live_ui_updates(self) -> None:
         from unittest.mock import AsyncMock, patch
 
-        from webaiprovider import ModelRef
-
         from tui.commands.completer import build_slash_picker
 
         async def _drain_bg_tasks(target_app: SiopeApp) -> None:
@@ -756,22 +722,28 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     break
 
         os.environ["SIOPECHAT_NO_BROWSER"] = "1"
-        registry = FakeProviderRegistry(stream_delay=0.005)
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
-                acc = await backend.accounts.add_from_cookies(
-                    WebAIProviderType.CHATGPT,
-                    {"session": "tok1"},
+            async with open_fake_backend(tmp, stream_delay=0.005) as backend:
+                acc = await backend.accounts.import_cookies(
+                    "chatgpt",
+                    [{"name": "session", "value": "tok1"}],
                     label="syncer",
                 )
-                prov = await backend.accounts.provider_for(acc.key)
-                remote_proj = await prov.projects.create(
-                    "Remote Workspace", instruction="Keep answers concise."
+                remote_proj_id = backend.add_remote_project(
+                    acc.key,
+                    "Remote Workspace",
+                    instructions="Keep answers concise.",
+                    attachments=[("ratt_1", "brief.txt", "text/plain", 9)],
                 )
-                await remote_proj.attachments.create(b"spec body", name="brief.txt")
-                remote_proj_chat = await prov.chats.create("Proj Thread", project=remote_proj)
-                op = await remote_proj_chat.responses.create("hello inside project")
-                await op.wait()
+                remote_chat_id = backend.add_remote_chat(
+                    acc.key,
+                    "Proj Thread",
+                    project_remote_id=remote_proj_id,
+                    messages=[
+                        ("user", "hello inside project", None, None),
+                        ("assistant", "Echo(hello inside project)", None, None),
+                    ],
+                )
 
                 app = SiopeApp(backend)
                 async with app.run_test(size=(130, 40)) as pilot:
@@ -907,8 +879,9 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIsNotNone(app.picker.model)
                     assert app.picker.model is not None
                     self.assertEqual(app.picker.model.mode, "model")
-                    prov.models._models.append(
-                        ModelRef(provider=acc.provider, id="gpt-5-pro", name="GPT-5 Pro")
+                    backend.add_remote_model(
+                        acc.key,
+                        ModelInfo(id="gpt-5-pro", title="GPT-5 Pro", provider=acc.provider),
                     )
                     await app.run_background_sync(account_key=acc.key, notify=False)
                     await pilot.pause()
@@ -919,7 +892,7 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
 
                     # Live refresh of open Projects card via non-blocking /sync
                     await execute_command(app, "/project-list")
-                    await prov.projects.create("Added Project", instruction="Extra rules")
+                    backend.add_remote_project(acc.key, "Added Project", instructions="Extra rules")
                     await execute_command(app, "/sync")
                     if app._sync_bg_task is not None:
                         await app._sync_bg_task
@@ -940,9 +913,13 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     assert pane.chat_id is not None
                     self.assertTrue(any("hello inside project" in m.text for m in pane.messages))
 
-                    await remote_proj_chat.rename("Proj Thread Renamed")
-                    op2 = await remote_proj_chat.responses.create("later remote turn")
-                    await op2.wait()
+                    backend.rename_remote_chat(acc.key, remote_chat_id, "Proj Thread Renamed")
+                    backend.append_remote_message(
+                        acc.key, remote_chat_id, "user", "later remote turn"
+                    )
+                    backend.append_remote_message(
+                        acc.key, remote_chat_id, "assistant", "Echo(later remote turn)"
+                    )
                     self.assertTrue(await backend.chats.sync_chat(pane.chat_id))
                     await _drain_bg_tasks(app)
                     await pilot.pause()
@@ -951,9 +928,9 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
 
                     # Cross-account /chat-open & /project-chat-open list all accounts regardless of active model,
                     # and opening a chat sets pane model/effort from last response or provider default.
-                    acc2 = await backend.accounts.add_from_cookies(
-                        WebAIProviderType.CLAUDE,
-                        {"session": "tok2"},
+                    acc2 = await backend.accounts.import_cookies(
+                        "claude",
+                        [{"name": "session", "value": "tok2"}],
                         label="work",
                     )
                     await backend.accounts.set_preferences(
@@ -1120,12 +1097,11 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
         from siopechat_backend import MessageRecord
 
         os.environ["SIOPECHAT_NO_BROWSER"] = "1"
-        registry = FakeProviderRegistry(stream_delay=0.12)
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
-                await backend.accounts.add_from_cookies(
-                    WebAIProviderType.CHATGPT,
-                    {"session": "tok1"},
+            async with open_fake_backend(tmp, stream_delay=0.12) as backend:
+                await backend.accounts.import_cookies(
+                    "chatgpt",
+                    [{"name": "session", "value": "tok1"}],
                     label="Work",
                 )
                 app = SiopeApp(backend=backend)
@@ -1196,9 +1172,9 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_project_chat_new_creates_named_project_chat_on_first_send(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
-                acc = await backend.accounts.add_from_cookies(
-                    WebAIProviderType.CHATGPT, {"session": "tok1"}, label="work"
+            async with open_fake_backend(tmp) as backend:
+                acc = await backend.accounts.import_cookies(
+                    "chatgpt", [{"name": "session", "value": "tok1"}], label="work"
                 )
                 proj = await backend.projects.create(acc.key, "WorkProj")
                 app = SiopeApp(backend=backend)

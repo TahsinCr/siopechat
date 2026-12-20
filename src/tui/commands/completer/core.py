@@ -136,7 +136,7 @@ class CompletionCache:
         if prefer_cache and cached is not None and (limit <= 5000 or len(cached) >= limit):
             return cached[:limit]
         try:
-            page = await backend.chats.list(account_key, limit=max(5000, limit), sync=False)
+            page = await backend.chats.list(account_key, limit=max(5000, limit))
             items = tuple(page.items)
             self._chats[account_key] = items
             return items[:limit]
@@ -214,7 +214,7 @@ class CompletionCache:
         if self._downloads is not None and self._fresh(self._downloads[0]):
             return self._downloads[1]
         try:
-            items = tuple(await backend.downloads.list_downloads())
+            items = tuple(await backend.downloads.list())
             self._downloads = (time.monotonic(), items)
             return items
         except Exception:
@@ -222,13 +222,13 @@ class CompletionCache:
 
     async def get_browser_profiles(self, backend: SiopeBackend) -> tuple[BrowserProfileInfo, ...]:
         if self._browser_profiles is None:
-            self._browser_profiles = await backend.accounts.get_cached_browser_profiles()
+            self._browser_profiles = await backend.accounts.list_browser_profiles()
         return self._browser_profiles
 
     async def refresh_browser_profiles(
         self, backend: SiopeBackend
     ) -> tuple[BrowserProfileInfo, ...]:
-        self._browser_profiles = await backend.accounts.sync_browser_profiles()
+        self._browser_profiles = await backend.accounts.list_browser_profiles()
         return self._browser_profiles
 
 

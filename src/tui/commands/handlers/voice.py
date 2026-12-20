@@ -31,7 +31,7 @@ async def _h_voice(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) 
 
 
 async def _h_voice_provider(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    cfg = app.backend.settings.get()
+    cfg = await app.backend.settings.get()
     current_key = get_voice_account_setting(cfg.extra)
     accounts = await app.completion_cache.get_accounts(app.backend)
 
@@ -66,7 +66,7 @@ async def _h_voice_provider(app: SiopeApp, pane: PaneState, _cmd: str, args: lis
 
 
 async def _h_voice_lang(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
-    cfg = app.backend.settings.get()
+    cfg = await app.backend.settings.get()
     current_lang = get_voice_language_setting(cfg.extra)
 
     if not args:

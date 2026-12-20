@@ -124,6 +124,20 @@ class V2FeaturesTests(unittest.TestCase):
         self.assertIn("○", captured[1])
         self.assertIn("●", captured[2])
 
+    def test_zero_webaiprovider_references_in_src_and_tests(self) -> None:
+        repo_root = Path(__file__).resolve().parents[1]
+        needle = "webaiprovider"
+        offenders: list[str] = []
+        for folder in (repo_root / "src", repo_root / "tests"):
+            for path in sorted(folder.rglob("*.py")):
+                text = path.read_text(encoding="utf-8")
+                for lineno, line in enumerate(text.splitlines(), 1):
+                    if needle in line and path.resolve() != Path(__file__).resolve():
+                        offenders.append(f"{path.relative_to(repo_root)}:{lineno}: {line.strip()}")
+        self.assertEqual(
+            offenders, [], msg="Unexpected webaiprovider references:\n" + "\n".join(offenders)
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

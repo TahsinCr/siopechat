@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import orjson
@@ -86,9 +87,7 @@ async def _h_chat_older(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[s
     if not pane.chat_id or not pane.has_older or pane.oldest_ordinal is None:
         app.notify_toast("No older messages to load.")
         return
-    win = await app.backend.chats.open(
-        pane.chat_id, before_ordinal=pane.oldest_ordinal, auto_prepare=False
-    )
+    win = await app.backend.chats.open(pane.chat_id, before_ordinal=pane.oldest_ordinal)
     existing_ids = {m.id for m in pane.messages}
     prepended = [m for m in win.messages if m.id not in existing_ids]
     if prepended:
@@ -196,7 +195,7 @@ async def _h_chat_download(app: SiopeApp, pane: PaneState, _cmd: str, args: list
         return
     raw_fmt = args[0].strip().lower() if args else "json"
     fmt = "markdown" if raw_fmt in {"md", "markdown"} else "json"
-    path = await app.backend.downloads.export_chat(pane.chat_id, fmt)
+    path = Path(await app.backend.downloads.export_chat(pane.chat_id, format=fmt))
     app.completion_cache.invalidate("downloads")
     app.notify_toast(app.lang.t("toast_saved", what=path.name))
 

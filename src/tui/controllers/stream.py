@@ -265,7 +265,7 @@ class StreamController:
                 prompt,
                 model=model,
                 effort=effort,
-                attachments=attachments or None,
+                attachments=[str(p) for p in attachments] if attachments else None,
                 tool=active_tool,
             ):
                 yield upd

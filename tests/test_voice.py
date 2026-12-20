@@ -13,10 +13,9 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from siopechat_backend import AccountInfo, SiopeBackend, WebAIProviderType
-from webaiprovider import Capability
+from siopechat_backend import AccountInfo, AudioError, AudioStreamEvent
 
-from tests.fakes import FakeProviderRegistry
+from tests.fakes import open_fake_backend
 from tui.app import SiopeApp
 from tui.audio import (
     CHUNK_SAMPLES,
@@ -75,9 +74,9 @@ class FakeCaptureBackend:
 class VoiceUnitAndIntegrationTests(unittest.IsolatedAsyncioTestCase):
     async def test_cancel_during_limits_lookup_never_opens_microphone(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
-                await backend.accounts.add_from_cookies(
-                    WebAIProviderType.CHATGPT, {"session": "fixture"}
+            async with open_fake_backend(tmp) as backend:
+                await backend.accounts.import_cookies(
+                    "chatgpt", [{"name": "session", "value": "fixture"}]
                 )
                 app = SiopeApp(backend)
                 entered, resume = asyncio.Event(), asyncio.Event()
@@ -103,11 +102,10 @@ class VoiceUnitAndIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     capture_factory.assert_not_called()
 
     async def test_cancel_during_finalization_discards_late_transcript(self) -> None:
-        registry = FakeProviderRegistry()
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
-                await backend.accounts.add_from_cookies(
-                    WebAIProviderType.CHATGPT, {"session": "fixture"}
+            async with open_fake_backend(tmp) as backend:
+                await backend.accounts.import_cookies(
+                    "chatgpt", [{"name": "session", "value": "fixture"}]
                 )
                 app = SiopeApp(backend)
                 app.voice._capture_factory = FakeCaptureBackend
@@ -160,7 +158,7 @@ class VoiceUnitAndIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(mono_16k), 1600 * 2)
 
     def test_voice_routing_auto_vs_fixed_account_and_chat_context(self) -> None:
-        caps = (Capability.CHAT.value, Capability.TRANSCRIBE.value)
+        caps = ("chat", "transcribe")
         accs = (
             AccountInfo(
                 key="chatgpt:personal",
@@ -218,7 +216,6 @@ class VoiceUnitAndIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(amb.exception.msg_key, "voice_account_ambiguous")
 
     async def test_ctrl_h_dictation_enter_inserts_at_cursor_and_esc_cancels(self) -> None:
-        registry = FakeProviderRegistry()
         captures: list[FakeCaptureBackend] = []
 
         def _cap_factory() -> FakeCaptureBackend:
@@ -227,11 +224,11 @@ class VoiceUnitAndIntegrationTests(unittest.IsolatedAsyncioTestCase):
             return c
 
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
-                acc = await backend.accounts.add_from_cookies(
-                    WebAIProviderType.CHATGPT, {"session": "tok1"}, label="personal"
+            async with open_fake_backend(tmp) as backend:
+                acc = await backend.accounts.import_cookies(
+                    "chatgpt", [{"name": "session", "value": "tok1"}], label="personal"
                 )
-                registry.created[acc.key].audio.result_text = "voice insert"
+                backend.audio.set_result(acc.key, text="voice insert")
 
                 app = SiopeApp(backend)
                 app.voice._capture_factory = _cap_factory
@@ -277,7 +274,6 @@ class VoiceUnitAndIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(app.composer.text, "Hello [voice insert] world")
 
     async def test_voice_commands_settings_completers_and_voice_file(self) -> None:
-        registry = FakeProviderRegistry()
         captures: list[FakeCaptureBackend] = []
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -288,15 +284,15 @@ class VoiceUnitAndIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 wf.setframerate(16000)
                 wf.writeframes(_sine_pcm16(330.0, samples=3200))
 
-            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
-                acc_cg = await backend.accounts.add_from_cookies(
-                    WebAIProviderType.CHATGPT, {"session": "tok1"}, label="personal"
+            async with open_fake_backend(tmp) as backend:
+                acc_cg = await backend.accounts.import_cookies(
+                    "chatgpt", [{"name": "session", "value": "tok1"}], label="personal"
                 )
-                acc_gm = await backend.accounts.add_from_cookies(
-                    WebAIProviderType.GEMINI, {"session": "tok2"}, label="work"
+                acc_gm = await backend.accounts.import_cookies(
+                    "gemini", [{"name": "session", "value": "tok2"}], label="work"
                 )
-                registry.created[acc_cg.key].audio.result_text = "chatgpt file text"
-                registry.created[acc_gm.key].audio.result_text = "gemini pinned text"
+                backend.audio.set_result(acc_cg.key, text="chatgpt file text")
+                backend.audio.set_result(acc_gm.key, text="gemini pinned text")
 
                 app = SiopeApp(backend)
                 app.voice._capture_factory = lambda: (
@@ -324,7 +320,7 @@ class VoiceUnitAndIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.press("enter")
                     await pilot.pause()
 
-                    extra = backend.settings.get().extra
+                    extra = (await backend.settings.get()).extra
                     self.assertEqual(extra["voice_account_key"], acc_gm.key)
                     self.assertEqual(extra["voice_language"], "tr")
 
@@ -372,7 +368,7 @@ class VoiceUnitAndIntegrationTests(unittest.IsolatedAsyncioTestCase):
                         await asyncio.wait_for(stopped.wait(), 2)
                         await pilot.pause()
                     self.assertFalse(app.voice.is_active)
-                    last_op, last_kwargs = registry.created[acc_cg.key].audio.calls[-1]
+                    last_op, last_kwargs = backend.audio.calls[-1]
                     self.assertEqual(last_op, "transcribe")
                     self.assertEqual(last_kwargs["language"], "en")
 
@@ -452,16 +448,15 @@ class VoiceUnitAndIntegrationTests(unittest.IsolatedAsyncioTestCase):
                         break
                     yield item
 
-        registry = FakeProviderRegistry()
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
-                acc = await backend.accounts.add_from_cookies(
-                    WebAIProviderType.CHATGPT, {"session": "tok1"}, label="personal"
+            async with open_fake_backend(tmp) as backend:
+                await backend.accounts.import_cookies(
+                    "chatgpt", [{"name": "session", "value": "tok1"}], label="personal"
                 )
-                orig_session = registry.created[acc.key].audio.session
+                orig_session = backend.audio.session
 
-                def _delayed_session(**kwargs):
-                    sess = orig_session(**kwargs)
+                async def _delayed_session(*args, **kwargs):
+                    sess = await orig_session(*args, **kwargs)
                     orig_enter = sess.__aenter__
                     orig_send = sess.send
 
@@ -477,7 +472,7 @@ class VoiceUnitAndIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     sess.send = _send
                     return sess
 
-                registry.created[acc.key].audio.session = _delayed_session
+                backend.audio.session = _delayed_session  # type: ignore[method-assign]
                 app = SiopeApp(backend)
                 app.voice._capture_factory = _PreRollCapture
                 async with app.run_test(size=(100, 30)) as pilot:
@@ -493,20 +488,17 @@ class VoiceUnitAndIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     self.assertGreaterEqual(len(sent_chunks), 1)
 
     async def test_live_partial_events_render_immediately_and_surface_downlink_errors(self) -> None:
-        from webaiprovider import TranscriptionError, TranscriptionEvent
-
-        registry = FakeProviderRegistry()
-        partial_queue: asyncio.Queue[TranscriptionEvent | Exception | None] = asyncio.Queue()
+        partial_queue: asyncio.Queue[AudioStreamEvent | Exception | None] = asyncio.Queue()
 
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
-                acc = await backend.accounts.add_from_cookies(
-                    WebAIProviderType.GEMINI, {"SAPISID": "tok"}, label="work"
+            async with open_fake_backend(tmp) as backend:
+                await backend.accounts.import_cookies(
+                    "gemini", [{"name": "SAPISID", "value": "tok"}], label="work"
                 )
-                orig_session = registry.created[acc.key].audio.session
+                orig_session = backend.audio.session
 
-                def _streaming_session(**kwargs):
-                    sess = orig_session(**kwargs)
+                async def _streaming_session(*args, **kwargs):
+                    sess = await orig_session(*args, **kwargs)
 
                     async def _events():
                         while True:
@@ -520,7 +512,7 @@ class VoiceUnitAndIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     sess.events = _events
                     return sess
 
-                registry.created[acc.key].audio.session = _streaming_session
+                backend.audio.session = _streaming_session  # type: ignore[method-assign]
                 app = SiopeApp(backend)
                 app.voice._capture_factory = FakeCaptureBackend
                 async with app.run_test(size=(110, 32)) as pilot:
@@ -529,24 +521,18 @@ class VoiceUnitAndIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(app.voice.is_recording)
 
                     # Partial events must render in StreamingBarWidget immediately BEFORE finish()
-                    await partial_queue.put(
-                        TranscriptionEvent(type="partial", text="merhaba", delta="merhaba")
-                    )
+                    await partial_queue.put(AudioStreamEvent(kind="partial", text="merhaba"))
                     await asyncio.sleep(0.02)
                     await pilot.pause()
                     self.assertIn("merhaba", app.streaming_bar.render().plain)
 
-                    await partial_queue.put(
-                        TranscriptionEvent(type="partial", text="merhaba dünya", delta="dünya")
-                    )
+                    await partial_queue.put(AudioStreamEvent(kind="partial", text="merhaba dünya"))
                     await asyncio.sleep(0.02)
                     await pilot.pause()
                     self.assertIn("merhaba dünya", app.streaming_bar.render().plain)
 
                     # Downlink error during recording must cancel cleanly and toast the error
-                    await partial_queue.put(
-                        TranscriptionError("downlink failed", provider="gemini")
-                    )
+                    await partial_queue.put(AudioError("downlink failed", provider="gemini"))
                     await asyncio.sleep(0.05)
                     await pilot.pause()
                     self.assertFalse(app.voice.is_active)
@@ -573,8 +559,7 @@ class VoiceUnitAndIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 "from unittest.mock import patch",
                 "sys.path.insert(0, '.')",
                 "sys.path.insert(0, 'src')",
-                "from siopechat_backend import SiopeBackend",
-                "from tests.fakes import FakeProviderRegistry",
+                "from tests.fakes import open_fake_backend",
                 "from tui.app import SiopeApp",
                 "def _dup2_storm():",
                 "    devnull = os.open(os.devnull, os.O_WRONLY)",
@@ -586,7 +571,7 @@ class VoiceUnitAndIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 "    os.close(old)",
                 "async def run():",
                 "    with tempfile.TemporaryDirectory() as tmp:",
-                "        async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:",
+                "        async with open_fake_backend(tmp) as backend:",
                 "            with patch('tui.app.is_sounddevice_warm', return_value=False), patch('tui.app.warmup_sounddevice', side_effect=_dup2_storm):",
                 "                app = SiopeApp(backend)",
                 "                async def stop_soon():",

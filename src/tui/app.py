@@ -872,7 +872,7 @@ class SiopeApp(App[None]):
         self.show_thinking = show
         for view in self.grid.pane_views.values():
             view._show_thinking = show
-        extra = dict(self.backend.settings.get().extra)
+        extra = dict((await self.backend.settings.get()).extra)
         extra["show_thinking"] = show
         await self.backend.settings.update(extra=extra)
         await self._resync_panes_offthread(wait_layout=False)
@@ -896,7 +896,7 @@ class SiopeApp(App[None]):
         self.status_bar.apply_theme_and_lang(self.app_theme, self.lang)
         for view in self.grid.pane_views.values():
             view.set_theme_and_lang(self.app_theme, self.lang, show_thinking=self.show_thinking)
-        extra = dict(self.backend.settings.get().extra)
+        extra = dict((await self.backend.settings.get()).extra)
         extra["theme"] = name
         await self.backend.settings.update(extra=extra)
         self.picker.show_model(None)
@@ -949,7 +949,7 @@ class SiopeApp(App[None]):
         self.sync_ui()
 
     async def persist_shortcuts(self) -> None:
-        extra = dict(self.backend.settings.get().extra)
+        extra = dict((await self.backend.settings.get()).extra)
         extra["shortcuts"] = self.shortcuts.to_settings_dict()
         await self.backend.settings.update(extra=extra)
 

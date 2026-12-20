@@ -130,7 +130,7 @@ def find_artifact(messages: list[Any], name: str) -> Any:
 
 async def refresh_account_chats_cache(app: SiopeApp, account_key: str | None) -> None:
     if account_key:
-        page = await app.backend.chats.list(account_key, limit=5000, sync=False)
+        page = await app.backend.chats.list(account_key, limit=5000)
         app.completion_cache.set_chats(account_key, page.items)
 
 

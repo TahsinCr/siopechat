@@ -9,9 +9,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import orjson
-from siopechat_backend import SiopeBackend
 
-from tests.fakes import FakeProviderRegistry
+from tests.fakes import open_fake_backend
 from tui.app import SiopeApp
 from tui.lang import available_locales, detect_system_locale, load_language_checked, locale_label
 from tui.theme import (
@@ -22,6 +21,7 @@ from tui.theme import (
     rgb_hex,
     theme_label,
 )
+from tui.tui_config import TuiConfigStore
 
 
 class ThemeAndLangPacksTests(unittest.IsolatedAsyncioTestCase):
@@ -202,9 +202,8 @@ class ThemeAndLangPacksTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(theme.extra.get("icons"), {"prompt": ">"})
 
     async def test_malformed_lang_and_theme_show_toast_notifications(self) -> None:
-        registry = FakeProviderRegistry()
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
+            async with open_fake_backend(tmp) as backend:
                 custom_themes = backend.paths.config_dir / "themes"
                 custom_langs = backend.paths.config_dir / "lang"
                 custom_themes.mkdir(parents=True, exist_ok=True)
@@ -232,7 +231,10 @@ class ThemeAndLangPacksTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(app.app_theme.name, DEFAULT_THEME)
 
                 # Startup also surfaces toast when configured language file has bad format
-                await backend.settings.update(language="bad_json")
+                store = TuiConfigStore(backend.paths.config_dir)
+                cfg = store.load()
+                cfg.language = "bad_json"
+                store.save(cfg)
                 app2 = SiopeApp(backend)
                 async with app2.run_test(size=(120, 36)) as pilot:
                     await pilot.pause()
@@ -263,15 +265,16 @@ class ThemeAndLangPacksTests(unittest.IsolatedAsyncioTestCase):
         ):
             self.assertEqual(detect_system_locale(platform="linux"), "en")
 
-        registry = FakeProviderRegistry()
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
+            async with open_fake_backend(tmp) as backend:
                 with patch("tui.app.detect_system_locale", return_value="ru"):
                     app = SiopeApp(backend)
                     async with app.run_test(size=(120, 36)) as pilot:
                         await pilot.pause()
                         self.assertEqual(app.lang.locale, "ru")
-                        self.assertTrue(backend.settings.get().extra.get("language_initialized"))
+                        self.assertTrue(
+                            TuiConfigStore(backend.paths.config_dir).load().language_initialized
+                        )
                         await app.set_language("tr")
 
                 # Subsequent launch keeps user's manual selection even if OS locale differs

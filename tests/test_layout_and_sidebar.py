@@ -16,14 +16,13 @@ from siopechat_backend import (
     ChatWindow,
     EventNames,
     MessageRecord,
-    SiopeBackend,
-    WebAIProviderType,
 )
 
-from tests.fakes import FakeProviderRegistry
+from tests.fakes import open_fake_backend
 from tui.app import SiopeApp
 from tui.mascot import MascotRenderer
 from tui.state import SessionLayoutStore, WorkspaceManager
+from tui.tui_config import TuiConfigStore
 
 
 class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
@@ -40,7 +39,7 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(path.read_bytes(), original)
             self.assertEqual(list(path.parent.iterdir()), [path])
 
-            async with SiopeBackend.open(tmp) as backend:
+            async with open_fake_backend(tmp) as backend:
                 app = SiopeApp(backend)
                 app.layout_store = store
                 self.assertTrue(await app.session.restore_session_layout())
@@ -55,13 +54,13 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_local_history_is_rendered_while_model_catalog_is_pending(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
-                account = await backend.accounts.add_from_cookies(
-                    WebAIProviderType.CHATGPT, {"session": "fixture"}
+            async with open_fake_backend(tmp) as backend:
+                account = await backend.accounts.import_cookies(
+                    "chatgpt", [{"name": "session", "value": "fixture"}]
                 )
                 chat = await backend.chats.create(account.key)
                 messages = (MessageRecord("msg", chat.id, 0, "user", "Archived prompt"),)
-                await backend.chats.save_messages(chat.id, list(messages))
+                backend.seed_messages(chat.id, list(messages))
                 app = SiopeApp(backend)
                 with patch.object(app, "_startup_catalogs_and_sync", new_callable=AsyncMock):
                     async with app.run_test(size=(120, 32)):
@@ -91,7 +90,7 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_stream_reuses_history_and_renders_same_length_replacements(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp) as backend:
+            async with open_fake_backend(tmp) as backend:
                 app = SiopeApp(backend)
                 async with app.run_test(size=(120, 32)):
                     if app._tick_timer is not None:
@@ -146,12 +145,11 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(closed[0].created_seq, 10)
 
     async def test_app_split_sidebar_single_chat_background_stream_and_restore(self) -> None:
-        registry = FakeProviderRegistry(stream_delay=0.02, wait_delay=0.02)
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
-                acc = await backend.accounts.add_from_cookies(
-                    WebAIProviderType.CHATGPT,
-                    {"session": "tok"},
+            async with open_fake_backend(tmp, stream_delay=0.02, wait_delay=0.02) as backend:
+                acc = await backend.accounts.import_cookies(
+                    "chatgpt",
+                    [{"name": "session", "value": "tok"}],
                     label="personal",
                 )
                 c1 = await backend.chats.create(acc.key, title="Alpha")
@@ -220,9 +218,8 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(restored_app.sidebar.is_open)
 
     async def test_native_ansi_bg_no_account_bar_centering_selection_and_mascot(self) -> None:
-        registry = FakeProviderRegistry()
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
+            async with open_fake_backend(tmp) as backend:
                 app = SiopeApp(backend)
                 async with app.run_test(size=(120, 32)) as pilot:
                     await pilot.pause()
@@ -283,19 +280,19 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
         from tui.commands.handlers import execute_command
 
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
-                account = await backend.accounts.add_from_cookies(
-                    WebAIProviderType.CHATGPT, {"session": "fixture"}
+            async with open_fake_backend(tmp) as backend:
+                account = await backend.accounts.import_cookies(
+                    "chatgpt", [{"name": "session", "value": "fixture"}]
                 )
                 chat_a = await backend.chats.create(account.key, title="Chat A")
                 msg_a = MessageRecord("a-u1", chat_a.id, 0, "user", "Alpha question")
                 msg_a_ai = MessageRecord("a-a1", chat_a.id, 1, "assistant", "Alpha answer")
-                await backend.chats.save_messages(chat_a.id, [msg_a, msg_a_ai])
+                backend.seed_messages(chat_a.id, [msg_a, msg_a_ai])
 
                 chat_b = await backend.chats.create(account.key, title="Chat B")
                 msg_b = MessageRecord("b-u1", chat_b.id, 0, "user", "Beta question")
                 msg_b_ai = MessageRecord("b-a1", chat_b.id, 1, "assistant", "Beta answer")
-                await backend.chats.save_messages(chat_b.id, [msg_b, msg_b_ai])
+                backend.seed_messages(chat_b.id, [msg_b, msg_b_ai])
 
                 app = SiopeApp(backend=backend)
                 async with app.run_test(size=(100, 30)) as pilot:
@@ -387,7 +384,7 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
         from tui.commands.handlers import execute_command
 
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
+            async with open_fake_backend(tmp) as backend:
                 app = SiopeApp(backend=backend)
                 async with app.run_test(size=(100, 30)) as pilot:
                     info_winget = UpdateInfo(
@@ -488,14 +485,14 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             # 1) Brand-new install: /news must NOT auto-open on first launch
-            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
+            async with open_fake_backend(tmp) as backend:
                 app = SiopeApp(backend=backend)
                 async with app.run_test(size=(100, 30)) as pilot:
                     await pilot.pause(0.05)
                     self.assertIsNone(app.workspace.focused.ephemeral_card)
-                    saved = backend.settings.get().extra
-                    self.assertTrue(saved.get("language_initialized"))
-                    self.assertEqual(saved.get("last_seen_version"), __version__)
+                    saved = TuiConfigStore(backend.paths.config_dir).load()
+                    self.assertTrue(saved.language_initialized)
+                    self.assertEqual(saved.last_seen_version, __version__)
 
                     # Explicit /news command opens English CHANGELOG.md in Markdown card
                     await execute_command(app, "/news")
@@ -507,10 +504,11 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIn("# Changelog", card.body)
 
             # 2) Updated install: shows /news ONCE on startup, never on next launch
-            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
-                extra = dict(backend.settings.get().extra)
-                extra["last_seen_version"] = "2.4.2"
-                await backend.settings.update(extra=extra)
+            async with open_fake_backend(tmp) as backend:
+                store = TuiConfigStore(backend.paths.config_dir)
+                tcfg = store.load()
+                tcfg.last_seen_version = "2.4.2"
+                store.save(tcfg)
 
                 app = SiopeApp(backend=backend)
                 async with app.run_test(size=(100, 30)) as pilot:
@@ -519,12 +517,10 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIsNotNone(card)
                     assert card is not None
                     self.assertIn("# Changelog", card.body)
-                    self.assertEqual(
-                        backend.settings.get().extra.get("last_seen_version"), __version__
-                    )
+                    self.assertEqual(store.load().last_seen_version, __version__)
 
             # Next startup with same version stays clean
-            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
+            async with open_fake_backend(tmp) as backend:
                 app = SiopeApp(backend=backend)
                 async with app.run_test(size=(100, 30)) as pilot:
                     await pilot.pause(0.05)
@@ -532,9 +528,9 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_first_prompt_streaming_auto_scrolls_to_bottom_unless_scrolled_up(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
-                acc = await backend.accounts.add_from_cookies(
-                    WebAIProviderType.CHATGPT, {"session": "fixture"}
+            async with open_fake_backend(tmp) as backend:
+                acc = await backend.accounts.import_cookies(
+                    "chatgpt", [{"name": "session", "value": "fixture"}]
                 )
                 app = SiopeApp(backend=backend)
                 async with app.run_test(size=(90, 24)) as pilot:
@@ -611,9 +607,9 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(pane.ephemeral_card)
 
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
-                acc = await backend.accounts.add_from_cookies(
-                    WebAIProviderType.CHATGPT, {"session": "fixture"}
+            async with open_fake_backend(tmp) as backend:
+                acc = await backend.accounts.import_cookies(
+                    "chatgpt", [{"name": "session", "value": "fixture"}]
                 )
                 proj = await backend.projects.create(acc.key, "ProjRebind")
                 chat = await backend.chats.create(acc.key, title="Renamed Chat", project_id=proj.id)
@@ -638,12 +634,12 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
         from tui.widgets.picker import PickerOption
 
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
-                acc1 = await backend.accounts.add_from_cookies(
-                    WebAIProviderType.CHATGPT, {"session": "fixture-1"}
+            async with open_fake_backend(tmp) as backend:
+                acc1 = await backend.accounts.import_cookies(
+                    "chatgpt", [{"name": "session", "value": "fixture-1"}]
                 )
-                acc2 = await backend.accounts.add_from_cookies(
-                    WebAIProviderType.GEMINI, {"session": "fixture-2"}
+                acc2 = await backend.accounts.import_cookies(
+                    "gemini", [{"name": "session", "value": "fixture-2"}]
                 )
                 proj = await backend.projects.create(acc1.key, "ColdProj")
                 chat = await backend.chats.create(acc1.key, title="WinChat", project_id=proj.id)
@@ -688,16 +684,16 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_scrollbar_appears_when_chat_grows_past_viewport(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
-                acc = await backend.accounts.add_from_cookies(
-                    WebAIProviderType.CHATGPT, {"session": "fixture"}
+            async with open_fake_backend(tmp) as backend:
+                acc = await backend.accounts.import_cookies(
+                    "chatgpt", [{"name": "session", "value": "fixture"}]
                 )
                 chat = await backend.chats.create(acc.key, title="GrowScroll")
                 short_msgs = [
                     MessageRecord("u0", chat.id, 0, "user", "Hi"),
                     MessageRecord("a0", chat.id, 1, "assistant", "Hello"),
                 ]
-                await backend.chats.save_messages(chat.id, short_msgs)
+                backend.seed_messages(chat.id, short_msgs)
                 app = SiopeApp(backend=backend)
                 with patch.object(app, "_startup_catalogs_and_sync", new_callable=AsyncMock):
                     async with app.run_test(size=(100, 30)) as pilot:
@@ -736,9 +732,9 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_deferred_turns_wrap_show_prompts_and_finish_all_batches(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
-                acc = await backend.accounts.add_from_cookies(
-                    WebAIProviderType.CHATGPT, {"session": "fixture"}
+            async with open_fake_backend(tmp) as backend:
+                acc = await backend.accounts.import_cookies(
+                    "chatgpt", [{"name": "session", "value": "fixture"}]
                 )
                 chat = await backend.chats.create(acc.key, title="Deferred")
                 long_line = "word " * 40
@@ -748,7 +744,7 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
                     msgs.append(
                         MessageRecord(f"a{t}", chat.id, t * 2 + 1, "assistant", long_line.strip())
                     )
-                await backend.chats.save_messages(chat.id, msgs)
+                backend.seed_messages(chat.id, msgs)
 
                 app = SiopeApp(backend=backend)
                 with patch.object(app, "_startup_catalogs_and_sync", new_callable=AsyncMock):
@@ -778,9 +774,9 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_loading_another_pane_does_not_cancel_deferred_history(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=FakeProviderRegistry()) as backend:
-                account = await backend.accounts.add_from_cookies(
-                    WebAIProviderType.CHATGPT, {"session": "fixture"}
+            async with open_fake_backend(tmp) as backend:
+                account = await backend.accounts.import_cookies(
+                    "chatgpt", [{"name": "session", "value": "fixture"}]
                 )
                 first_chat = await backend.chats.create(account.key, title="First")
                 second_chat = await backend.chats.create(account.key, title="Second")
@@ -935,9 +931,8 @@ class LayoutAndSidebarTests(unittest.IsolatedAsyncioTestCase):
     async def test_strip_cache_fifo_eviction_and_composer_height_short_circuit(self) -> None:
         from tui.widgets.chat_pane import ChatBodyView
 
-        registry = FakeProviderRegistry()
         with tempfile.TemporaryDirectory() as tmp:
-            async with SiopeBackend.open(tmp, provider_factory=registry) as backend:
+            async with open_fake_backend(tmp) as backend:
                 app = SiopeApp(backend)
                 with patch.object(app, "_startup_catalogs_and_sync", new_callable=AsyncMock):
                     async with app.run_test(size=(100, 30)) as pilot:
