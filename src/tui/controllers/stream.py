@@ -456,12 +456,16 @@ class StreamController:
     def merge_completed_message(pane: PaneState, msg: MessageRecord) -> None:
         for i in range(len(pane.messages) - 1, -1, -1):
             existing = pane.messages[i]
-            if existing.id == msg.id or (
-                existing.ordinal == msg.ordinal and existing.role == msg.role
-            ):
+            if existing.id == msg.id:
                 pane.messages[i] = msg
                 return
-            if existing.ordinal <= msg.ordinal:
+            if not pane.temporary and existing.ordinal == msg.ordinal and existing.role == msg.role:
+                pane.messages[i] = msg
+                return
+            if not pane.temporary and existing.ordinal <= msg.ordinal:
                 pane.messages.insert(i + 1, msg)
                 return
-        pane.messages.insert(0, msg)
+        if pane.temporary:
+            pane.messages.append(msg)
+        else:
+            pane.messages.insert(0, msg)

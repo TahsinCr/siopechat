@@ -239,33 +239,37 @@ class VoiceController:
 
             capture = self._capture_factory()
             self._capture = capture
-            session = await app.backend.audio.session(
-                target.account_key,
-                sample_rate_hz=TARGET_SAMPLE_RATE,
-                channels=TARGET_CHANNELS,
-                language=eff_lang,
-            )
-            self._session = session
 
-            # Start microphone capture and provider session handshake in parallel.
-            # Transition to "recording" once the mic is open and
-            # buffer initial PCM chunks in a pre-roll queue until the session finishes opening.
-            session_task = asyncio.create_task(session.__aenter__())
+            # Start microphone capture immediately in parallel with opening the backend
+            # audio session so speech during the provider handshake is never dropped.
+            capture_task = self._capture_task = asyncio.create_task(capture.start())
+
+            async def _open_session() -> ManagedAudioSession:
+                sess = await app.backend.audio.session(
+                    target.account_key,
+                    sample_rate_hz=TARGET_SAMPLE_RATE,
+                    channels=TARGET_CHANNELS,
+                    language=eff_lang,
+                )
+                self._session = sess
+                return await sess.__aenter__()
+
+            session_task = asyncio.create_task(_open_session())
             self._session_task = session_task
 
             def session_opened(task: asyncio.Task[Any]) -> None:
                 if task.cancelled():
                     return
                 error = task.exception()
-                if self._session is not session:
+                sess = self._session
+                if sess is None:
                     return
                 if error is None:
-                    self._events_task = asyncio.create_task(self._pump_events(session))
+                    self._events_task = asyncio.create_task(self._pump_events(sess))
                 elif isinstance(error, Exception):
-                    app._spawn_bg(self._fail_from_events(session, error))
+                    app._spawn_bg(self._fail_from_events(sess, error))
 
             session_task.add_done_callback(session_opened)
-            capture_task = self._capture_task = asyncio.create_task(capture.start())
             await asyncio.shield(capture_task)
             if revision != self._revision:
                 return
@@ -273,7 +277,7 @@ class VoiceController:
             self._state = "recording"
             self._meter = AudioLevelMeter(width=14)
             self._started_at = time.monotonic()
-            self._pump_task = asyncio.create_task(self._pump_audio(session_task, capture, session))
+            self._pump_task = asyncio.create_task(self._pump_audio(session_task, capture, None))
             app._sync_chrome_only()
         except asyncio.CancelledError:
             if revision == self._revision:
@@ -290,26 +294,33 @@ class VoiceController:
         self,
         session_task: asyncio.Task[Any],
         capture: AudioCaptureBackend,
-        session: ManagedAudioSession,
+        session: ManagedAudioSession | None,
     ) -> None:
-        pre_roll: deque[bytes] = deque(maxlen=200)
+        pre_roll: deque[bytes] = deque(maxlen=400)
+        active_session: ManagedAudioSession | None = session
         session_ready = False
 
         async def flush_pre_roll() -> None:
+            if active_session is None:
+                return
             while pre_roll:
-                await session.send(pre_roll.popleft())
+                await active_session.send(pre_roll.popleft())
 
         try:
             async for chunk in capture.chunks():
-                if self._session is not session or self._state not in {"recording", "transcribing"}:
+                if self._state not in {"recording", "transcribing"}:
+                    break
+                if session_ready and self._session is not active_session:
                     break
                 self._meter.push(chunk)
                 if not session_ready and session_task.done():
-                    await session_task
+                    active_session = await session_task
+                    if active_session is None or self._session is not active_session:
+                        break
                     session_ready = True
                     await flush_pre_roll()
-                if session_ready:
-                    await session.send(chunk)
+                if session_ready and active_session is not None:
+                    await active_session.send(chunk)
                 else:
                     pre_roll.append(chunk)
                 if (
@@ -324,13 +335,16 @@ class VoiceController:
                     break
 
             # Flush any buffered pre-roll chunks after capture stops (e.g. quick Enter press).
-            if pre_roll and self._session is session:
-                await session_task
-                await flush_pre_roll()
+            if pre_roll and self._state in {"recording", "transcribing"}:
+                active_session = await session_task
+                if active_session is not None and self._session is active_session:
+                    await flush_pre_roll()
         except asyncio.CancelledError:
             return
         except Exception as exc:
-            if self._session is session and self._state in {"recording", "transcribing"}:
+            if self._state in {"recording", "transcribing"} and (
+                not session_ready or self._session is active_session
+            ):
                 await self.cancel(silent=True)
                 self._notify_exception(exc)
 
@@ -384,9 +398,10 @@ class VoiceController:
                 except asyncio.TimeoutError:
                     pump.cancel()
                     await asyncio.gather(pump, return_exceptions=True)
-            if session is None:
+            active_sess = session or self._session
+            if active_sess is None:
                 return None
-            ret = await session.finish()
+            ret = await active_sess.finish()
             if ret is not None:
                 return ret
             if self._events_task is not None:
