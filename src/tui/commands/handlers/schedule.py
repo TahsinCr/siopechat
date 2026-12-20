@@ -192,45 +192,7 @@ def _extract_positional_schedule(
     explicit_when: str | None,
     explicit_prompt: str | None,
 ) -> tuple[str | None, str, str]:
-    """Support both flag-based and natural positional `/schedule-add` syntax."""
-    title_rest = pos[1:]
-    kind = explicit_kind
-    when = explicit_when or ""
-    prompt = explicit_prompt or ""
-
-    if not when and title_rest:
-        first = title_rest[0].strip()
-        first_low = first.lower()
-        if first_low in _SCHEDULE_KEYWORDS and len(title_rest) >= 2:
-            kind = kind or first_low
-            when = title_rest[1].strip()
-            if not prompt:
-                prompt = " ".join(title_rest[2:]).strip()
-        elif _DATE_RE.match(first) and len(title_rest) >= 2 and _parse_hhmm(title_rest[1].strip()):
-            when = f"{first} {title_rest[1].strip()}"
-            if not prompt:
-                prompt = " ".join(title_rest[2:]).strip()
-        else:
-            when = first
-            if not prompt:
-                prompt = " ".join(title_rest[1:]).strip()
-    elif not prompt and title_rest:
-        prompt = " ".join(title_rest).strip()
-
-    return kind, when, prompt
-
-
-_SCHEDULE_KEYWORDS = frozenset({"once", "daily", "weekdays", "weekly", "hourly", "cron"})
-_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-
-
-def _extract_positional_schedule(
-    pos: list[str],
-    explicit_kind: str | None,
-    explicit_when: str | None,
-    explicit_prompt: str | None,
-) -> tuple[str | None, str, str]:
-    """Support both flag-based and natural positional `/schedule-add` syntax."""
+    """Support both flag-based and natural positional `/schedule-add` & `/schedule-edit` syntax."""
     title_rest = pos[1:]
     kind = explicit_kind
     when = explicit_when or ""
@@ -308,15 +270,21 @@ async def _h_schedule_edit(app: SiopeApp, _pane: PaneState, _cmd: str, args: lis
     if target is None:
         app.notify_toast(app.lang.t("toast_schedule_not_found", name=parsed.positional[0]))
         return
+    raw_kind, when, prompt = _extract_positional_schedule(
+        parsed.positional,
+        parsed.get("t"),
+        parsed.get("w"),
+        parsed.get("pr"),
+    )
     fields: dict[str, Any] = {}
-    if parsed.get("w"):
-        kind, expr = _parse_when(parsed.get("t") or target.kind, parsed.get("w") or "")
+    if when:
+        kind, expr = _parse_when(raw_kind or target.kind, when)
         fields["kind"] = kind
         fields["expr"] = expr
-    elif parsed.get("t"):
-        fields["kind"] = parsed.get("t")
-    if parsed.get("pr"):
-        fields["prompt"] = parsed.get("pr")
+    elif raw_kind:
+        fields["kind"] = raw_kind
+    if prompt:
+        fields["prompt"] = prompt
     if parsed.get("a"):
         fields["account_key"] = parsed.get("a")
     if parsed.get("m"):

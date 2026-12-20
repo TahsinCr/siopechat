@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from ...widgets.picker import PickerModel, PickerOption
-from ..registry import COMMAND_BY_NAME, match_commands
+from ..registry import COMMAND_BY_NAME, match_commands, quote_backtick
 from ..tags import BUILTIN_ROOT_TAGS, active_at_query, format_tag_value
 from .account_system import ACCOUNT_SYSTEM_COMPLETERS
 from .chat_project import CHAT_PROJECT_COMPLETERS
@@ -76,8 +76,8 @@ async def build_slash_picker(app: SiopeApp, text: str, cursor: int) -> PickerMod
     cmd_def = COMMAND_BY_NAME.get(cmd_name)
     if (flag_picker := await _complete_command_flags(ctx)) is not None:
         return flag_picker
-    if cmd_name == "schedule-add":
-        if (sched_picker := _complete_schedule_add_positional(ctx)) is not None:
+    if cmd_name in {"schedule-add", "schedule-edit"}:
+        if (sched_picker := await _complete_schedule_positional(ctx)) is not None:
             return sched_picker
     if cmd_def is not None and cmd_def.fixed_args and arg_index == 0:
         cands = [(arg, "", False) for arg in cmd_def.fixed_args]
@@ -85,12 +85,46 @@ async def build_slash_picker(app: SiopeApp, text: str, cursor: int) -> PickerMod
     return None
 
 
-def _complete_schedule_add_positional(ctx: ArgCtx) -> PickerModel | None:
-    """Friendly positional hints (title, timing, time, prompt, optional flags) for `/schedule-add`."""
+async def _complete_schedule_positional(ctx: ArgCtx) -> PickerModel | None:
+    """Friendly positional hints (title, timing, time, prompt, optional flags) for `/schedule-add` & `/schedule-edit`."""
     import re
 
+    cmd = f"/{ctx.cmd_name}"
     pos = [t for t in ctx.prefix_tokens if not t.startswith("-")]
     if len(pos) == 0:
+        if ctx.cmd_name == "schedule-edit":
+            items: list[PickerOption] = []
+            try:
+                schedules = await ctx.app.backend.schedules.list()
+            except Exception:
+                schedules = []
+            q_low = ctx.q.strip('"`')
+            for s in schedules:
+                name = getattr(s, "name", "")
+                if not name:
+                    continue
+                if q_low and q_low not in name.lower():
+                    continue
+                items.append(
+                    PickerOption(
+                        id=getattr(s, "id", name),
+                        label=name,
+                        detail=f"{getattr(s, 'kind', '')} {getattr(s, 'expr', '')}".strip(),
+                        payload=ctx.payload(quote_backtick(name)),
+                    )
+                )
+            if not ctx.raw_q:
+                if not items:
+                    items.append(
+                        PickerOption(
+                            id="hint_title",
+                            label='"[title]"',
+                            detail=ctx.app.lang.t("schedule_edit_usage"),
+                            payload=ctx.payload('"'),
+                        )
+                    )
+                items.extend(_flag_options_for_command(ctx))
+            return ctx.make_picker(f'{cmd} "<title>" [when] [prompt]', items) if items else None
         if ctx.raw_q:
             return None
         items = [
@@ -102,7 +136,7 @@ def _complete_schedule_add_positional(ctx: ArgCtx) -> PickerModel | None:
             ),
             *_flag_options_for_command(ctx),
         ]
-        return ctx.make_picker('/schedule-add "<title>" <when> "<prompt>"', items)
+        return ctx.make_picker(f'{cmd} "<title>" <when> "<prompt>"', items)
     if len(pos) == 1:
         cands = [
             ("daily", ctx.app.lang.t("flag_choice_t_daily"), False),
@@ -120,7 +154,7 @@ def _complete_schedule_add_positional(ctx: ArgCtx) -> PickerModel | None:
         items = filter_candidates(ctx, cands)
         if not ctx.raw_q:
             items.extend(_flag_options_for_command(ctx))
-        return ctx.make_picker('/schedule-add "<title>" <when>', items) if items else None
+        return ctx.make_picker(f'{cmd} "<title>" <when>', items) if items else None
     when_low = pos[1].lower()
     if len(pos) == 2 and when_low in {"daily", "weekdays", "weekly", "hourly"}:
         times = [
@@ -132,9 +166,7 @@ def _complete_schedule_add_positional(ctx: ArgCtx) -> PickerModel | None:
             ("21:00", "", False),
         ]
         items = filter_candidates(ctx, times)
-        return (
-            ctx.make_picker(f'/schedule-add {pos[1]} <HH:MM> "<prompt>"', items) if items else None
-        )
+        return ctx.make_picker(f'{cmd} {pos[1]} <HH:MM> "<prompt>"', items) if items else None
     if len(pos) == 2 and re.fullmatch(r"\d{4}-\d{2}-\d{2}", pos[1]):
         if ctx.raw_q:
             times = [
@@ -145,11 +177,7 @@ def _complete_schedule_add_positional(ctx: ArgCtx) -> PickerModel | None:
                 ("21:00", "", False),
             ]
             items = filter_candidates(ctx, times)
-            return (
-                ctx.make_picker(f'/schedule-add {pos[1]} [HH:MM] "<prompt>"', items)
-                if items
-                else None
-            )
+            return ctx.make_picker(f'{cmd} {pos[1]} [HH:MM] "<prompt>"', items) if items else None
         items = [
             PickerOption(
                 id="hint_prompt",
@@ -168,7 +196,7 @@ def _complete_schedule_add_positional(ctx: ArgCtx) -> PickerModel | None:
                 ],
             ),
         ]
-        return ctx.make_picker(f'/schedule-add {pos[1]} [HH:MM] "<prompt>"', items)
+        return ctx.make_picker(f'{cmd} {pos[1]} [HH:MM] "<prompt>"', items)
     if not ctx.raw_q:
         needs_prompt = (len(pos) == 2) or (
             len(pos) == 3
@@ -188,7 +216,7 @@ def _complete_schedule_add_positional(ctx: ArgCtx) -> PickerModel | None:
                 )
             )
         items.extend(_flag_options_for_command(ctx))
-        title = '/schedule-add ... "<prompt>"' if needs_prompt else "/schedule-add flags"
+        title = f'{cmd} ... "<prompt>"' if needs_prompt else f"{cmd} flags"
         return ctx.make_picker(title, items) if items else None
     return None
 
