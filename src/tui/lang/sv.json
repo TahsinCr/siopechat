@@ -55,6 +55,8 @@
     "toast_chat_rate_limit": "Den här chatten har nått sin gräns — starta en ny (/chat-new eller /chat-temp).",
     "toast_prompt_too_long": "Prompten är för lång — korta ner den eller bifoga texten som en fil.",
     "toast_account_paused": "Kontot är pausat eller kvoten är förbrukad.",
+    "toast_auth_expired": "Sessionen har löpt ut eller autentiseringen misslyckades — kör /auth för att återansluta.",
+    "toast_stream_error": "Strömfel: {error}",
     "toast_update_available": "Uppdatering tillgänglig: v{version} — kör /update",
     "news_card_title": "Nyheter — Ändringslogg (/news)",
     "news_not_found": "Ändringsloggfilen är inte tillgänglig.",

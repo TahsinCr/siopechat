@@ -55,6 +55,8 @@
     "toast_chat_rate_limit": "Obrolan ini mencapai batas — mulai obrolan baru (/chat-new atau /chat-temp).",
     "toast_prompt_too_long": "Prompt terlalu panjang — perpendek atau lampirkan teks sebagai file.",
     "toast_account_paused": "Akun dijeda atau kuota habis.",
+    "toast_auth_expired": "Sesi kedaluwarsa atau autentikasi gagal — jalankan /auth untuk menghubungkan kembali.",
+    "toast_stream_error": "Kesalahan aliran: {error}",
     "toast_update_available": "Pembaruan tersedia: v{version} — jalankan /update",
     "news_card_title": "Yang Baru — Catatan Rilis (/news)",
     "news_not_found": "Berkas catatan perubahan tidak tersedia.",

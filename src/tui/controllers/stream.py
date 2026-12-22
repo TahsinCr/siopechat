@@ -25,22 +25,52 @@ if TYPE_CHECKING:
     from ..app import SiopeApp
 
 
-def format_stream_error(app: SiopeApp, exc: Exception) -> str:
-    """Format stream failures into localized notifications for rate limits and prompt length."""
-    err_name = type(exc).__name__
-    err_code = str(getattr(exc, "code", "") or "").lower()
-    if err_name == "ChatRateLimit" or err_code == "chat_rate_limit":
+def _format_error_code(
+    app: SiopeApp,
+    err_code: str,
+    err_name: str,
+    retry_after: Any,
+    message: Any,
+) -> str:
+    """Resolve a structured stream error into a localized notification string."""
+    code = err_code.lower()
+    if err_name == "ChatRateLimit" or code == "chat_rate_limit":
         return app.lang.t("toast_chat_rate_limit")
-    if err_name in {"RateLimited", "RateLimit"} or err_code == "rate_limited":
-        retry_after = getattr(exc, "retry_after", None)
+    if err_name in {"RateLimited", "RateLimit", "RateLimitedError"} or code == "rate_limited":
         if isinstance(retry_after, (int, float)) and retry_after > 0:
             return app.lang.t("toast_rate_limited_retry", seconds=max(1, int(round(retry_after))))
         return app.lang.t("toast_rate_limited")
-    if err_name == "PromptTooLong" or err_code == "prompt_too_long":
+    if err_name == "PromptTooLong" or code == "prompt_too_long":
         return app.lang.t("toast_prompt_too_long")
-    if err_name == "AccountPaused" or err_code == "account_paused":
+    if err_name == "AccountPaused" or code == "account_paused":
         return app.lang.t("toast_account_paused")
-    return f"Stream error: {exc}"
+    if err_name == "AccountAuthError" or code == "auth_error":
+        return app.lang.t("toast_auth_expired")
+    return app.lang.t("toast_stream_error", error=message)
+
+
+def format_stream_error(app: SiopeApp, exc: Exception) -> str:
+    """Format stream failures into localized notifications."""
+    return _format_error_code(
+        app,
+        str(getattr(exc, "code", "") or ""),
+        type(exc).__name__,
+        getattr(exc, "retry_after", None),
+        exc,
+    )
+
+
+def format_stream_error_update(app: SiopeApp, upd: StreamUpdate) -> str:
+    """Format a backend `StreamUpdate` error/limit event into a localized notification."""
+    meta = upd.metadata or {}
+    err_code = str(meta.get("error_code") or "")
+    if not err_code:
+        if upd.kind == "rate_limited":
+            err_code = "rate_limited"
+        elif upd.kind == "account_paused":
+            err_code = "account_paused"
+    message = upd.error or upd.text or err_code or "unknown"
+    return _format_error_code(app, err_code, "", meta.get("retry_after"), message)
 
 
 class StreamController:
@@ -351,17 +381,20 @@ class StreamController:
                     target.pending_live_thinking += f"{prefix}{line}\n"
                     immediate = True
             elif upd.kind == "rate_limited":
-                retry_after = upd.metadata.get("retry_after") if upd.metadata else None
-                if isinstance(retry_after, (int, float)) and retry_after > 0:
-                    app.notify_toast(
-                        app.lang.t(
-                            "toast_rate_limited_retry", seconds=max(1, int(round(retry_after)))
-                        )
-                    )
-                else:
-                    app.notify_toast(app.lang.t("toast_rate_limited"))
+                target.streaming = False
+                target.clear_live_stream()
+                app.notify_toast(format_stream_error_update(app, upd))
+                immediate = True
             elif upd.kind == "account_paused":
-                app.notify_toast(app.lang.t("toast_account_paused"))
+                target.streaming = False
+                target.clear_live_stream()
+                app.notify_toast(format_stream_error_update(app, upd))
+                immediate = True
+            elif upd.kind == "error":
+                target.streaming = False
+                target.clear_live_stream()
+                app.notify_toast(format_stream_error_update(app, upd))
+                immediate = True
             elif upd.kind == "research_plan" and upd.research:
                 app.notify_toast(
                     f"Research plan ready: {upd.research.plan_title or ''} (run /research-start)"

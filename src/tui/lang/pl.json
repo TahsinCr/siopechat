@@ -55,6 +55,8 @@
     "toast_chat_rate_limit": "Ten czat osiągnął limit — rozpocznij nowy (/chat-new lub /chat-temp).",
     "toast_prompt_too_long": "Prompt jest za długi — skróć go lub dołącz tekst jako plik.",
     "toast_account_paused": "Konto wstrzymane lub limit wyczerpany.",
+    "toast_auth_expired": "Sesja wygasła lub uwierzytelnianie nie powiodło się — uruchom /auth, aby połączyć ponownie.",
+    "toast_stream_error": "Błąd strumienia: {error}",
     "toast_update_available": "Dostępna aktualizacja: v{version} — uruchom /update",
     "news_card_title": "Co nowego — Lista zmian (/news)",
     "news_not_found": "Plik listy zmian jest niedostępny.",

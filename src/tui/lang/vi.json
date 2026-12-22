@@ -55,6 +55,8 @@
     "toast_chat_rate_limit": "Cuộc trò chuyện này đã đạt giới hạn — hãy tạo cuộc trò chuyện mới (/chat-new hoặc /chat-temp).",
     "toast_prompt_too_long": "Nội dung quá dài — hãy rút gọn hoặc đính kèm văn bản dưới dạng tệp.",
     "toast_account_paused": "Tài khoản đang tạm dừng hoặc đã hết hạn mức.",
+    "toast_auth_expired": "Phiên đã hết hạn hoặc xác thực thất bại — chạy /auth để kết nối lại.",
+    "toast_stream_error": "Lỗi luồng: {error}",
     "toast_update_available": "Có bản cập nhật mới: v{version} — chạy /update",
     "news_card_title": "Có gì mới — Nhật ký thay đổi (/news)",
     "news_not_found": "Không tìm thấy tệp nhật ký thay đổi.",

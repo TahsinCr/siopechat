@@ -55,6 +55,8 @@
     "toast_chat_rate_limit": "此對話已達訊息上限 — 請開啟新對話（/chat-new 或 /chat-temp）。",
     "toast_prompt_too_long": "提示詞過長 — 請精簡內容或改以檔案附件傳送。",
     "toast_account_paused": "帳號已暫停或配額已耗盡。",
+    "toast_auth_expired": "工作階段已過期或驗證失敗 — 請執行 /auth 重新連線。",
+    "toast_stream_error": "串流錯誤：{error}",
     "toast_update_available": "有可用更新：v{version} — 請執行 /update",
     "news_card_title": "更新日誌 — What's New (/news)",
     "news_not_found": "找不到更新日誌檔案。",

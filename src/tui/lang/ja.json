@@ -55,6 +55,8 @@
     "toast_chat_rate_limit": "このチャットの上限に達しました — 新しいチャットを開始してください（/chat-new または /chat-temp）。",
     "toast_prompt_too_long": "プロンプトが長すぎます — 短くするかファイルとして添付してください。",
     "toast_account_paused": "アカウントが一時停止中または利用枠を超過しました。",
+    "toast_auth_expired": "セッションの有効期限が切れたか認証に失敗しました — /auth を実行して再接続してください。",
+    "toast_stream_error": "ストリームエラー: {error}",
     "toast_update_available": "新しいバージョンがあります: v{version} — /update を実行してください",
     "news_card_title": "新着情報 — 変更履歴 (/news)",
     "news_not_found": "変更履歴ファイルが見つかりません。",

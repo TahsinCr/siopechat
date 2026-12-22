@@ -55,6 +55,8 @@
     "toast_chat_rate_limit": "Deze chat heeft zijn limiet bereikt — start een nieuwe (/chat-new of /chat-temp).",
     "toast_prompt_too_long": "Prompt is te lang — kort de tekst in of voeg hem toe als bestand.",
     "toast_account_paused": "Account gepauzeerd of quotum bereikt.",
+    "toast_auth_expired": "Sessie verlopen of authenticatie mislukt — voer /auth uit om opnieuw verbinding te maken.",
+    "toast_stream_error": "Streamfout: {error}",
     "toast_update_available": "Update beschikbaar: v{version} — voer /update uit",
     "news_card_title": "Wat is er nieuw — Wijzigingslogboek (/news)",
     "news_not_found": "Het changelogbestand is niet beschikbaar.",

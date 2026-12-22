@@ -55,6 +55,8 @@
     "toast_chat_rate_limit": "Este chat atingiu o limite — abra um novo chat (/chat-new ou /chat-temp).",
     "toast_prompt_too_long": "Prompt longo demais — encurte o texto ou envie como arquivo anexo.",
     "toast_account_paused": "Conta pausada ou cota excedida.",
+    "toast_auth_expired": "A sessão expirou ou a autenticação falhou — execute /auth para reconectar.",
+    "toast_stream_error": "Erro de fluxo: {error}",
     "toast_update_available": "Atualização disponível: v{version} — execute /update",
     "news_card_title": "Novidades — Histórico de alterações (/news)",
     "news_not_found": "O arquivo do histórico de alterações está indisponível.",

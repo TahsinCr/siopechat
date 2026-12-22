@@ -8,6 +8,11 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+### Fixed
+
+- Handled `StreamUpdate` events with `kind` `"error"`, `"rate_limited"`, and `"account_paused"` in `StreamController._on_update` (`src/tui/controllers/stream.py`), clearing `pane.streaming` and showing a localized toast notification instead of silently stalling.
+- Added localized `toast_auth_expired` and `toast_stream_error` messages under `ui` across all 24 language packs (`src/tui/lang/*.json`), removed the hardcoded `"Stream error: ..."` fallback, and added regression test `test_stream_update_error_events_show_localized_toast_and_clear_streaming` (`tests/test_audit_regressions.py`).
+
 ## [2.5.3] - 2026-12-20
 
 ### Added

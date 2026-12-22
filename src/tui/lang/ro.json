@@ -55,6 +55,8 @@
     "toast_chat_rate_limit": "Această conversație și-a atins limita — începe una nouă (/chat-new sau /chat-temp).",
     "toast_prompt_too_long": "Promptul este prea lung — scurtează-l sau atașează textul ca fișier.",
     "toast_account_paused": "Cont suspendat temporar sau cotă epuizată.",
+    "toast_auth_expired": "Sesiunea a expirat sau autentificarea a eșuat — rulează /auth pentru a te reconecta.",
+    "toast_stream_error": "Eroare de flux: {error}",
     "toast_update_available": "Actualizare disponibilă: v{version} — rulează /update",
     "news_card_title": "Noutăți — Jurnal de modificări (/news)",
     "news_not_found": "Fișierul jurnalului de modificări nu este disponibil.",

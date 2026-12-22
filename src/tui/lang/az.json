@@ -55,6 +55,8 @@
     "toast_chat_rate_limit": "Bu söhbət limitinə çatdı — yeni söhbət açın (/chat-new və ya /chat-temp).",
     "toast_prompt_too_long": "Sorğu çox uzundur — mətni qısaldın və ya fayl kimi əlavə edin.",
     "toast_account_paused": "Hesab dayandırılıb və ya kvota bitib.",
+    "toast_auth_expired": "Sessiyanın vaxtı bitib və ya doğrulama uğursuz oldu — yenidən qoşulmaq üçün /auth işlədin.",
+    "toast_stream_error": "Axın xətası: {error}",
     "toast_update_available": "Yeni versiya mövcuddur: v{version} — /update icra edin",
     "news_card_title": "Yeniliklər — Dəyişiklik Jurnalı (/news)",
     "news_not_found": "Dəyişiklik jurnalı faylı əlçatan deyil.",

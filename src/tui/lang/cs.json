@@ -55,6 +55,8 @@
     "toast_chat_rate_limit": "Tento chat dosáhl limitu — založte nový (/chat-new nebo /chat-temp).",
     "toast_prompt_too_long": "Prompt je příliš dlouhý — zkraťte ho nebo přiložte text jako soubor.",
     "toast_account_paused": "Účet je pozastaven nebo byla vyčerpána kvóta.",
+    "toast_auth_expired": "Relace vypršela nebo ověření selhalo — pro opětovné připojení spusťte /auth.",
+    "toast_stream_error": "Chyba proudu: {error}",
     "toast_update_available": "Je k dispozici aktualizace: v{version} — spusťte /update",
     "news_card_title": "Novinky — Seznam změn (/news)",
     "news_not_found": "Soubor se seznamem změn není k dispozici.",

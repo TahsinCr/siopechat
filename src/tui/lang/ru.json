@@ -55,6 +55,8 @@
     "toast_chat_rate_limit": "Достигнут лимит чата — создайте новый чат (/chat-new или /chat-temp).",
     "toast_prompt_too_long": "Запрос слишком длинный — сократите текст или прикрепите файл.",
     "toast_account_paused": "Аккаунт приостановлен или исчерпана квота.",
+    "toast_auth_expired": "Сессия истекла или ошибка аутентификации — выполните /auth для повторного подключения.",
+    "toast_stream_error": "Ошибка потока: {error}",
     "toast_update_available": "Доступно обновление: v{version} — выполните /update",
     "news_card_title": "Что нового — Журнал изменений (/news)",
     "news_not_found": "Файл журнала изменений недоступен.",

@@ -780,6 +780,109 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn(expected_chat, format_stream_error(app, ChatRateLimit("hit")))
             self.assertIn(expected_prompt, format_stream_error(app, PromptTooLong("long")))
 
+    def test_stream_update_error_events_show_localized_toast_and_clear_streaming(self) -> None:
+        import json
+        from pathlib import Path
+        from types import SimpleNamespace
+
+        from siopechat_backend import StreamUpdate
+
+        from tui.controllers.stream import StreamController, format_stream_error, format_stream_error_update
+        from tui.lang import load_language
+        from tui.state import PaneState, StreamManager
+
+        class AccountAuthError(Exception):
+            pass
+
+        lang_dir = Path(__file__).resolve().parents[1] / "src" / "tui" / "lang"
+        locales = sorted(lang_dir.glob("*.json"))
+        self.assertGreaterEqual(len(locales), 24)
+        for p in locales:
+            data = json.loads(p.read_text(encoding="utf-8"))
+            ui = data.get("ui", {})
+            self.assertTrue(ui.get("toast_auth_expired"), f"missing ui.toast_auth_expired in {p.name}")
+            self.assertIn("{error}", ui.get("toast_stream_error", ""), f"missing placeholder in {p.name}")
+
+        app_tr = SimpleNamespace(lang=load_language("tr"))
+        self.assertIn("/auth", format_stream_error(app_tr, AccountAuthError("expired")))
+        self.assertIn("Akış hatası: boom", format_stream_error(app_tr, RuntimeError("boom")))
+        self.assertIn(
+            "/auth",
+            format_stream_error_update(
+                app_tr,
+                StreamUpdate(kind="error", chat_id="c1", error="SNlM0e missing", metadata={"error_code": "auth_error"}),
+            ),
+        )
+        self.assertIn(
+            "/chat-new",
+            format_stream_error_update(
+                app_tr,
+                StreamUpdate(kind="rate_limited", chat_id="c1", metadata={"error_code": "chat_rate_limit"}),
+            ),
+        )
+        self.assertIn(
+            "15",
+            format_stream_error_update(
+                app_tr,
+                StreamUpdate(kind="rate_limited", chat_id="c1", metadata={"retry_after": 15.0}),
+            ),
+        )
+        self.assertIn(
+            "Akış hatası: boom",
+            format_stream_error_update(
+                app_tr,
+                StreamUpdate(kind="error", chat_id="c1", error="boom", metadata={"error_code": "backend_error"}),
+            ),
+        )
+
+        toasts: list[str] = []
+        pane = PaneState(pane_id="p1", created_seq=1, chat_id="c1")
+        streams = StreamManager()
+
+        class _FakeApp:
+            lang = load_language("tr")
+
+            def __init__(self) -> None:
+                self.workspace = SimpleNamespace(panes={"p1": pane})
+                self.streams = streams
+                self.backend = SimpleNamespace(chats=SimpleNamespace(sync_chat=self._noop, evict=self._noop))
+
+            async def _noop(self, *_a, **_kw) -> None:
+                return None
+
+            def _pane_for_chat(self, cid: str):
+                return pane if pane.chat_id == cid else None
+
+            def notify_toast(self, msg: str) -> None:
+                toasts.append(msg)
+
+            def sync_ui(self, **_kw) -> None:
+                return None
+
+            def _spawn_bg(self, coro) -> None:
+                coro.close()
+
+        async def _run() -> None:
+            ctrl = StreamController(_FakeApp())
+
+            async def _err_gen():
+                yield StreamUpdate(
+                    kind="error",
+                    chat_id="c1",
+                    error="Gemini session expired",
+                    metadata={"error_code": "auth_error"},
+                )
+
+            ctrl.start_turn_stream(pane, _err_gen)
+            await asyncio.sleep(0.05)
+            await streams.cancel_all()
+
+        import asyncio
+
+        asyncio.run(_run())
+        self.assertFalse(pane.streaming)
+        self.assertTrue(toasts and "/auth" in toasts[0], f"unexpected toasts: {toasts}")
+
     def test_shortcut_manager_migrates_legacy_aliases_and_prunes_unknown_actions(self) -> None:
         from tui.shortcuts import ShortcutManager
 

@@ -55,6 +55,8 @@
     "toast_chat_rate_limit": "This chat reached its limit — start a new chat (/chat-new or /chat-temp).",
     "toast_prompt_too_long": "Prompt is too long — shorten it or attach text as a file.",
     "toast_account_paused": "Account paused or quota exceeded.",
+    "toast_auth_expired": "Session expired or authentication failed — run /auth to reconnect.",
+    "toast_stream_error": "Stream error: {error}",
     "toast_update_available": "Update available: v{version} — run /update",
     "news_card_title": "What's New — Changelog (/news)",
     "news_not_found": "Changelog file is unavailable.",

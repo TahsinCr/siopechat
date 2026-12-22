@@ -55,6 +55,8 @@
     "toast_chat_rate_limit": "Ez a csevegés elérte a korlátját — indíts újat (/chat-new vagy /chat-temp).",
     "toast_prompt_too_long": "A prompt túl hosszú — rövidítsd le, vagy csatold fájlként a szöveget.",
     "toast_account_paused": "A fiók szünetel vagy elfogyott a kvóta.",
+    "toast_auth_expired": "A munkamenet lejárt vagy a hitelesítés sikertelen — futtasd az /auth parancsot az újracsatlakozáshoz.",
+    "toast_stream_error": "Adatfolyam-hiba: {error}",
     "toast_update_available": "Új verzió érhető el: v{version} — futtasd az /update parancsot",
     "news_card_title": "Újdonságok — Változásnapló (/news)",
     "news_not_found": "A változásnapló fájl nem érhető el.",

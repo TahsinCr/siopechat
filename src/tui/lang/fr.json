@@ -55,6 +55,8 @@
     "toast_chat_rate_limit": "Ce chat a atteint sa limite — ouvrez un nouveau chat (/chat-new ou /chat-temp).",
     "toast_prompt_too_long": "Prompt trop long — raccourcissez-le ou joignez-le en fichier.",
     "toast_account_paused": "Compte en pause ou quota dépassé.",
+    "toast_auth_expired": "Session expirée ou authentification échouée — exécutez /auth pour vous reconnecter.",
+    "toast_stream_error": "Erreur de flux : {error}",
     "toast_update_available": "Mise à jour disponible : v{version} — lancez /update",
     "news_card_title": "Nouveautés — Journal des modifications (/news)",
     "news_not_found": "Le fichier du journal des modifications est indisponible.",

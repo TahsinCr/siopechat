@@ -55,6 +55,8 @@
     "toast_chat_rate_limit": "Tämä keskustelu saavutti rajansa — aloita uusi (/chat-new tai /chat-temp).",
     "toast_prompt_too_long": "Kehote on liian pitkä — lyhennä sitä tai liitä teksti tiedostona.",
     "toast_account_paused": "Tili on keskeytetty tai kiintiö täyttynyt.",
+    "toast_auth_expired": "Istunto vanhentui tai todennus epäonnistui — suorita /auth yhdistääksesi uudelleen.",
+    "toast_stream_error": "Striimivirhe: {error}",
     "toast_update_available": "Päivitys saatavilla: v{version} — aja /update",
     "news_card_title": "Uutuudet — Muutosloki (/news)",
     "news_not_found": "Muutoslokitiedostoa ei löydy.",

@@ -55,6 +55,8 @@
     "toast_chat_rate_limit": "Bu söhbet çägine ýetdi — täze söhbet açyň (/chat-new ýa-da /chat-temp).",
     "toast_prompt_too_long": "Sorag örän uzyn — teksti gysgaldyň ýa-da faýl hökmünde goşuň.",
     "toast_account_paused": "Hasap wagtlaýyn togtadyldy ýa-da kwota gutardy.",
+    "toast_auth_expired": "Sessiýanyň möhleti gutardy ýa-da tassyklama şowsuz boldy — täzeden birikmek üçin /auth işlediň.",
+    "toast_stream_error": "Akym ýalňyşlygy: {error}",
     "toast_update_available": "Täze wersiýa bar: v{version} — /update işlediň",
     "news_card_title": "Täzelikler — Üýtgeşmeler Ýazgysy (/news)",
     "news_not_found": "Üýtgeşmeler ýazgysy faýly elýeterli däl.",

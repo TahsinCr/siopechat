@@ -55,6 +55,8 @@
     "toast_chat_rate_limit": "Dieser Chat hat sein Limit erreicht — neuen Chat starten (/chat-new oder /chat-temp).",
     "toast_prompt_too_long": "Prompt ist zu lang — kürzen oder als Datei anhängen.",
     "toast_account_paused": "Konto pausiert oder Kontingent erschöpft.",
+    "toast_auth_expired": "Sitzung abgelaufen oder Authentifizierung fehlgeschlagen — führen Sie /auth aus, um sich erneut zu verbinden.",
+    "toast_stream_error": "Stream-Fehler: {error}",
     "toast_update_available": "Update verfügbar: v{version} — /update ausführen",
     "news_card_title": "Neuigkeiten — Änderungsprotokoll (/news)",
     "news_not_found": "Änderungsprotokoll-Datei ist nicht verfügbar.",
