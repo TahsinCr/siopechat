@@ -15,7 +15,6 @@ from typing import Any
 
 from siopechat_backend import (
     AccountInfo,
-    AgentRunRecord,
     AppPaths,
     AppSettings,
     ArtifactRecord,
@@ -42,7 +41,6 @@ from siopechat_backend import (
     PartRecord,
     ProjectAttachmentRecord,
     ProjectRecord,
-    QuotaRecord,
     RawCookie,
     ResearchRecord,
     ScheduleRecord,
@@ -1803,16 +1801,6 @@ class FakeSiopeBackend:
     async def set_autostart(self, enabled: bool) -> dict[str, Any]:
         self.autostart_enabled = bool(enabled)
         return {"enabled": self.autostart_enabled}
-
-    async def quotas(self, account_key: str | None = None) -> tuple[QuotaRecord, ...]:
-        del account_key
-        return ()
-
-    async def agent_runs(
-        self, account_key: str | None = None, *, limit: int = 50
-    ) -> tuple[AgentRunRecord, ...]:
-        del account_key, limit
-        return ()
 
     async def subscribe_events(self) -> None:
         return None

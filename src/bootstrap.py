@@ -21,17 +21,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--root", default=None, help="Override SiopeChat config/data root directory"
     )
-    parser.add_argument(
-        "--prepare-accounts",
-        action="store_true",
-        help="Eagerly open enabled accounts on startup",
-    )
     return parser
 
 
-async def run_tui(root: str | None = None, *, prepare_accounts: bool = False) -> int:
+async def run_tui(root: str | None = None) -> int:
     """Open SiopeBackend v2 daemon connection cleanly and run the Textual application."""
-    del prepare_accounts
     paths = AppPaths.resolve(root)
     migrate_tui_config_once(paths.config_dir)
     app_ref: dict[str, SiopeApp] = {}
@@ -68,7 +62,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Sync wrapper entry point for `siopechat` script and `python -m src`."""
     args = build_parser().parse_args(list(argv) if argv is not None else None)
     root = args.root or os.environ.get("SIOPECHAT_HOME")
-    return asyncio.run(run_tui(root=root, prepare_accounts=args.prepare_accounts))
+    return asyncio.run(run_tui(root=root))
 
 
 if __name__ == "__main__":

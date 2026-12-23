@@ -1,4 +1,3 @@
 include LICENSE README.md README-TR.md README-RU.md CHANGELOG.md
 include siopechat.py siopechat.sh siopechat.bat siopechat.ps1
 prune tests
-exclude config.json MEMORY.md
