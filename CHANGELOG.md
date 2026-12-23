@@ -14,6 +14,8 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 - Added localized `toast_auth_expired` and `toast_stream_error` messages under `ui` across all 24 language packs (`src/tui/lang/*.json`), removed the hardcoded `"Stream error: ..."` fallback, and added regression test `test_stream_update_error_events_show_localized_toast_and_clear_streaming` (`tests/test_audit_regressions.py`).
 - Deduplicated `(ordinal, role)` entries in `StreamController.merge_completed_message` for temporary chats as well as persistent chats (`src/tui/controllers/stream.py`, covered by `test_temp_chat_merge_deduplicates_matching_ordinal_and_role` in `tests/test_audit_regressions.py`).
 - Removed dead `--prepare-accounts` CLI flag (`src/bootstrap.py`) and obsolete `MANIFEST.in` excludes, added defensive `ev.data` fallback for `account_key`/`chat_id` in `SessionController.handle_backend_event`, and added `tests/test_real_daemon_integration.py` covering the real `siopechat-daemon --mock` binary end-to-end.
+- Coalesced buffered `pre_roll` audio chunks into a single IPC `send()` call in `flush_pre_roll()` (`src/tui/audio/controller.py`), preventing audio metering and live dictation from stalling after handshake.
+- Localized all `/schedule` card strings (heading, default missed policy, empty state, state badges, field labels, temporary chat label, close hint, and error toast) across all 24 language packs (`src/tui/commands/handlers/schedule.py`, `src/tui/lang/*.json`), and translated `toast_schedule_missed_set` in `src/tui/lang/zh.json`.
 
 ## [2.5.3] - 2026-12-20
 
