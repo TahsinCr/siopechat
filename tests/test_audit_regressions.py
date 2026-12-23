@@ -973,6 +973,36 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(app.composer.text, "alpha\nbeta")
                         self.assertTrue(app.composer.has_focus)
 
+    async def test_temp_chat_merge_deduplicates_matching_ordinal_and_role(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            async with open_fake_backend(tmp) as backend:
+                app = SiopeApp(backend=backend)
+                with patch.object(app, "_startup_catalogs_and_sync", new_callable=AsyncMock):
+                    async with app.run_test(size=(100, 30)) as pilot:
+                        await pilot.pause(0.05)
+                        pane = app.workspace.focused
+                        pane.temporary = True
+                        pane.messages.clear()
+
+                        first = MessageRecord(
+                            id="gen-uuid-1",
+                            chat_id="tmp-1",
+                            ordinal=1,
+                            role="assistant",
+                            text="Selam!",
+                        )
+                        second = MessageRecord(
+                            id="r_1:model",
+                            chat_id="tmp-1",
+                            ordinal=1,
+                            role="assistant",
+                            text="Selam!",
+                        )
+                        app.stream.merge_completed_message(pane, first)
+                        app.stream.merge_completed_message(pane, second)
+                        self.assertEqual(len(pane.messages), 1)
+                        self.assertEqual(pane.messages[0].id, "r_1:model")
+
 
 if __name__ == "__main__":
     unittest.main()

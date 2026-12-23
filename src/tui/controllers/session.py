@@ -244,7 +244,10 @@ class SessionController:
         app = self.app
         ev = getattr(envelope, "event", envelope)
         etype = getattr(ev, "event_type", "")
-        acc_key = getattr(ev, "account_key", None)
+        data = getattr(ev, "data", {}) or {}
+        acc_key = getattr(ev, "account_key", None) or (
+            data.get("account_key") if isinstance(data, dict) else None
+        )
 
         if etype == EventNames.MODELS_REFRESHED and acc_key:
             with contextlib.suppress(Exception):
@@ -288,7 +291,9 @@ class SessionController:
                 if app.picker.model is not None and app.picker.model.mode == "ac_arg":
                     await app.pickers.refresh_open_ac_picker()
             data = getattr(ev, "data", {}) or {}
-            cid = getattr(ev, "chat_id", None)
+            cid = getattr(ev, "chat_id", None) or (
+                data.get("chat_id") if isinstance(data, dict) else None
+            )
             rebound_from = data.get("rebound_from") if isinstance(data, dict) else None
             if cid and isinstance(rebound_from, str):
                 rebound_pane = app._pane_for_chat(rebound_from)

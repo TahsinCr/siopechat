@@ -492,7 +492,7 @@ class StreamController:
             if existing.id == msg.id:
                 pane.messages[i] = msg
                 return
-            if not pane.temporary and existing.ordinal == msg.ordinal and existing.role == msg.role:
+            if existing.ordinal == msg.ordinal and existing.role == msg.role:
                 pane.messages[i] = msg
                 return
             if not pane.temporary and existing.ordinal <= msg.ordinal:
