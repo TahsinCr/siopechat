@@ -301,10 +301,11 @@ class VoiceController:
         session_ready = False
 
         async def flush_pre_roll() -> None:
-            if active_session is None:
+            if active_session is None or not pre_roll:
                 return
-            while pre_roll:
-                await active_session.send(pre_roll.popleft())
+            combined = b"".join(pre_roll)
+            pre_roll.clear()
+            await active_session.send(combined)
 
         try:
             async for chunk in capture.chunks():
