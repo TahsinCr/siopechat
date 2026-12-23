@@ -203,7 +203,23 @@
     "flag_desc_tc": "每次執行使用臨時對話",
     "toast_schedule_created_chat": "已建立排程：{name}（對話：{chat}）",
     "toast_schedule_created_new": "已建立排程：{name}（新對話）",
-    "toast_schedule_created_temp": "已建立排程：{name}（臨時對話）"
+    "toast_schedule_created_temp": "已建立排程：{name}（臨時對話）",
+    "schedule_card_heading": "排程任務",
+    "schedule_default_missed": "預設錯過任務原則",
+    "schedule_empty": "尚未設定任何排程任務。使用 `/schedule-add` 建立一個。",
+    "schedule_state_active": "執行中",
+    "schedule_state_paused": "已暫停",
+    "schedule_label_schedule": "排程",
+    "schedule_label_next_run": "下次執行",
+    "schedule_label_missed_policy": "錯過原則",
+    "schedule_label_account": "帳號",
+    "schedule_label_model": "模型",
+    "schedule_label_chat": "對話",
+    "schedule_label_temporary": "暫時",
+    "schedule_label_prompt": "提示詞",
+    "schedule_label_last_status": "上次狀態",
+    "schedule_close_hint": "再次執行 `/schedule` 或按 `Esc` 關閉。",
+    "toast_schedule_error": "排程任務錯誤：{error}"
   },
   "commands": {
     "help": {

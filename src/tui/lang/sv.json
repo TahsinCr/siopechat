@@ -203,7 +203,23 @@
     "flag_desc_tc": "tillfällig chatt för varje körning",
     "toast_schedule_created_chat": "Schema skapat: {name} (chatt: {chat})",
     "toast_schedule_created_new": "Schema skapat: {name} (ny chatt)",
-    "toast_schedule_created_temp": "Schema skapat: {name} (tillfällig chatt)"
+    "toast_schedule_created_temp": "Schema skapat: {name} (tillfällig chatt)",
+    "schedule_card_heading": "Scheman",
+    "schedule_default_missed": "Standardpolicy för missade körningar",
+    "schedule_empty": "Inga scheman konfigurerade än. Använd `/schedule-add` för att skapa ett.",
+    "schedule_state_active": "aktiv",
+    "schedule_state_paused": "pausad",
+    "schedule_label_schedule": "Schema",
+    "schedule_label_next_run": "Nästa körning",
+    "schedule_label_missed_policy": "Missad-policy",
+    "schedule_label_account": "Konto",
+    "schedule_label_model": "Modell",
+    "schedule_label_chat": "Chatt",
+    "schedule_label_temporary": "tillfällig",
+    "schedule_label_prompt": "Prompt",
+    "schedule_label_last_status": "Senaste status",
+    "schedule_close_hint": "Kör `/schedule` igen eller tryck på `Esc` för att stänga.",
+    "toast_schedule_error": "Schemafel: {error}"
   },
   "commands": {
     "help": {

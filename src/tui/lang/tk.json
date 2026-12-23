@@ -203,7 +203,23 @@
     "flag_desc_tc": "her iş üçin wagtlaýyn söhbet",
     "toast_schedule_created_chat": "Meýilnama döredildi: {name} (söhbet: {chat})",
     "toast_schedule_created_new": "Meýilnama döredildi: {name} (täze söhbet)",
-    "toast_schedule_created_temp": "Meýilnama döredildi: {name} (wagtlaýyn söhbet)"
+    "toast_schedule_created_temp": "Meýilnama döredildi: {name} (wagtlaýyn söhbet)",
+    "schedule_card_heading": "Meýilnamalar",
+    "schedule_default_missed": "Sypdyrylan işler üçin başlangyç syýasat",
+    "schedule_empty": "Entek meýilnama düzülmändir. Döretmek üçin `/schedule-add` ulanyň.",
+    "schedule_state_active": "işjeň",
+    "schedule_state_paused": "säginilen",
+    "schedule_label_schedule": "Meýilnama",
+    "schedule_label_next_run": "Indiki iş",
+    "schedule_label_missed_policy": "Sypdyrylan syýasat",
+    "schedule_label_account": "Hasap",
+    "schedule_label_model": "Model",
+    "schedule_label_chat": "Söhbet",
+    "schedule_label_temporary": "wagtlaýyn",
+    "schedule_label_prompt": "Prompt",
+    "schedule_label_last_status": "Soňky ýagdaý",
+    "schedule_close_hint": "Ýapmak üçin `/schedule` ýene işlediň ýa-da `Esc` basyň.",
+    "toast_schedule_error": "Meýilnama ýalňyşlygy: {error}"
   },
   "commands": {
     "help": {

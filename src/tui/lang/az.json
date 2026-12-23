@@ -203,7 +203,23 @@
     "flag_desc_tc": "hər iş üçün müvəqqəti söhbət",
     "toast_schedule_created_chat": "Zamanlayıcı yaradıldı: {name} (söhbət: {chat})",
     "toast_schedule_created_new": "Zamanlayıcı yaradıldı: {name} (yeni söhbət)",
-    "toast_schedule_created_temp": "Zamanlayıcı yaradıldı: {name} (müvəqqəti söhbət)"
+    "toast_schedule_created_temp": "Zamanlayıcı yaradıldı: {name} (müvəqqəti söhbət)",
+    "schedule_card_heading": "Planlayıcılar",
+    "schedule_default_missed": "Standart buraxılmış iş siyasəti",
+    "schedule_empty": "Hələ heç bir planlayıcı qurulmayıb. Yaratmaq üçün `/schedule-add` istifadə edin.",
+    "schedule_state_active": "aktiv",
+    "schedule_state_paused": "dayandırılıb",
+    "schedule_label_schedule": "Plan",
+    "schedule_label_next_run": "Növbəti icra",
+    "schedule_label_missed_policy": "Buraxılmış siyasət",
+    "schedule_label_account": "Hesab",
+    "schedule_label_model": "Model",
+    "schedule_label_chat": "Söhbət",
+    "schedule_label_temporary": "müvəqqəti",
+    "schedule_label_prompt": "Prompt",
+    "schedule_label_last_status": "Son vəziyyət",
+    "schedule_close_hint": "Bağlamaq üçün `/schedule` əmrini yenidən işlədin və ya `Esc` basın.",
+    "toast_schedule_error": "Planlayıcı xətası: {error}"
   },
   "commands": {
     "help": {

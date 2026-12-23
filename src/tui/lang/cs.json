@@ -203,7 +203,23 @@
     "flag_desc_tc": "dočasný chat pro každé spuštění",
     "toast_schedule_created_chat": "Plán vytvořen: {name} (chat: {chat})",
     "toast_schedule_created_new": "Plán vytvořen: {name} (nový chat)",
-    "toast_schedule_created_temp": "Plán vytvořen: {name} (dočasný chat)"
+    "toast_schedule_created_temp": "Plán vytvořen: {name} (dočasný chat)",
+    "schedule_card_heading": "Plány",
+    "schedule_default_missed": "Výchozí politika zmeškaných úloh",
+    "schedule_empty": "Zatím nejsou nastaveny žádné plány. Vytvořte je pomocí `/schedule-add`.",
+    "schedule_state_active": "aktivní",
+    "schedule_state_paused": "pozastaveno",
+    "schedule_label_schedule": "Plán",
+    "schedule_label_next_run": "Další spuštění",
+    "schedule_label_missed_policy": "Politika zmeškání",
+    "schedule_label_account": "Účet",
+    "schedule_label_model": "Model",
+    "schedule_label_chat": "Chat",
+    "schedule_label_temporary": "dočasný",
+    "schedule_label_prompt": "Prompt",
+    "schedule_label_last_status": "Poslední stav",
+    "schedule_close_hint": "Zavřete opětovným spuštěním `/schedule` nebo stisknutím `Esc`.",
+    "toast_schedule_error": "Chyba plánovače: {error}"
   },
   "commands": {
     "help": {

@@ -203,7 +203,23 @@
     "flag_desc_tc": "실행마다 임시 채팅 사용",
     "toast_schedule_created_chat": "일정이 생성되었습니다: {name} (채팅: {chat})",
     "toast_schedule_created_new": "일정이 생성되었습니다: {name} (새 채팅)",
-    "toast_schedule_created_temp": "일정이 생성되었습니다: {name} (임시 채팅)"
+    "toast_schedule_created_temp": "일정이 생성되었습니다: {name} (임시 채팅)",
+    "schedule_card_heading": "예약",
+    "schedule_default_missed": "기본 누락 작업 정책",
+    "schedule_empty": "아직 설정된 예약이 없습니다. `/schedule-add`로 생성하세요.",
+    "schedule_state_active": "활성",
+    "schedule_state_paused": "일시정지",
+    "schedule_label_schedule": "일정",
+    "schedule_label_next_run": "다음 실행",
+    "schedule_label_missed_policy": "누락 정책",
+    "schedule_label_account": "계정",
+    "schedule_label_model": "모델",
+    "schedule_label_chat": "채팅",
+    "schedule_label_temporary": "임시",
+    "schedule_label_prompt": "프롬프트",
+    "schedule_label_last_status": "마지막 상태",
+    "schedule_close_hint": "닫으려면 `/schedule`을 다시 실행하거나 `Esc`를 누르세요.",
+    "toast_schedule_error": "예약 오류: {error}"
   },
   "commands": {
     "help": {

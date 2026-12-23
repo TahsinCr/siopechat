@@ -203,7 +203,23 @@
     "flag_desc_tc": "czat tymczasowy dla każdego uruchomienia",
     "toast_schedule_created_chat": "Utworzono harmonogram: {name} (czat: {chat})",
     "toast_schedule_created_new": "Utworzono harmonogram: {name} (nowy czat)",
-    "toast_schedule_created_temp": "Utworzono harmonogram: {name} (czat tymczasowy)"
+    "toast_schedule_created_temp": "Utworzono harmonogram: {name} (czat tymczasowy)",
+    "schedule_card_heading": "Harmonogramy",
+    "schedule_default_missed": "Domyślna polityka pominiętych zadań",
+    "schedule_empty": "Nie skonfigurowano jeszcze żadnych harmonogramów. Użyj `/schedule-add`, aby dodać.",
+    "schedule_state_active": "aktywny",
+    "schedule_state_paused": "wstrzymany",
+    "schedule_label_schedule": "Harmonogram",
+    "schedule_label_next_run": "Następne uruchomienie",
+    "schedule_label_missed_policy": "Polityka pominięć",
+    "schedule_label_account": "Konto",
+    "schedule_label_model": "Model",
+    "schedule_label_chat": "Czat",
+    "schedule_label_temporary": "tymczasowy",
+    "schedule_label_prompt": "Prompt",
+    "schedule_label_last_status": "Ostatni status",
+    "schedule_close_hint": "Uruchom `/schedule` ponownie lub naciśnij `Esc`, aby zamknąć.",
+    "toast_schedule_error": "Błąd harmonogramu: {error}"
   },
   "commands": {
     "help": {

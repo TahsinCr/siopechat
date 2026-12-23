@@ -203,7 +203,23 @@
     "flag_desc_tc": "cuộc trò chuyện tạm thời cho mỗi lần chạy",
     "toast_schedule_created_chat": "Đã tạo lịch trình: {name} (trò chuyện: {chat})",
     "toast_schedule_created_new": "Đã tạo lịch trình: {name} (trò chuyện mới)",
-    "toast_schedule_created_temp": "Đã tạo lịch trình: {name} (trò chuyện tạm thời)"
+    "toast_schedule_created_temp": "Đã tạo lịch trình: {name} (trò chuyện tạm thời)",
+    "schedule_card_heading": "Lịch trình",
+    "schedule_default_missed": "Chính sách mặc định cho tác vụ bỏ lỡ",
+    "schedule_empty": "Chưa có lịch trình nào được cấu hình. Dùng `/schedule-add` để tạo.",
+    "schedule_state_active": "đang hoạt động",
+    "schedule_state_paused": "tạm dừng",
+    "schedule_label_schedule": "Lịch",
+    "schedule_label_next_run": "Lần chạy tiếp theo",
+    "schedule_label_missed_policy": "Chính sách bỏ lỡ",
+    "schedule_label_account": "Tài khoản",
+    "schedule_label_model": "Mô hình",
+    "schedule_label_chat": "Trò chuyện",
+    "schedule_label_temporary": "tạm thời",
+    "schedule_label_prompt": "Lời nhắc",
+    "schedule_label_last_status": "Trạng thái gần nhất",
+    "schedule_close_hint": "Chạy lại `/schedule` hoặc nhấn `Esc` để đóng.",
+    "toast_schedule_error": "Lỗi lịch trình: {error}"
   },
   "commands": {
     "help": {

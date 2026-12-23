@@ -203,7 +203,23 @@
     "flag_desc_tc": "temporary chat for each run",
     "toast_schedule_created_chat": "Schedule created: {name} (chat: {chat})",
     "toast_schedule_created_new": "Schedule created: {name} (new chat)",
-    "toast_schedule_created_temp": "Schedule created: {name} (temporary chat)"
+    "toast_schedule_created_temp": "Schedule created: {name} (temporary chat)",
+    "schedule_card_heading": "Schedules",
+    "schedule_default_missed": "Default missed policy",
+    "schedule_empty": "No schedules configured yet. Use `/schedule-add` to create one.",
+    "schedule_state_active": "active",
+    "schedule_state_paused": "paused",
+    "schedule_label_schedule": "Schedule",
+    "schedule_label_next_run": "Next run",
+    "schedule_label_missed_policy": "Missed policy",
+    "schedule_label_account": "Account",
+    "schedule_label_model": "Model",
+    "schedule_label_chat": "Chat",
+    "schedule_label_temporary": "temporary",
+    "schedule_label_prompt": "Prompt",
+    "schedule_label_last_status": "Last status",
+    "schedule_close_hint": "Run `/schedule` again or press `Esc` to close.",
+    "toast_schedule_error": "Schedule error: {error}"
   },
   "commands": {
     "help": {

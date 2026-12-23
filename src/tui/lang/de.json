@@ -203,7 +203,23 @@
     "flag_desc_tc": "temporärer Chat für jeden Lauf",
     "toast_schedule_created_chat": "Zeitplan erstellt: {name} (Chat: {chat})",
     "toast_schedule_created_new": "Zeitplan erstellt: {name} (neuer Chat)",
-    "toast_schedule_created_temp": "Zeitplan erstellt: {name} (temporärer Chat)"
+    "toast_schedule_created_temp": "Zeitplan erstellt: {name} (temporärer Chat)",
+    "schedule_card_heading": "Zeitpläne",
+    "schedule_default_missed": "Standardrichtlinie für verpasste Aufgaben",
+    "schedule_empty": "Noch keine Zeitpläne konfiguriert. Verwenden Sie `/schedule-add`, um einen zu erstellen.",
+    "schedule_state_active": "aktiv",
+    "schedule_state_paused": "pausiert",
+    "schedule_label_schedule": "Zeitplan",
+    "schedule_label_next_run": "Nächste Ausführung",
+    "schedule_label_missed_policy": "Verpasst-Richtlinie",
+    "schedule_label_account": "Konto",
+    "schedule_label_model": "Modell",
+    "schedule_label_chat": "Chat",
+    "schedule_label_temporary": "temporär",
+    "schedule_label_prompt": "Prompt",
+    "schedule_label_last_status": "Letzter Status",
+    "schedule_close_hint": "Führen Sie `/schedule` erneut aus oder drücken Sie `Esc` zum Schließen.",
+    "toast_schedule_error": "Zeitplanfehler: {error}"
   },
   "commands": {
     "help": {

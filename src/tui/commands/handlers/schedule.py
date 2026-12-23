@@ -108,32 +108,38 @@ def _find_schedule_by_title_or_id(items: tuple[Any, ...], query: str) -> Any | N
 
 def _format_schedules_card(app: SiopeApp, items: tuple[Any, ...], missed_default: str) -> str:
     fmt = app.date_time_format
-    lines = ["# Schedules", "", f"- **Default missed policy:** `{missed_default}`", ""]
+    t = app.lang.t
+    lines = [
+        f"# {t('schedule_card_heading')}",
+        "",
+        f"- **{t('schedule_default_missed')}:** `{missed_default}`",
+        "",
+    ]
     if not items:
-        lines.append("_No schedules configured yet. Use `/schedule-add` to create one._")
+        lines.append(f"_{t('schedule_empty')}_")
         return "\n".join(lines)
     for s in items:
-        state_badge = "active" if s.enabled else "paused"
+        state_badge = t("schedule_state_active") if s.enabled else t("schedule_state_paused")
         next_str = format_timestamp(s.next_run_at_utc, fmt)
         lines.append(f"## {s.name} (`{state_badge}`)")
         lines.append(f"- **ID:** `{s.id}`")
-        lines.append(f"- **Schedule:** `{s.kind}` · `{s.expr}`")
-        lines.append(f"- **Next run:** `{next_str}`")
-        lines.append(f"- **Missed policy:** `{s.misfire_policy}`")
+        lines.append(f"- **{t('schedule_label_schedule')}:** `{s.kind}` · `{s.expr}`")
+        lines.append(f"- **{t('schedule_label_next_run')}:** `{next_str}`")
+        lines.append(f"- **{t('schedule_label_missed_policy')}:** `{s.misfire_policy}`")
         if s.account_key:
-            lines.append(f"- **Account:** `{s.account_key}`")
+            lines.append(f"- **{t('schedule_label_account')}:** `{s.account_key}`")
         if s.model:
-            lines.append(f"- **Model:** `{s.model}`")
+            lines.append(f"- **{t('schedule_label_model')}:** `{s.model}`")
         if s.chat_id == "__temp__":
-            lines.append("- **Chat:** `temporary`")
+            lines.append(f"- **{t('schedule_label_chat')}:** `{t('schedule_label_temporary')}`")
         elif s.chat_id:
-            lines.append(f"- **Chat:** `{s.chat_id}`")
+            lines.append(f"- **{t('schedule_label_chat')}:** `{s.chat_id}`")
         if s.prompt:
-            lines.append(f"- **Prompt:** {s.prompt}")
+            lines.append(f"- **{t('schedule_label_prompt')}:** {s.prompt}")
         if s.last_status:
-            lines.append(f"- **Last status:** `{s.last_status}`")
+            lines.append(f"- **{t('schedule_label_last_status')}:** `{s.last_status}`")
         lines.append("")
-    lines.append("Run `/schedule` again or press `Esc` to close.")
+    lines.append(t("schedule_close_hint"))
     return "\n".join(lines)
 
 
@@ -146,7 +152,7 @@ async def _h_schedule_list(app: SiopeApp, pane: PaneState, _cmd: str, _args: lis
         items = await app.backend.schedules.list()
         settings = await app.backend.settings.get()
     except Exception as exc:
-        app.notify_toast(f"Schedule error: {exc}")
+        app.notify_toast(app.lang.t("toast_schedule_error", error=str(exc)))
         return
     pane.ephemeral_card = EphemeralCard(
         title=app.lang.t("schedule_card_title"),

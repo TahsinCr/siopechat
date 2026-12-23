@@ -203,7 +203,23 @@
     "flag_desc_tc": "chat temporanea per ogni esecuzione",
     "toast_schedule_created_chat": "Pianificazione creata: {name} (chat: {chat})",
     "toast_schedule_created_new": "Pianificazione creata: {name} (nuova chat)",
-    "toast_schedule_created_temp": "Pianificazione creata: {name} (chat temporanea)"
+    "toast_schedule_created_temp": "Pianificazione creata: {name} (chat temporanea)",
+    "schedule_card_heading": "Pianificazioni",
+    "schedule_default_missed": "Criterio predefinito per esecuzioni mancate",
+    "schedule_empty": "Nessuna pianificazione configurata. Usa `/schedule-add` per crearne una.",
+    "schedule_state_active": "attiva",
+    "schedule_state_paused": "in pausa",
+    "schedule_label_schedule": "Pianificazione",
+    "schedule_label_next_run": "Prossima esecuzione",
+    "schedule_label_missed_policy": "Criterio mancati",
+    "schedule_label_account": "Account",
+    "schedule_label_model": "Modello",
+    "schedule_label_chat": "Chat",
+    "schedule_label_temporary": "temporanea",
+    "schedule_label_prompt": "Prompt",
+    "schedule_label_last_status": "Ultimo stato",
+    "schedule_close_hint": "Esegui di nuovo `/schedule` o premi `Esc` per chiudere.",
+    "toast_schedule_error": "Errore pianificazione: {error}"
   },
   "commands": {
     "help": {

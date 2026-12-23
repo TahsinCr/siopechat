@@ -203,7 +203,23 @@
     "flag_desc_tc": "chat temporal para cada ejecución",
     "toast_schedule_created_chat": "Horario creado: {name} (chat: {chat})",
     "toast_schedule_created_new": "Horario creado: {name} (nuevo chat)",
-    "toast_schedule_created_temp": "Horario creado: {name} (chat temporal)"
+    "toast_schedule_created_temp": "Horario creado: {name} (chat temporal)",
+    "schedule_card_heading": "Programaciones",
+    "schedule_default_missed": "Política predeterminada de omitidas",
+    "schedule_empty": "Aún no hay programaciones configuradas. Usa `/schedule-add` para crear una.",
+    "schedule_state_active": "activa",
+    "schedule_state_paused": "en pausa",
+    "schedule_label_schedule": "Programación",
+    "schedule_label_next_run": "Próxima ejecución",
+    "schedule_label_missed_policy": "Política de omisión",
+    "schedule_label_account": "Cuenta",
+    "schedule_label_model": "Modelo",
+    "schedule_label_chat": "Chat",
+    "schedule_label_temporary": "temporal",
+    "schedule_label_prompt": "Prompt",
+    "schedule_label_last_status": "Último estado",
+    "schedule_close_hint": "Ejecuta `/schedule` de nuevo o pulsa `Esc` para cerrar.",
+    "toast_schedule_error": "Error de programación: {error}"
   },
   "commands": {
     "help": {

@@ -203,7 +203,23 @@
     "flag_desc_tc": "conversa temporária para cada execução",
     "toast_schedule_created_chat": "Agendamento criado: {name} (conversa: {chat})",
     "toast_schedule_created_new": "Agendamento criado: {name} (nova conversa)",
-    "toast_schedule_created_temp": "Agendamento criado: {name} (conversa temporária)"
+    "toast_schedule_created_temp": "Agendamento criado: {name} (conversa temporária)",
+    "schedule_card_heading": "Agendamentos",
+    "schedule_default_missed": "Política padrão para tarefas perdidas",
+    "schedule_empty": "Nenhum agendamento configurado ainda. Use `/schedule-add` para criar um.",
+    "schedule_state_active": "ativo",
+    "schedule_state_paused": "pausado",
+    "schedule_label_schedule": "Agenda",
+    "schedule_label_next_run": "Próxima execução",
+    "schedule_label_missed_policy": "Política de perda",
+    "schedule_label_account": "Conta",
+    "schedule_label_model": "Modelo",
+    "schedule_label_chat": "Chat",
+    "schedule_label_temporary": "temporário",
+    "schedule_label_prompt": "Prompt",
+    "schedule_label_last_status": "Último status",
+    "schedule_close_hint": "Execute `/schedule` novamente ou pressione `Esc` para fechar.",
+    "toast_schedule_error": "Erro de agendamento: {error}"
   },
   "commands": {
     "help": {

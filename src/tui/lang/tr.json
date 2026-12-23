@@ -203,7 +203,23 @@
     "flag_desc_tc": "her çalışma için geçici sohbet",
     "toast_schedule_created_chat": "Zamanlayıcı oluşturuldu: {name} (sohbet: {chat})",
     "toast_schedule_created_new": "Zamanlayıcı oluşturuldu: {name} (yeni sohbet)",
-    "toast_schedule_created_temp": "Zamanlayıcı oluşturuldu: {name} (geçici sohbet)"
+    "toast_schedule_created_temp": "Zamanlayıcı oluşturuldu: {name} (geçici sohbet)",
+    "schedule_card_heading": "Zamanlayıcılar",
+    "schedule_default_missed": "Varsayılan kaçırılan iş politikası",
+    "schedule_empty": "Henüz zamanlayıcı ayarlanmadı. Oluşturmak için `/schedule-add` kullanın.",
+    "schedule_state_active": "aktif",
+    "schedule_state_paused": "duraklatıldı",
+    "schedule_label_schedule": "Zamanlama",
+    "schedule_label_next_run": "Sonraki çalışma",
+    "schedule_label_missed_policy": "Kaçırılan iş politikası",
+    "schedule_label_account": "Hesap",
+    "schedule_label_model": "Model",
+    "schedule_label_chat": "Sohbet",
+    "schedule_label_temporary": "geçici",
+    "schedule_label_prompt": "İstem",
+    "schedule_label_last_status": "Son durum",
+    "schedule_close_hint": "Kapatmak için `/schedule` komutunu tekrar çalıştırın veya `Esc` tuşuna basın.",
+    "toast_schedule_error": "Zamanlayıcı hatası: {error}"
   },
   "commands": {
     "help": {

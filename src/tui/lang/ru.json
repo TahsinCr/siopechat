@@ -203,7 +203,23 @@
     "flag_desc_tc": "временный чат для каждого запуска",
     "toast_schedule_created_chat": "Расписание создано: {name} (чат: {chat})",
     "toast_schedule_created_new": "Расписание создано: {name} (новый чат)",
-    "toast_schedule_created_temp": "Расписание создано: {name} (временный чат)"
+    "toast_schedule_created_temp": "Расписание создано: {name} (временный чат)",
+    "schedule_card_heading": "Расписания",
+    "schedule_default_missed": "Политика по умолчанию для пропущенных",
+    "schedule_empty": "Расписания ещё не настроены. Используйте `/schedule-add`, чтобы создать.",
+    "schedule_state_active": "активно",
+    "schedule_state_paused": "на паузе",
+    "schedule_label_schedule": "Расписание",
+    "schedule_label_next_run": "Следующий запуск",
+    "schedule_label_missed_policy": "Политика пропусков",
+    "schedule_label_account": "Аккаунт",
+    "schedule_label_model": "Модель",
+    "schedule_label_chat": "Чат",
+    "schedule_label_temporary": "временный",
+    "schedule_label_prompt": "Промпт",
+    "schedule_label_last_status": "Последний статус",
+    "schedule_close_hint": "Выполните `/schedule` снова или нажмите `Esc`, чтобы закрыть.",
+    "toast_schedule_error": "Ошибка расписания: {error}"
   },
   "commands": {
     "help": {

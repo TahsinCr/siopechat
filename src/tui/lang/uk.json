@@ -203,7 +203,23 @@
     "flag_desc_tc": "тимчасовий чат для кожного запуску",
     "toast_schedule_created_chat": "Розклад створено: {name} (чат: {chat})",
     "toast_schedule_created_new": "Розклад створено: {name} (новий чат)",
-    "toast_schedule_created_temp": "Розклад створено: {name} (тимчасовий чат)"
+    "toast_schedule_created_temp": "Розклад створено: {name} (тимчасовий чат)",
+    "schedule_card_heading": "Розклади",
+    "schedule_default_missed": "Політика за замовчуванням для пропущених",
+    "schedule_empty": "Розклади ще не налаштовані. Використовуйте `/schedule-add`, щоб створити.",
+    "schedule_state_active": "активно",
+    "schedule_state_paused": "на паузі",
+    "schedule_label_schedule": "Розклад",
+    "schedule_label_next_run": "Наступний запуск",
+    "schedule_label_missed_policy": "Політика пропусків",
+    "schedule_label_account": "Акаунт",
+    "schedule_label_model": "Модель",
+    "schedule_label_chat": "Чат",
+    "schedule_label_temporary": "тимчасовий",
+    "schedule_label_prompt": "Промпт",
+    "schedule_label_last_status": "Останній статус",
+    "schedule_close_hint": "Виконайте `/schedule` знову або натисніть `Esc`, щоб закрити.",
+    "toast_schedule_error": "Помилка розкладу: {error}"
   },
   "commands": {
     "help": {

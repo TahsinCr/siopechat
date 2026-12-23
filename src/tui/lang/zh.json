@@ -170,7 +170,7 @@
     "toast_schedule_updated": "Schedule updated: {name}",
     "toast_schedule_deleted": "Schedule deleted: {name}",
     "toast_schedule_not_found": "Schedule not found: {name}",
-    "toast_schedule_missed_set": "Default missed policy: {value}",
+    "toast_schedule_missed_set": "默认错过任务策略：{value}",
     "schedule_add_usage": "Usage: /schedule-add \"<title>\" <daily 03:00 | 30m | YYYY-MM-DD HH:MM> \"<prompt>\"",
     "schedule_edit_usage": "Usage: /schedule-edit \"<title>\" [-t:daily] [-w:03:00] [-pr:\"...\"]",
     "toast_datetime_set": "Date/time format: {fmt}",
@@ -203,7 +203,23 @@
     "flag_desc_tc": "每次运行使用临时对话",
     "toast_schedule_created_chat": "已创建定时任务：{name}（对话：{chat}）",
     "toast_schedule_created_new": "已创建定时任务：{name}（新对话）",
-    "toast_schedule_created_temp": "已创建定时任务：{name}（临时对话）"
+    "toast_schedule_created_temp": "已创建定时任务：{name}（临时对话）",
+    "schedule_card_heading": "定时任务",
+    "schedule_default_missed": "默认错过任务策略",
+    "schedule_empty": "尚未配置任何定时任务。使用 `/schedule-add` 创建一个。",
+    "schedule_state_active": "运行中",
+    "schedule_state_paused": "已暂停",
+    "schedule_label_schedule": "计划",
+    "schedule_label_next_run": "下次运行",
+    "schedule_label_missed_policy": "错过策略",
+    "schedule_label_account": "账号",
+    "schedule_label_model": "模型",
+    "schedule_label_chat": "对话",
+    "schedule_label_temporary": "临时",
+    "schedule_label_prompt": "提示词",
+    "schedule_label_last_status": "上次状态",
+    "schedule_close_hint": "再次运行 `/schedule` 或按 `Esc` 关闭。",
+    "toast_schedule_error": "定时任务错误：{error}"
   },
   "commands": {
     "help": {

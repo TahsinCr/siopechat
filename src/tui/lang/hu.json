@@ -203,7 +203,23 @@
     "flag_desc_tc": "ideiglenes csevegés minden futáshoz",
     "toast_schedule_created_chat": "Ütemezés létrehozva: {name} (csevegés: {chat})",
     "toast_schedule_created_new": "Ütemezés létrehozva: {name} (új csevegés)",
-    "toast_schedule_created_temp": "Ütemezés létrehozva: {name} (ideiglenes csevegés)"
+    "toast_schedule_created_temp": "Ütemezés létrehozva: {name} (ideiglenes csevegés)",
+    "schedule_card_heading": "Ütemezések",
+    "schedule_default_missed": "Alapértelmezett kihagyási szabályzat",
+    "schedule_empty": "Még nincsenek ütemezések. Hozz létre egyet a `/schedule-add` paranccsal.",
+    "schedule_state_active": "aktív",
+    "schedule_state_paused": "szüneteltetve",
+    "schedule_label_schedule": "Ütemezés",
+    "schedule_label_next_run": "Következő futás",
+    "schedule_label_missed_policy": "Kihagyási szabály",
+    "schedule_label_account": "Fiók",
+    "schedule_label_model": "Modell",
+    "schedule_label_chat": "Csevegés",
+    "schedule_label_temporary": "ideiglenes",
+    "schedule_label_prompt": "Prompt",
+    "schedule_label_last_status": "Utolsó állapot",
+    "schedule_close_hint": "Bezáráshoz futtasd újra a `/schedule` parancsot vagy nyomd meg az `Esc` billentyűt.",
+    "toast_schedule_error": "Ütemezési hiba: {error}"
   },
   "commands": {
     "help": {

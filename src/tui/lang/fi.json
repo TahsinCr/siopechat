@@ -203,7 +203,23 @@
     "flag_desc_tc": "väliaikainen keskustelu jokaiselle ajolle",
     "toast_schedule_created_chat": "Ajastus luotu: {name} (keskustelu: {chat})",
     "toast_schedule_created_new": "Ajastus luotu: {name} (uusi keskustelu)",
-    "toast_schedule_created_temp": "Ajastus luotu: {name} (väliaikainen keskustelu)"
+    "toast_schedule_created_temp": "Ajastus luotu: {name} (väliaikainen keskustelu)",
+    "schedule_card_heading": "Ajastukset",
+    "schedule_default_missed": "Oletuskäytäntö ohitetuille",
+    "schedule_empty": "Ajastuksia ei ole vielä määritetty. Luo uusi komennolla `/schedule-add`.",
+    "schedule_state_active": "aktiivinen",
+    "schedule_state_paused": "keskeytetty",
+    "schedule_label_schedule": "Ajastus",
+    "schedule_label_next_run": "Seuraava ajo",
+    "schedule_label_missed_policy": "Ohituskäytäntö",
+    "schedule_label_account": "Tili",
+    "schedule_label_model": "Malli",
+    "schedule_label_chat": "Keskustelu",
+    "schedule_label_temporary": "väliaikainen",
+    "schedule_label_prompt": "Kehote",
+    "schedule_label_last_status": "Viimeisin tila",
+    "schedule_close_hint": "Sulje suorittamalla `/schedule` uudelleen tai painamalla `Esc`.",
+    "toast_schedule_error": "Ajastusvirhe: {error}"
   },
   "commands": {
     "help": {

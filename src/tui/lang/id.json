@@ -203,7 +203,23 @@
     "flag_desc_tc": "obrolan sementara untuk setiap eksekusi",
     "toast_schedule_created_chat": "Jadwal dibuat: {name} (obrolan: {chat})",
     "toast_schedule_created_new": "Jadwal dibuat: {name} (obrolan baru)",
-    "toast_schedule_created_temp": "Jadwal dibuat: {name} (obrolan sementara)"
+    "toast_schedule_created_temp": "Jadwal dibuat: {name} (obrolan sementara)",
+    "schedule_card_heading": "Jadwal",
+    "schedule_default_missed": "Kebijakan default tugas terlewat",
+    "schedule_empty": "Belum ada jadwal yang dikonfigurasi. Gunakan `/schedule-add` untuk membuatnya.",
+    "schedule_state_active": "aktif",
+    "schedule_state_paused": "dijeda",
+    "schedule_label_schedule": "Jadwal",
+    "schedule_label_next_run": "Eksekusi berikutnya",
+    "schedule_label_missed_policy": "Kebijakan terlewat",
+    "schedule_label_account": "Akun",
+    "schedule_label_model": "Model",
+    "schedule_label_chat": "Obrolan",
+    "schedule_label_temporary": "sementara",
+    "schedule_label_prompt": "Prompt",
+    "schedule_label_last_status": "Status terakhir",
+    "schedule_close_hint": "Jalankan `/schedule` lagi atau tekan `Esc` untuk menutup.",
+    "toast_schedule_error": "Kesalahan jadwal: {error}"
   },
   "commands": {
     "help": {

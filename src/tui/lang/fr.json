@@ -203,7 +203,23 @@
     "flag_desc_tc": "discussion temporaire à chaque exécution",
     "toast_schedule_created_chat": "Planification créée : {name} (discussion : {chat})",
     "toast_schedule_created_new": "Planification créée : {name} (nouvelle discussion)",
-    "toast_schedule_created_temp": "Planification créée : {name} (discussion temporaire)"
+    "toast_schedule_created_temp": "Planification créée : {name} (discussion temporaire)",
+    "schedule_card_heading": "Planifications",
+    "schedule_default_missed": "Politique par défaut pour les tâches manquées",
+    "schedule_empty": "Aucune planification configurée. Utilisez `/schedule-add` pour en créer une.",
+    "schedule_state_active": "active",
+    "schedule_state_paused": "en pause",
+    "schedule_label_schedule": "Planification",
+    "schedule_label_next_run": "Prochaine exécution",
+    "schedule_label_missed_policy": "Politique d’omission",
+    "schedule_label_account": "Compte",
+    "schedule_label_model": "Modèle",
+    "schedule_label_chat": "Discussion",
+    "schedule_label_temporary": "temporaire",
+    "schedule_label_prompt": "Prompt",
+    "schedule_label_last_status": "Dernier statut",
+    "schedule_close_hint": "Relancez `/schedule` ou appuyez sur `Esc` pour fermer.",
+    "toast_schedule_error": "Erreur de planification : {error}"
   },
   "commands": {
     "help": {

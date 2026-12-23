@@ -203,7 +203,23 @@
     "flag_desc_tc": "conversație temporară pentru fiecare rulare",
     "toast_schedule_created_chat": "Programare creată: {name} (conversație: {chat})",
     "toast_schedule_created_new": "Programare creată: {name} (conversație nouă)",
-    "toast_schedule_created_temp": "Programare creată: {name} (conversație temporară)"
+    "toast_schedule_created_temp": "Programare creată: {name} (conversație temporară)",
+    "schedule_card_heading": "Programări",
+    "schedule_default_missed": "Politica implicită pentru sarcini ratate",
+    "schedule_empty": "Nu există programări configurate. Folosește `/schedule-add` pentru a crea una.",
+    "schedule_state_active": "activă",
+    "schedule_state_paused": "în pauză",
+    "schedule_label_schedule": "Program",
+    "schedule_label_next_run": "Următoarea rulare",
+    "schedule_label_missed_policy": "Politica de ratare",
+    "schedule_label_account": "Cont",
+    "schedule_label_model": "Model",
+    "schedule_label_chat": "Conversație",
+    "schedule_label_temporary": "temporar",
+    "schedule_label_prompt": "Prompt",
+    "schedule_label_last_status": "Ultima stare",
+    "schedule_close_hint": "Rulează `/schedule` din nou sau apasă `Esc` pentru a închide.",
+    "toast_schedule_error": "Eroare de programare: {error}"
   },
   "commands": {
     "help": {

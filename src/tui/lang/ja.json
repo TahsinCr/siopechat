@@ -203,7 +203,23 @@
     "flag_desc_tc": "実行ごとの一時チャット",
     "toast_schedule_created_chat": "スケジュールを作成しました: {name}（チャット: {chat}）",
     "toast_schedule_created_new": "スケジュールを作成しました: {name}（新規チャット）",
-    "toast_schedule_created_temp": "スケジュールを作成しました: {name}（一時チャット）"
+    "toast_schedule_created_temp": "スケジュールを作成しました: {name}（一時チャット）",
+    "schedule_card_heading": "スケジュール",
+    "schedule_default_missed": "未実行時の既定ポリシー",
+    "schedule_empty": "スケジュールはまだ設定されていません。`/schedule-add` で作成できます。",
+    "schedule_state_active": "有効",
+    "schedule_state_paused": "一時停止",
+    "schedule_label_schedule": "スケジュール",
+    "schedule_label_next_run": "次回実行",
+    "schedule_label_missed_policy": "未実行ポリシー",
+    "schedule_label_account": "アカウント",
+    "schedule_label_model": "モデル",
+    "schedule_label_chat": "チャット",
+    "schedule_label_temporary": "一時チャット",
+    "schedule_label_prompt": "プロンプト",
+    "schedule_label_last_status": "前回の状態",
+    "schedule_close_hint": "閉じるには `/schedule` をもう一度実行するか `Esc` を押してください。",
+    "toast_schedule_error": "スケジュールエラー: {error}"
   },
   "commands": {
     "help": {

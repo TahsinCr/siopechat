@@ -203,7 +203,23 @@
     "flag_desc_tc": "tijdelijke chat voor elke run",
     "toast_schedule_created_chat": "Schema aangemaakt: {name} (chat: {chat})",
     "toast_schedule_created_new": "Schema aangemaakt: {name} (nieuwe chat)",
-    "toast_schedule_created_temp": "Schema aangemaakt: {name} (tijdelijke chat)"
+    "toast_schedule_created_temp": "Schema aangemaakt: {name} (tijdelijke chat)",
+    "schedule_card_heading": "Planningen",
+    "schedule_default_missed": "Standaardbeleid voor gemiste taken",
+    "schedule_empty": "Nog geen planningen ingesteld. Gebruik `/schedule-add` om er een te maken.",
+    "schedule_state_active": "actief",
+    "schedule_state_paused": "gepauzeerd",
+    "schedule_label_schedule": "Planning",
+    "schedule_label_next_run": "Volgende uitvoering",
+    "schedule_label_missed_policy": "Gemist-beleid",
+    "schedule_label_account": "Account",
+    "schedule_label_model": "Model",
+    "schedule_label_chat": "Chat",
+    "schedule_label_temporary": "tijdelijk",
+    "schedule_label_prompt": "Prompt",
+    "schedule_label_last_status": "Laatste status",
+    "schedule_close_hint": "Voer `/schedule` opnieuw uit of druk op `Esc` om te sluiten.",
+    "toast_schedule_error": "Planningsfout: {error}"
   },
   "commands": {
     "help": {
