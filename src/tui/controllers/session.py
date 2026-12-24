@@ -197,6 +197,8 @@ class SessionController:
             if notify:
                 app.notify_toast(f"Sync failed: {exc}")
             return
+        with contextlib.suppress(Exception):
+            await self.refresh_accounts_cache()
         if notify:
             app.notify_toast(
                 "Sync complete (updated)." if any_changed else "Sync complete (up to date)."
