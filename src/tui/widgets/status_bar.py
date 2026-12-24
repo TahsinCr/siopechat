@@ -373,7 +373,7 @@ class StatusBarWidget(Static):
             or active_toast
         )
         hint_text = "ctrl+b sidebar · /help  ·  " if show_hint else ""
-        ver_label = "engine "
+        ver_label = "daemon "
         right_width = cell_len(hint_text) + cell_len(ver_label) + 3
         gap = width - bar.cell_len - right_width
         if gap >= 2:

@@ -8,6 +8,10 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+### Changed
+
+- Renamed the bottom-right status bar indicator label from `engine` to `daemon` (`src/tui/widgets/status_bar.py`, `tests/test_v2_features.py`).
+
 ### Fixed
 
 - Handled `StreamUpdate` events with `kind` `"error"`, `"rate_limited"`, and `"account_paused"` in `StreamController._on_update` (`src/tui/controllers/stream.py`), clearing `pane.streaming` and showing a localized toast notification instead of silently stalling.
