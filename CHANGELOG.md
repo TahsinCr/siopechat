@@ -16,6 +16,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 - Removed dead `--prepare-accounts` CLI flag (`src/bootstrap.py`) and obsolete `MANIFEST.in` excludes, added defensive `ev.data` fallback for `account_key`/`chat_id` in `SessionController.handle_backend_event`, and added `tests/test_real_daemon_integration.py` covering the real `siopechat-daemon --mock` binary end-to-end.
 - Coalesced buffered `pre_roll` audio chunks into a single IPC `send()` call in `flush_pre_roll()` (`src/tui/audio/controller.py`), preventing audio metering and live dictation from stalling after handshake.
 - Localized all `/schedule` card strings (heading, default missed policy, empty state, state badges, field labels, temporary chat label, close hint, and error toast) across all 24 language packs (`src/tui/commands/handlers/schedule.py`, `src/tui/lang/*.json`), and translated `toast_schedule_missed_set` in `src/tui/lang/zh.json`.
+- Documented upstream Gemini web transport behavior (retained non-browser `StreamGenerate`/`batchexecute` path due to newer `BotGuard`/`WAA` browser verification, no headless browser/bypass, occasional slower persistent turns and `code=1097` cookie-rotation errors) across `README.md`, `README-TR.md`, and `README-RU.md`.
 
 ## [2.5.3] - 2026-12-20
 

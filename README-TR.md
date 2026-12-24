@@ -19,6 +19,8 @@ Tarayıcı sekmeleri arasında kaybolmadan tüm yapay zekâ hesaplarınızı, pr
 > **Kapsam notu:** SiopeChat, web sohbetleri için bağımsız bir istemcidir. Mevcut tarayıcı oturumunuzu kullanır; **API anahtarı veya ek abonelik gerektirmez**. Resmî geliştirici API’lerine bağlanmaz ve Codex, Claude Code ya da Google Antigravity CLI gibi kodlama ajanlarının yerini almaz. Kullanılabilen modeller, özellikler ve kullanım sınırları ilgili web AI aboneliğinize ve hesap düzeyinize göre değişiklik gösterir.
 >
 > **Sağlayıcı ve kota notu:** ChatGPT ve Claude birleşik (work-mode) kotasından tüketir ve hesap kullanım sınırlarını paylaşır; Gemini’nin ayrı bir web kotası vardır.
+>
+> **Gemini notu:** Google, Gemini'nin yeni web akışında bot kontrollerini sıkılaştırdı. SiopeChat arka planda gizli tarayıcı çalıştırmadığı ve bu kontrolleri aşmaya çalışmadığı için altta oturmuş eski doğrudan web yöntemini kullanır. Geçici Gemini sohbetleri genelde hızlıdır; kayıtlı sohbetler ve devam mesajları zaman zaman tarayıcıdan daha yavaş dönebilir veya oturum yenileme (ör. `code=1097` sonrası) gerektirebilir.
 
 [Öne Çıkan Özellikler][features] · [SiopeChat Ailesi][ecosystem] · [Kurulum][install] · [Güncelleme][updates] · [Hızlı Başlangıç][account] · [Sağlayıcı Matrisi][providers] · [Kısayollar][shortcuts] · [Teknik Mimari][performance] · [Bağımlılıklar][dependencies]
 
