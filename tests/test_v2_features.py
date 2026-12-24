@@ -109,6 +109,7 @@ class V2FeaturesTests(unittest.TestCase):
             )
         )
         self.assertIn("backend !new v2.1.0", backend_only)
+        self.assertIn("/schedule", backend_only)
 
     def test_status_bar_daemon_indicators(self) -> None:
         theme, _ = load_theme("amethyst")

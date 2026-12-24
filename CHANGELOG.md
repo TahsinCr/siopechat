@@ -11,6 +11,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 ### Changed
 
 - Renamed the bottom-right status bar indicator label from `engine` to `daemon` (`src/tui/widgets/status_bar.py`, `tests/test_v2_features.py`).
+- Added `/schedule` to the welcome-screen quick-action hint rows (`src/tui/widgets/chat_renderer.py`, `tests/test_v2_features.py`).
 
 ### Fixed
 

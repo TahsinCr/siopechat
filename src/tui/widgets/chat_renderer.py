@@ -241,7 +241,7 @@ def build_welcome_lines(
         return row
 
     hint_1 = _hint_row(("model", "chat-list", "project", "panel-split"))
-    hint_2 = _hint_row(("theme", "sync", "account", "help"))
+    hint_2 = _hint_row(("schedule", "theme", "sync", "account", "help"))
 
     info_lines: list[Text] = [title_line, Text("")]
     if meta_lines:
