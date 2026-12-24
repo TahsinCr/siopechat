@@ -19,7 +19,7 @@ Stop juggling browser tabs. Manage all of your AI accounts, projects, and chat h
 > **Scope note:** SiopeChat is an independent client for web chat sessions. It uses your existing browser sessions and requires **no API keys or extra subscriptions**. It does not connect to official developer APIs and does not replace coding agents such as Codex, Claude Code, or Google Antigravity CLI. Available models, features, and usage limits depend on your web AI subscription and provider account tier.
 >
 > **Provider & quota note:** ChatGPT and Claude consume unified/work-mode quota and share account usage limits; Gemini maintains a separate web quota.
->
+
 > **Gemini note:** Google tightened bot checks on Gemini's newer web flow. Because SiopeChat does not run a hidden browser or try to bypass those checks, it uses the established direct web method under the hood. Temporary Gemini chats usually feel fast, while saved chats and follow-ups can occasionally be slower than in a browser or ask you to refresh your login (for example after `code=1097`).
 
 [Highlights][features] · [SiopeChat Ecosystem][ecosystem] · [Installation][install] · [Updates][updates] · [Quick Start][account] · [Provider Capabilities][providers] · [Shortcuts][shortcuts] · [Architecture & Performance][performance] · [Dependencies][dependencies]
