@@ -142,6 +142,16 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
                         yield StreamUpdate(kind="text_delta", chat_id=chat.id, delta=" retained")
                         yield StreamUpdate(kind="text_end", chat_id=chat.id)
                         rendered.append(view._body.render().plain)
+                        with (
+                            patch.object(app, "sync_ui") as redraw,
+                            patch("tui.controllers.stream.time", monotonic=lambda: 100.0),
+                        ):
+                            for step in range(1000):
+                                yield StreamUpdate(
+                                    kind="text_replace", chat_id=chat.id, text=str(step)
+                                )
+                            rendered.append(str(redraw.call_count))
+                            rendered.append(pane.live_text)
                         yield StreamUpdate(kind="text_replace", chat_id=chat.id, text="")
                         replaced.set()
                         await hold.wait()
@@ -150,6 +160,8 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
                     await asyncio.wait_for(replaced.wait(), timeout=2.0)
                     self.assertIn("old text", rendered[0])
                     self.assertIn("old text retained", rendered[1])
+                    self.assertLessEqual(int(rendered[2]), 1)
+                    self.assertEqual(rendered[3], "999")
                     self.assertEqual(pane.live_text, "")
                     self.assertEqual(pane.pending_live_text, "")
                     hold.set()
@@ -793,7 +805,11 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
 
         from siopechat_backend import StreamUpdate
 
-        from tui.controllers.stream import StreamController, format_stream_error, format_stream_error_update
+        from tui.controllers.stream import (
+            StreamController,
+            format_stream_error,
+            format_stream_error_update,
+        )
         from tui.lang import load_language
         from tui.state import PaneState, StreamManager
 
@@ -806,8 +822,12 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
         for p in locales:
             data = json.loads(p.read_text(encoding="utf-8"))
             ui = data.get("ui", {})
-            self.assertTrue(ui.get("toast_auth_expired"), f"missing ui.toast_auth_expired in {p.name}")
-            self.assertIn("{error}", ui.get("toast_stream_error", ""), f"missing placeholder in {p.name}")
+            self.assertTrue(
+                ui.get("toast_auth_expired"), f"missing ui.toast_auth_expired in {p.name}"
+            )
+            self.assertIn(
+                "{error}", ui.get("toast_stream_error", ""), f"missing placeholder in {p.name}"
+            )
 
         app_tr = SimpleNamespace(lang=load_language("tr"))
         self.assertIn("/auth", format_stream_error(app_tr, AccountAuthError("expired")))
@@ -816,14 +836,21 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
             "/auth",
             format_stream_error_update(
                 app_tr,
-                StreamUpdate(kind="error", chat_id="c1", error="SNlM0e missing", metadata={"error_code": "auth_error"}),
+                StreamUpdate(
+                    kind="error",
+                    chat_id="c1",
+                    error="SNlM0e missing",
+                    metadata={"error_code": "auth_error"},
+                ),
             ),
         )
         self.assertIn(
             "/chat-new",
             format_stream_error_update(
                 app_tr,
-                StreamUpdate(kind="rate_limited", chat_id="c1", metadata={"error_code": "chat_rate_limit"}),
+                StreamUpdate(
+                    kind="rate_limited", chat_id="c1", metadata={"error_code": "chat_rate_limit"}
+                ),
             ),
         )
         self.assertIn(
@@ -837,7 +864,12 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
             "Akış hatası: boom",
             format_stream_error_update(
                 app_tr,
-                StreamUpdate(kind="error", chat_id="c1", error="boom", metadata={"error_code": "backend_error"}),
+                StreamUpdate(
+                    kind="error",
+                    chat_id="c1",
+                    error="boom",
+                    metadata={"error_code": "backend_error"},
+                ),
             ),
         )
 
@@ -851,7 +883,9 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
             def __init__(self) -> None:
                 self.workspace = SimpleNamespace(panes={"p1": pane})
                 self.streams = streams
-                self.backend = SimpleNamespace(chats=SimpleNamespace(sync_chat=self._noop, evict=self._noop))
+                self.backend = SimpleNamespace(
+                    chats=SimpleNamespace(sync_chat=self._noop, evict=self._noop)
+                )
 
             async def _noop(self, *_a, **_kw) -> None:
                 return None

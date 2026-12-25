@@ -348,9 +348,9 @@ class StreamController:
             if upd.kind == "thinking_delta":
                 target.pending_live_thinking += upd.delta
             elif upd.kind == "thinking_replace":
+                immediate = not target.live_thinking or not upd.text
                 target.pending_live_thinking = ""
                 target.live_thinking = upd.text
-                immediate = True
             elif upd.kind == "thinking_end":
                 target.live_thinking = upd.text or (
                     target.live_thinking + target.pending_live_thinking
@@ -364,10 +364,10 @@ class StreamController:
                 else:
                     target.pending_live_text += upd.delta
             elif upd.kind == "text_replace":
+                immediate = not target.live_text or not upd.text
                 target.pending_live_text = ""
                 if upd.text is not None:
                     target.live_text = upd.text
-                immediate = True
             elif upd.kind == "text_end":
                 target.live_text = upd.text or (target.live_text + target.pending_live_text)
                 target.pending_live_text = ""
@@ -380,17 +380,7 @@ class StreamController:
                     prefix = "\n" if target.pending_live_thinking or target.live_thinking else ""
                     target.pending_live_thinking += f"{prefix}{line}\n"
                     immediate = True
-            elif upd.kind == "rate_limited":
-                target.streaming = False
-                target.clear_live_stream()
-                app.notify_toast(format_stream_error_update(app, upd))
-                immediate = True
-            elif upd.kind == "account_paused":
-                target.streaming = False
-                target.clear_live_stream()
-                app.notify_toast(format_stream_error_update(app, upd))
-                immediate = True
-            elif upd.kind == "error":
+            elif upd.kind in {"rate_limited", "account_paused", "error"}:
                 target.streaming = False
                 target.clear_live_stream()
                 app.notify_toast(format_stream_error_update(app, upd))
