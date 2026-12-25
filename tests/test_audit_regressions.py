@@ -19,6 +19,7 @@ from siopechat_backend import (
     BrowserAuthReport,
     MessageRecord,
     StreamUpdate,
+    SyncAccountResult,
 )
 from textual.widgets import TextArea
 
@@ -187,6 +188,11 @@ class ChatGptWebAuditRegressionsTests(unittest.IsolatedAsyncioTestCase):
                         toast = str(app.status_bar._toast)
                         self.assertIn("Sync failed", toast)
                         self.assertNotIn("up to date", toast)
+
+                    partial = SyncAccountResult(models_synced=1, errors={"projects": "offline"})
+                    with patch.object(backend, "sync_all", return_value={"local": partial}):
+                        await app.session.run_background_sync(notify=True)
+                        self.assertIn("Sync incomplete (projects)", str(app.status_bar._toast))
 
     def test_composer_handles_textarea_without_highlight_cursor_line(self) -> None:
         orig_sig = inspect.signature(TextArea.__init__)

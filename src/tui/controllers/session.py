@@ -167,24 +167,25 @@ class SessionController:
         notify: bool = False,
     ) -> None:
         app = self.app
-        any_changed = False
+        failures: set[str] = set()
         try:
-            if account_key is not None:
-                res = await app.backend.sync_account(account_key)
-                any_changed = bool(
-                    res.chats_changed or res.projects_synced > 0 or res.models_synced > 0
-                )
-                await self.refresh_local_catalog_for(account_key)
-            else:
-                all_res = await app.backend.sync_all()
-                any_changed = any(
-                    bool(r.chats_changed or r.projects_synced > 0 or r.models_synced > 0)
-                    for r in all_res.values()
-                )
-                await asyncio.gather(
-                    *(self.refresh_local_catalog_for(k) for k in all_res),
-                    return_exceptions=True,
-                )
+            results = (
+                {account_key: await app.backend.sync_account(account_key)}
+                if account_key is not None
+                else await app.backend.sync_all()
+            )
+            any_changed = any(
+                r.chats_changed or r.projects_synced > 0 or r.models_synced > 0
+                for r in results.values()
+            )
+            for result in results.values():
+                failures.update(result.errors)
+            refreshed = await asyncio.gather(
+                *(self.refresh_local_catalog_for(k) for k in results),
+                return_exceptions=True,
+            )
+            if any(isinstance(item, Exception) for item in refreshed):
+                failures.add("catalog")
             if chat_id:
                 pane = app._pane_for_chat(chat_id)
                 if pane is None or not pane.temporary:
@@ -192,14 +193,18 @@ class SessionController:
                         chat_changed = await app.backend.chats.sync_chat(chat_id)
                         any_changed = any_changed or bool(chat_changed)
                     except Exception:
-                        pass
+                        failures.add("chat")
         except Exception as exc:
             if notify:
                 app.notify_toast(f"Sync failed: {exc}")
             return
-        with contextlib.suppress(Exception):
+        try:
             await self.refresh_accounts_cache()
-        if notify:
+        except Exception:
+            failures.add("accounts")
+        if notify and failures:
+            app.notify_toast(f"Sync incomplete ({', '.join(sorted(failures))}).")
+        elif notify:
             app.notify_toast(
                 "Sync complete (updated)." if any_changed else "Sync complete (up to date)."
             )
