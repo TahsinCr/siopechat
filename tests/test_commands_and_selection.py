@@ -7,6 +7,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from siopechat_backend import (
     AccountInfo,
@@ -1098,7 +1099,7 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
 
         os.environ["SIOPECHAT_NO_BROWSER"] = "1"
         with tempfile.TemporaryDirectory() as tmp:
-            async with open_fake_backend(tmp, stream_delay=0.12) as backend:
+            async with open_fake_backend(tmp) as backend:
                 await backend.accounts.import_cookies(
                     "chatgpt",
                     [{"name": "session", "value": "tok1"}],
@@ -1108,14 +1109,28 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                 async with app.run_test(size=(100, 30)) as pilot:
                     await pilot.pause(0.1)
                     pane = app.workspace.focused
-                    # 1. Send first prompt and immediately send second while still streaming
-                    app.composer.load_text("First slow prompt")
-                    await pilot.press("enter")
-                    await pilot.pause(0.02)
-                    self.assertTrue(pane.streaming)
+                    # Hold the first stream open even if rendering a key press is slow.
+                    first_chunk = asyncio.Event()
+                    release = asyncio.Event()
+                    send = backend.messages.send
 
-                    app.composer.load_text("Second prompt interrupts")
-                    await pilot.press("enter")
+                    async def gated_send(chat_id, prompt, **kwargs):
+                        async for update in send(chat_id, prompt, **kwargs):
+                            yield update
+                            if prompt == "First slow prompt":
+                                first_chunk.set()
+                                await release.wait()
+
+                    with patch.object(backend.messages, "send", gated_send):
+                        try:
+                            app.composer.load_text("First slow prompt")
+                            await pilot.press("enter")
+                            await asyncio.wait_for(first_chunk.wait(), timeout=3)
+                            self.assertTrue(pane.streaming)
+                            app.composer.load_text("Second prompt interrupts")
+                            await pilot.press("enter")
+                        finally:
+                            release.set()
                     for _ in range(60):
                         if not pane.streaming and any(
                             m.role == "assistant" and "Second prompt interrupts" in m.text
