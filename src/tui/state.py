@@ -54,6 +54,7 @@ class PaneState:
     selected_turn_index: int | None = None
     pending_action: str | None = None
     pending_action_arg: str = ""
+    conversation_generation: int = 0
     editing_ai_msg_id: str | None = None
     editing_turn_index: int | None = None
     collapse_prompts: bool = False
@@ -187,6 +188,7 @@ class PaneState:
     ) -> None:
         """Reset all conversation/turn/edit/stream transient state in one deterministic transition."""
         self.cancel_background_tasks()
+        self.conversation_generation += 1
         if account_key is not None:
             self.account_key = account_key
         if provider is not None:

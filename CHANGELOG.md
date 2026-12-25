@@ -10,10 +10,15 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Changed
 
+- Coalesce rapid full-text and thinking replacements during streaming. Keep the first and final updates visible.
+
 - Renamed the bottom-right status bar indicator label from `engine` to `daemon` (`src/tui/widgets/status_bar.py`, `tests/test_v2_features.py`).
 - Added `/schedule` to the welcome-screen quick-action hint rows (`src/tui/widgets/chat_renderer.py`, `tests/test_v2_features.py`).
 
 ### Fixed
+
+- Use the saved user message for both forms of `/edit` and the assistant response for `/retry`. Restore the previous turn if the replacement fails.
+- Keep queued draft messages associated with their original conversation and show incomplete sync results when a service fails.
 
 - Handled `StreamUpdate` events with `kind` `"error"`, `"rate_limited"`, and `"account_paused"` in `StreamController._on_update` (`src/tui/controllers/stream.py`), clearing `pane.streaming` and showing a localized toast notification instead of silently stalling.
 - Added localized `toast_auth_expired` and `toast_stream_error` messages under `ui` across all 24 language packs (`src/tui/lang/*.json`), removed the hardcoded `"Stream error: ..."` fallback, and added regression test `test_stream_update_error_events_show_localized_toast_and_clear_streaming` (`tests/test_audit_regressions.py`).

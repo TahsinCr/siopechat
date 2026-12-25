@@ -16,7 +16,7 @@ from siopechat_backend import (
     UserAttachmentRecord,
 )
 
-from ..commands.handlers import apply_turn_action, execute_command, trim_pane_messages_for_turn
+from ..commands.handlers import apply_turn_action, execute_command
 from ..commands.tags import expand_tags_for_send
 from ..markdown import format_tool_trace_line
 from ..state import PaneState
@@ -127,41 +127,25 @@ class StreamController:
             account_key=pane.account_key,
             active_chat_id=pane.chat_id,
         )
-        if pane.editing_turn_index is not None or pane.editing_ai_msg_id is not None:
-            if pane.streaming:
-                await self.cancel_active_stream(pane)
-            edit_ai_id = pane.editing_ai_msg_id
-            edit_idx = pane.editing_turn_index
+        if pane.editing_turn_index is not None:
+            idx = pane.editing_turn_index
+            ai_id = pane.editing_ai_msg_id
             pane.cancel_edit()
-            if edit_idx is not None:
-                next_ord = trim_pane_messages_for_turn(pane, edit_idx, keep_user_msg=False)
-            else:
-                next_ord = (pane.messages[-1].ordinal + 1) if pane.messages else 0
-            if edit_ai_id is None:
-                await app._send_prompt(pane, expanded)
-                return
-            pane.messages.append(
-                MessageRecord(
-                    id=f"pending_u_{int(time.time() * 1000)}",
-                    chat_id=pane.chat_id or "",
-                    ordinal=next_ord,
-                    role="user",
-                    text=expanded,
-                    parts=(PartRecord(id="text_0", kind="text", text=expanded),),
-                    model=pane.model,
-                    effort=pane.effort,
+            turns = pane.turns()
+            if ai_id is not None:
+                idx = next(
+                    (
+                        i
+                        for i, (_, replies) in enumerate(turns)
+                        if any(m.id == ai_id for m in replies)
+                    ),
+                    -1,
                 )
-            )
-            app.start_turn_stream(
-                pane,
-                lambda: app.backend.messages.edit(
-                    pane.chat_id or "",
-                    edit_ai_id,
-                    expanded,
-                    model=pane.model,
-                    effort=pane.effort,
-                ),
-            )
+            if app.workspace.focused is not pane or not 0 <= idx < len(turns):
+                app.notify_toast("The selected turn is no longer available.")
+                return
+            pane.selected_turn_index = idx
+            await apply_turn_action(app, "edit", expanded)
             return
         await app._send_prompt(pane, expanded)
 
@@ -214,6 +198,7 @@ class StreamController:
 
         attachments = list(pane.pending_attachments)
         pane.pending_attachments.clear()
+        generation = pane.conversation_generation
         previous = pane.messages[-1] if pane.messages else None
         queued = app.streams.is_pane_streaming(pane)
         att_records = tuple(
@@ -253,8 +238,7 @@ class StreamController:
                 if (
                     target_chat_id is None
                     and app.workspace.panes.get(pane.pane_id) is pane
-                    and previous is not None
-                    and any(item.id == previous.id for item in pane.messages)
+                    and pane.conversation_generation == generation
                 ):
                     target = pane
                     target_chat_id = target.chat_id
@@ -319,6 +303,7 @@ class StreamController:
             self._start_view(pane)
             app.sync_ui(pane_id=pane.pane_id)
 
+        generation = pane.conversation_generation
         bound_chat_id: list[str | None] = [pane.chat_id]
         seen_tool_lines: dict[str, str] = {}
         last_ui_sync = 0.0
@@ -331,7 +316,11 @@ class StreamController:
             if effective_cid is not None:
                 return app._pane_for_chat(effective_cid)
             live_pane = app.workspace.panes.get(pane.pane_id)
-            if live_pane is not None and live_pane.chat_id is None:
+            if (
+                live_pane is pane
+                and pane.conversation_generation == generation
+                and pane.chat_id is None
+            ):
                 return live_pane
             return app._pane_for_chat(cid)
 
@@ -398,6 +387,19 @@ class StreamController:
                 target.live_spark = list(upd.metadata["spark"])
             if upd.kind == "completed" and upd.message is not None:
                 target.flush_pending_stream()
+                user_id = upd.metadata.get("user_message_id")
+                if isinstance(user_id, str) and user_id:
+                    for index in range(len(target.messages) - 1, -1, -1):
+                        candidate = target.messages[index]
+                        if candidate.role == "user":
+                            if (
+                                candidate.id.startswith("pending_u_")
+                                and candidate.ordinal + 1 == upd.message.ordinal
+                            ):
+                                target.messages[index] = replace(
+                                    candidate, id=user_id, chat_id=upd.chat_id
+                                )
+                            break
                 self.merge_completed_message(target, upd.message)
                 immediate = True
             if upd.kind == "generation_end" and upd.message is not None:
@@ -461,7 +463,7 @@ class StreamController:
 
     async def cancel_active_stream(self, pane: PaneState) -> None:
         """Cancel and await any active stream on `pane` before send/edit/retry."""
-        if not pane.streaming:
+        if not pane.streaming and not self.app.streams.is_pane_streaming(pane):
             return
         cid = pane.chat_id
         pane.streaming = False
