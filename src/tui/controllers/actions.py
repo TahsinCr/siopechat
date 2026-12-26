@@ -14,6 +14,12 @@ from typing import TYPE_CHECKING
 
 from textual import events
 
+from ..commands.completer import (
+    active_effort_id,
+    find_model_entry,
+    resolve_model_effort,
+    sort_models_latest_first,
+)
 from ..commands.handlers import apply_turn_action, execute_command
 from ..commands.registry import COMMAND_BY_NAME
 from ..shortcuts import CHORD_KEYS, CHORD_PREFIX, locked_action_for_key, normalize_key, terminal_key
@@ -34,10 +40,6 @@ class ActionsController:
 
     def dispatch_bound_action(self, bound: str) -> None:
         app = self.app
-        if bound.startswith("effort_index:"):
-            idx = int(bound.split(":", 1)[1])
-            app._spawn_bg(self.step_effort(index=idx))
-            return
         if bound == "effort_cycle_prev":
             app._spawn_bg(self.step_effort(cycle=True, delta=-1))
             return
@@ -159,17 +161,21 @@ class ActionsController:
     ) -> None:
         app = self.app
         pane = app.workspace.focused
-        if not pane.account_key:
+        acc_key = pane.account_key
+        if not acc_key:
             return
-        models = await app.completion_cache.get_models(
-            app.backend, pane.account_key, prefer_cache=True
+        models = sort_models_latest_first(
+            await app.completion_cache.get_models(app.backend, acc_key, prefer_cache=True)
         )
-        current = next((m for m in models if m.id == pane.model), models[0] if models else None)
+        if pane.account_key != acc_key or app.workspace.panes.get(pane.pane_id) is not pane:
+            return
+        current = find_model_entry(models, pane.model) or (models[0] if models else None)
         if current is None or not current.efforts:
             app.notify_toast("Active model has no effort levels.")
             return
         ordered = sorted(current.efforts, key=lambda e: (e.rank, e.id))
-        cur_idx = next((i for i, e in enumerate(ordered) if e.id == pane.effort), 0)
+        cur_eff = active_effort_id(current, pane.model, pane.effort)
+        cur_idx = next((i for i, e in enumerate(ordered) if e.id == cur_eff), 0)
         if index is not None:
             target_idx = index - 1
             if not (0 <= target_idx < len(ordered)):
@@ -182,17 +188,23 @@ class ActionsController:
         else:
             target_idx = max(0, min(len(ordered) - 1, cur_idx + delta))
         chosen = ordered[target_idx]
-        if chosen.id == pane.effort:
+        real_model, real_effort = resolve_model_effort(current, chosen.id)
+        if real_model == pane.model and real_effort == pane.effort:
             return
-        pane.effort = chosen.id
-        await app.backend.accounts.set_preferences(pane.account_key, default_effort=pane.effort)
+        pane.model = real_model
+        pane.effort = real_effort
+        await app.backend.accounts.set_preferences(
+            acc_key, default_model=real_model, default_effort=real_effort
+        )
         app.sync_ui()
 
     def move_turn_selection_via_arrows(self, delta: int) -> bool:
         app = self.app
         pane = app.workspace.focused
+        if pane.selected_turn_index is None:
+            return False
         turns = pane.turns()
-        if pane.selected_turn_index is None or not turns:
+        if not turns:
             return False
         pane.selected_turn_index = (pane.selected_turn_index + delta) % len(turns)
         app.sync_ui()
@@ -378,12 +390,13 @@ class ActionsController:
             app.notify_toast(app.lang.t("toast_copied", what="selection"))
             return
         pane = app.workspace.focused
-        turns = pane.turns()
-        if pane.selected_turn_index is not None and 0 <= pane.selected_turn_index < len(turns):
-            _, ai_msgs = turns[pane.selected_turn_index]
-            if ai_msgs and ai_msgs[-1].text:
-                app.copy_to_clipboard(ai_msgs[-1].text)
-                app.notify_toast(app.lang.t("toast_copied", what="response"))
+        if pane.selected_turn_index is not None:
+            turns = pane.turns()
+            if 0 <= pane.selected_turn_index < len(turns):
+                _, ai_msgs = turns[pane.selected_turn_index]
+                if ai_msgs and ai_msgs[-1].text:
+                    app.copy_to_clipboard(ai_msgs[-1].text)
+                    app.notify_toast(app.lang.t("toast_copied", what="response"))
 
     def handle_voice_enter(self) -> bool:
         app = self.app

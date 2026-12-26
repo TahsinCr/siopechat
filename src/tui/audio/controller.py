@@ -16,6 +16,7 @@ from siopechat_backend import (
     AccountAuthError,
     AudioError,
     ManagedAudioSession,
+    RateLimitedError,
 )
 
 from .capture import (
@@ -27,6 +28,8 @@ from .capture import (
     create_capture,
 )
 from .routing import (
+    VOICE_ACCOUNT_KEY,
+    VOICE_LANGUAGE_KEY,
     VoiceResolution,
     VoiceRoutingError,
     get_voice_account_setting,
@@ -86,6 +89,8 @@ class VoiceController:
         self._started_at: float = 0.0
         self._max_duration_seconds: float | None = None
         self._partial_text: str = ""
+        self._final_text: str | None = None
+        self._stream_error: Exception | None = None
         self._finishing_guard = False
         self._limits_cache: dict[str, Any] = {}
 
@@ -146,10 +151,13 @@ class VoiceController:
         if isinstance(exc, AccountAuthError):
             app.notify_toast(app.lang.t("toast_account_paused"))
             return
-        if isinstance(exc, AudioError) and exc.code == "rate_limited":
-            if exc.retry_after is not None and exc.retry_after > 0:
+        if isinstance(exc, RateLimitedError) or (
+            isinstance(exc, AudioError) and exc.code == "rate_limited"
+        ):
+            retry_after = getattr(exc, "retry_after", None)
+            if retry_after is not None and retry_after > 0:
                 app.notify_toast(
-                    app.lang.t("toast_rate_limited_retry", seconds=int(exc.retry_after))
+                    app.lang.t("toast_rate_limited_retry", seconds=max(1, int(round(retry_after))))
                 )
             else:
                 app.notify_toast(app.lang.t("toast_rate_limited"))
@@ -163,13 +171,24 @@ class VoiceController:
         pane = app.workspace.focused
         accounts = await app.completion_cache.get_accounts(app.backend)
         cfg = await app.backend.settings.get()
+        extra = cfg.extra or {}
+        configured_account = (
+            get_voice_account_setting(extra)
+            if VOICE_ACCOUNT_KEY in extra
+            else get_voice_account_setting({VOICE_ACCOUNT_KEY: app.tui_config.voice_account_key})
+        )
+        configured_lang = (
+            get_voice_language_setting(extra)
+            if VOICE_LANGUAGE_KEY in extra
+            else get_voice_language_setting({VOICE_LANGUAGE_KEY: app.tui_config.voice_language})
+        )
         return resolve_voice_target(
             accounts,
             focused_account_key=pane.account_key,
             focused_chat_id=pane.chat_id,
             default_account_key=cfg.default_account_key,
-            configured_account_key=get_voice_account_setting(cfg.extra),
-            configured_language=get_voice_language_setting(cfg.extra),
+            configured_account_key=configured_account,
+            configured_language=configured_lang,
             override_account=account_override,
             override_language=language_override,
         )
@@ -202,10 +221,24 @@ class VoiceController:
             with contextlib.suppress(Exception):
                 await capture.stop()
 
-    async def _fail_from_events(self, session: ManagedAudioSession, exc: Exception) -> None:
-        if self._session is session and self._state in {"starting", "recording"}:
+    async def _fail_from_events(
+        self, session: ManagedAudioSession | None, exc: Exception, *, revision: int | None = None
+    ) -> None:
+        if revision is not None and revision != self._revision:
+            return
+        if (session is None or self._session is session) and self._state in {
+            "starting",
+            "recording",
+        }:
             await self.cancel(silent=True)
             self._notify_exception(exc)
+
+    @staticmethod
+    async def _discard_orphan_session(session: ManagedAudioSession) -> None:
+        with contextlib.suppress(Exception):
+            await session.cancel()
+        with contextlib.suppress(Exception):
+            await session.__aexit__(None, None, None)
 
     async def start(
         self,
@@ -218,6 +251,8 @@ class VoiceController:
         app = self.app
         self._mode = "mic"
         self._state = "starting"
+        self._final_text = None
+        self._stream_error = None
         self._revision += 1
         revision = self._revision
         ready = self._startup_complete = asyncio.Event()
@@ -244,30 +279,36 @@ class VoiceController:
             # audio session so speech during the provider handshake is never dropped.
             capture_task = self._capture_task = asyncio.create_task(capture.start())
 
-            async def _open_session() -> ManagedAudioSession:
+            async def _open_session() -> ManagedAudioSession | None:
                 sess = await app.backend.audio.session(
                     target.account_key,
                     sample_rate_hz=TARGET_SAMPLE_RATE,
                     channels=TARGET_CHANNELS,
                     language=eff_lang,
                 )
+                if revision != self._revision:
+                    await self._discard_orphan_session(sess)
+                    return None
                 self._session = sess
-                return await sess.__aenter__()
+                entered = await sess.__aenter__()
+                if revision != self._revision:
+                    await self._discard_orphan_session(entered)
+                    return None
+                return entered
 
             session_task = asyncio.create_task(_open_session())
             self._session_task = session_task
 
             def session_opened(task: asyncio.Task[Any]) -> None:
-                if task.cancelled():
+                if task.cancelled() or revision != self._revision:
                     return
                 error = task.exception()
                 sess = self._session
-                if sess is None:
-                    return
                 if error is None:
-                    self._events_task = asyncio.create_task(self._pump_events(sess))
+                    if sess is not None:
+                        self._events_task = asyncio.create_task(self._pump_events(sess))
                 elif isinstance(error, Exception):
-                    app._spawn_bg(self._fail_from_events(sess, error))
+                    app._spawn_bg(self._fail_from_events(sess, error, revision=revision))
 
             session_task.add_done_callback(session_opened)
             await asyncio.shield(capture_task)
@@ -354,14 +395,32 @@ class VoiceController:
             async for ev in session.events():
                 if self._session is not session or self._state == "idle":
                     break
-                if ev.text and ev.text != self._partial_text:
+                if ev.kind == "error" or ev.error:
+                    provider = self._resolution.provider if self._resolution else None
+                    err = AudioError(
+                        ev.error or ev.text or "Transcription failed", provider=provider
+                    )
+                    if self._state == "transcribing":
+                        self._stream_error = err
+                    elif self._state in {"starting", "recording"}:
+                        self.app._spawn_bg(self._fail_from_events(session, err))
+                    break
+                if ev.is_final or ev.kind == "final":
+                    self._final_text = ev.text
+                    if ev.text and ev.text != self._partial_text:
+                        self._partial_text = ev.text
+                        self.app._sync_chrome_only()
+                elif ev.text and ev.text != self._partial_text:
                     self._partial_text = ev.text
                     self.app._sync_chrome_only()
         except asyncio.CancelledError:
             return
         except Exception as exc:
-            if self._session is session and self._state in {"starting", "recording"}:
-                self.app._spawn_bg(self._fail_from_events(session, exc))
+            if self._session is session:
+                if self._state == "transcribing":
+                    self._stream_error = exc
+                elif self._state in {"starting", "recording"}:
+                    self.app._spawn_bg(self._fail_from_events(session, exc))
 
     def _insert_transcript(self, text: str, *, provider: str) -> None:
         cleaned = (text or "").strip()
@@ -407,7 +466,7 @@ class VoiceController:
                 return ret
             if self._events_task is not None:
                 with contextlib.suppress(Exception, asyncio.TimeoutError):
-                    await asyncio.wait_for(asyncio.shield(self._events_task), timeout=5.0)
+                    await asyncio.wait_for(asyncio.shield(self._events_task), timeout=15.0)
             return None
 
         task = self._finish_task = asyncio.create_task(finalize())
@@ -423,22 +482,31 @@ class VoiceController:
         except Exception as exc:
             error = exc
 
+        final_text = self._final_text
         final_partial = self._partial_text
+        stream_error = self._stream_error
+        if error is None and stream_error is not None:
+            error = stream_error
         if not await self._release(revision, cancel_session=error is not None):
             return
+        provider = target.provider if target else ""
         if error is not None:
             self._notify_exception(error)
         elif result is not None:
-            self._insert_transcript(
-                result.text, provider=result.provider or (target.provider if target else "")
-            )
+            self._insert_transcript(result.text, provider=result.provider or provider)
+        elif final_text is not None:
+            self._insert_transcript(final_text, provider=provider)
         elif final_partial:
-            self._insert_transcript(final_partial, provider=(target.provider if target else ""))
+            self._insert_transcript(final_partial, provider=provider)
+        else:
+            self._insert_transcript("", provider=provider)
 
     def _reset_state(self) -> None:
         self._state = "idle"
         self._resolution = None
         self._partial_text = ""
+        self._final_text = None
+        self._stream_error = None
         self._max_duration_seconds = None
         self._started_at = 0.0
         self._finishing_guard = False

@@ -256,6 +256,8 @@ class StreamController:
                         await pending_create
                 if pane.chat_id is not None and any(m.id == user_msg.id for m in pane.messages):
                     target_chat_id = pane.chat_id
+                elif (bound_id := app.streams.resolve_bound_chat(pane.pane_id)) is not None:
+                    target_chat_id = bound_id
                 else:
                     title = initial_title.strip() or prompt.strip()[:40] or "New Chat"
                     summary = await app.backend.chats.create(
@@ -307,6 +309,7 @@ class StreamController:
         bound_chat_id: list[str | None] = [pane.chat_id]
         seen_tool_lines: dict[str, str] = {}
         last_ui_sync = 0.0
+        stream_errored = False
 
         def _resolve_target(cid: str, upd: StreamUpdate | None = None) -> PaneState | None:
             upd_cid = upd.chat_id if upd is not None and upd.chat_id else None
@@ -329,7 +332,7 @@ class StreamController:
                 self._start_view(target)
 
         async def _on_update(cid: str, upd: StreamUpdate) -> None:
-            nonlocal last_ui_sync
+            nonlocal last_ui_sync, stream_errored
             target = _resolve_target(cid, upd)
             if target is None or app.streams.is_closed:
                 return
@@ -363,20 +366,38 @@ class StreamController:
                 immediate = True
             elif upd.kind == "tool":
                 pid = upd.part_id or f"t_{len(seen_tool_lines)}"
-                line = format_tool_trace_line(upd.metadata, upd.text or upd.delta)
+                meta = upd.metadata if isinstance(upd.metadata, dict) else None
+                tool_name = str((meta or {}).get("tool") or upd.part_id or "tool")
+                line = format_tool_trace_line(tool_name, upd.text or upd.delta, meta)
                 if line and seen_tool_lines.get(pid) != line:
                     seen_tool_lines[pid] = line
                     prefix = "\n" if target.pending_live_thinking or target.live_thinking else ""
                     target.pending_live_thinking += f"{prefix}{line}\n"
                     immediate = True
+            elif upd.kind == "research_progress":
+                prog = (upd.progress_message or upd.text or upd.delta or "").strip()
+                if prog and seen_tool_lines.get("__research_progress__") != prog:
+                    seen_tool_lines["__research_progress__"] = prog
+                    prefix = "\n" if target.pending_live_thinking or target.live_thinking else ""
+                    target.pending_live_thinking += f"{prefix}⚙ research: {prog}\n"
+                    immediate = True
+            elif upd.kind == "verification_begin":
+                app.notify_toast(upd.progress_message or app.lang.t("toast_auth_expired"))
             elif upd.kind in {"rate_limited", "account_paused", "error"}:
+                stream_errored = True
                 target.streaming = False
                 target.clear_live_stream()
+                if (
+                    target.chat_id is None
+                    and target.messages
+                    and target.messages[-1].id.startswith("pending_u_")
+                ):
+                    target.messages.pop()
                 app.notify_toast(format_stream_error_update(app, upd))
                 immediate = True
             elif upd.kind == "research_plan" and upd.research:
                 app.notify_toast(
-                    f"Research plan ready: {upd.research.plan_title or ''} (run /research-start)"
+                    f"Research plan ready: {upd.research.plan_title or ''} (run /research start)"
                 )
 
             if upd.tokens_per_second is not None:
@@ -415,6 +436,8 @@ class StreamController:
             *,
             provisional: bool,
         ) -> None:
+            if app.streams.is_closed:
+                return
             target = _resolve_target(cid, upd)
             effective_cid = bound_chat_id[0] or cid
             if provisional and upd is not None and upd.message is not None and target is not None:
@@ -430,15 +453,20 @@ class StreamController:
                     target.streaming = False
                     target.clear_live_stream()
                     app.sync_ui(pane_id=target.pane_id)
-                    if not target.temporary and (target.chat_id or effective_cid):
+                    if not stream_errored and not target.temporary and (
+                        target.chat_id or effective_cid
+                    ):
                         sync_cid = target.chat_id or effective_cid
-                        app._spawn_bg(self.safe_sync_chat(sync_cid))
-                        if len(target.messages) <= 2:
-                            app._spawn_bg(self.delayed_title_sync(sync_cid))
+                        if not sync_cid.startswith("pane_"):
+                            app._spawn_bg(self.safe_sync_chat(sync_cid))
+                            if len(target.messages) <= 2:
+                                app._spawn_bg(self.delayed_title_sync(sync_cid))
                 elif effective_cid and not effective_cid.startswith("pane_"):
-                    await app.backend.chats.evict(effective_cid)
+                    await app.safe_evict_chat(effective_cid)
 
         async def _on_error(cid: str, exc: Exception) -> None:
+            nonlocal stream_errored
+            stream_errored = True
             target = _resolve_target(cid)
             if target is not None:
                 target.streaming = False
@@ -476,6 +504,8 @@ class StreamController:
                     await self.app.backend.messages.cancel(cid)
 
         await streams.cancel_stream(cid or pane.pane_id, cancel_remote=cancel_remote)
+        if not streams.is_closed:
+            self.app.sync_ui(pane_id=pane.pane_id)
 
     @staticmethod
     def merge_completed_message(pane: PaneState, msg: MessageRecord) -> None:

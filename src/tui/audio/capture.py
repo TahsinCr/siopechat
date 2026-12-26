@@ -14,6 +14,13 @@ from collections.abc import AsyncIterator
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Protocol
 
+try:
+    import audioop as _audioop  # type: ignore[import-not-found]
+except ImportError:  # Python 3.13+
+    _audioop = None
+
+_IS_LITTLE_ENDIAN = sys.byteorder == "little"
+
 TARGET_SAMPLE_RATE = 16000
 TARGET_CHANNELS = 1
 TARGET_SAMPLE_WIDTH = 2
@@ -47,11 +54,22 @@ def analyze_pcm16_frame(pcm: bytes) -> tuple[float, float]:
     even = len(pcm) - (len(pcm) % 2)
     if even < 2:
         return (0.0, 0.0)
+    n = even // 2
+    if _audioop is not None and _IS_LITTLE_ENDIAN:
+        view = pcm if even == len(pcm) else memoryview(pcm)[:even]
+        rms = float(_audioop.rms(view, 2))
+        level = min(1.0, (rms / 8500.0) ** 0.55)
+        if level <= 0.02:
+            return (level, 0.0)
+        crossings = int(_audioop.cross(view, 2))
+        zcr = crossings / max(1, n - 1)
+        tone = min(1.0, zcr / 0.35)
+        return (level, tone)
+
     samples = array("h")
     samples.frombytes(memoryview(pcm)[:even])
-    if sys.byteorder == "big":
+    if not _IS_LITTLE_ENDIAN:
         samples.byteswap()
-    n = len(samples)
     if n <= 0:
         return (0.0, 0.0)
 
@@ -83,16 +101,25 @@ def resample_pcm16_mono(
         return pcm
     if src_rate == dst_rate and src_channels <= 1:
         return pcm
-    even = len(pcm) - (len(pcm) % (2 * max(1, src_channels)))
-    if even < 2 * max(1, src_channels):
+    ch = max(1, src_channels)
+    frame_bytes = 2 * ch
+    even = len(pcm) - (len(pcm) % frame_bytes)
+    if even < frame_bytes:
         return b""
+
+    if _audioop is not None and _IS_LITTLE_ENDIAN and ch <= 2:
+        buf: bytes | memoryview = pcm if even == len(pcm) else memoryview(pcm)[:even]
+        mono_bytes = _audioop.tomono(buf, 2, 0.5, 0.5) if ch == 2 else bytes(buf)
+        if src_rate == dst_rate:
+            return mono_bytes
+        resampled, _ = _audioop.ratecv(mono_bytes, 2, 1, src_rate, dst_rate, None)
+        return resampled
 
     raw = array("h")
     raw.frombytes(memoryview(pcm)[:even])
-    if sys.byteorder == "big":
+    if not _IS_LITTLE_ENDIAN:
         raw.byteswap()
 
-    ch = max(1, src_channels)
     if ch > 1:
         mono = array("h", (sum(raw[i : i + ch]) // ch for i in range(0, len(raw), ch)))
     else:
@@ -100,7 +127,7 @@ def resample_pcm16_mono(
 
     n = len(mono)
     if n == 0 or src_rate == dst_rate:
-        if sys.byteorder == "big":
+        if not _IS_LITTLE_ENDIAN:
             mono.byteswap()
         return mono.tobytes()
 
@@ -120,7 +147,7 @@ def resample_pcm16_mono(
             val = 32767
         append(val)
 
-    if sys.byteorder == "big":
+    if not _IS_LITTLE_ENDIAN:
         out.byteswap()
     return out.tobytes()
 
@@ -130,7 +157,9 @@ class AudioLevelMeter:
 
     def __init__(self, width: int = 14) -> None:
         self._width = max(4, width)
-        self._bars: deque[tuple[float, float]] = deque([(0.0, 0.0)] * self._width, maxlen=width)
+        self._bars: deque[tuple[float, float]] = deque(
+            [(0.0, 0.0)] * self._width, maxlen=self._width
+        )
         self.current_level: float = 0.0
         self.current_tone: float = 0.0
         self._ticks_since_push: int = 0
@@ -240,6 +269,8 @@ class SoundDeviceCapture:
             for extra_kwargs in ({"latency": "low"}, {}):
                 stream = None
                 try:
+                    self._src_rate = rate
+                    self._src_channels = ch
                     stream = sd.RawInputStream(
                         samplerate=rate,
                         blocksize=blocksize,
@@ -301,7 +332,8 @@ class SoundDeviceCapture:
             with contextlib.suppress(Exception):
                 await loop.run_in_executor(executor, self._close_stream, stream)
         if executor is not None:
-            executor.shutdown(wait=True, cancel_futures=True)
+            with contextlib.suppress(Exception):
+                await asyncio.to_thread(executor.shutdown, wait=True, cancel_futures=True)
 
     async def chunks(self) -> AsyncIterator[bytes]:
         while True:

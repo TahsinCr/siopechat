@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 from .commands.registry import COMMAND_BY_NAME
 
@@ -111,32 +112,37 @@ def is_bindable_action(action: str, command_names: Iterable[str]) -> bool:
     )
 
 
+_KEY_ALIASES: dict[str, str] = {
+    "esc": "escape",
+    "return": "enter",
+    "control": "ctrl",
+    "option": "alt",
+    "meta": "alt",
+    "cmd": "super",
+    "command": "super",
+    "\\": "backslash",
+    "-": "minus",
+    '"': "quotation_mark",
+    "quote": "quotation_mark",
+    "quotedbl": "quotation_mark",
+}
+_MODIFIER_KEYS = frozenset({"ctrl", "alt", "shift", "super"})
+
+
+@lru_cache(maxsize=512)
 def _normalize_single_key(key: str) -> str:
     parts = [p.strip().lower() for p in key.strip().split("+") if p.strip()]
     if not parts:
         return ""
-    alias = {
-        "esc": "escape",
-        "return": "enter",
-        "control": "ctrl",
-        "option": "alt",
-        "meta": "alt",
-        "cmd": "super",
-        "command": "super",
-        "\\": "backslash",
-        "-": "minus",
-        '"': "quotation_mark",
-        "quote": "quotation_mark",
-        "quotedbl": "quotation_mark",
-    }
-    norm = [alias.get(p, p) for p in parts]
-    modifiers = sorted([p for p in norm if p in {"ctrl", "alt", "shift", "super"}])
-    rest = [p for p in norm if p not in {"ctrl", "alt", "shift", "super"}]
+    norm = [_KEY_ALIASES.get(p, p) for p in parts]
+    modifiers = sorted(p for p in norm if p in _MODIFIER_KEYS)
+    rest = [p for p in norm if p not in _MODIFIER_KEYS]
     if not rest:
         return ""
     return "+".join(modifiers + rest)
 
 
+@lru_cache(maxsize=512)
 def normalize_key(key: str) -> str:
     """Normalize key combo tokens into lowercase canonical Textual key strings (supports `ctrl+x <key>`)."""
     raw = key.strip()
@@ -199,7 +205,7 @@ class ShortcutManager:
         command_names: Iterable[str] | None = None,
     ) -> ShortcutManager:
         """Build shortcut table merging defaults with persisted user overrides/clears."""
-        valid_cmds = COMMAND_BY_NAME if command_names is None else tuple(command_names)
+        valid_cmds = COMMAND_BY_NAME if command_names is None else frozenset(command_names)
         merged = dict(DEFAULT_ALL_SHORTCUTS)
         raw = (extra or {}).get("shortcuts")
         if isinstance(raw, Mapping):
@@ -281,7 +287,7 @@ class ShortcutManager:
     def clear(self, action: str) -> bool:
         """Remove shortcut binding from `action`."""
         old_key = self.action_to_key.pop(action, None)
-        if old_key is None:
+        if not old_key:
             return False
         self._key_to_action.pop(old_key, None)
         return True

@@ -9,7 +9,10 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import os
 import re
+import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -20,6 +23,7 @@ from siopechat_backend import UpdateInfo
 
 _CACHE_TTL_SECONDS = 24.0 * 3600.0
 _TIMEOUT_SECONDS = 5.0
+_CACHE_IO_LOCK = threading.Lock()
 _SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:[-+._]([0-9A-Za-z.-]+))?$")
 _UPGRADE_COMMANDS: dict[str, str] = {
     "homebrew": "brew upgrade {pkg}",
@@ -67,18 +71,37 @@ def _fetch_pypi_latest_sync(package_name: str) -> tuple[str, str | None]:
     return version, (str(rel_url) if rel_url else None)
 
 
-def _read_cache(cache_path: Path) -> dict[str, Any]:
-    with contextlib.suppress(OSError, ValueError):
+def _read_cache_entry_sync(cache_path: Path, package_name: str) -> dict[str, Any] | None:
+    with _CACHE_IO_LOCK, contextlib.suppress(OSError, ValueError):
         raw = json.loads(cache_path.read_text(encoding="utf-8"))
         if isinstance(raw, dict):
-            return raw
-    return {}
+            entry = raw.get(package_name)
+            if isinstance(entry, dict):
+                return entry
+    return None
 
 
-def _write_cache(cache_path: Path, data: dict[str, Any]) -> None:
-    with contextlib.suppress(OSError):
+def _update_cache_entry_sync(cache_path: Path, package_name: str, entry: dict[str, Any]) -> None:
+    with _CACHE_IO_LOCK, contextlib.suppress(OSError):
         cache_path.parent.mkdir(parents=True, exist_ok=True)
-        cache_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        existing: dict[str, Any] = {}
+        with contextlib.suppress(OSError, ValueError):
+            raw = json.loads(cache_path.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                existing = raw
+        existing[package_name] = entry
+        payload = json.dumps(existing, indent=2).encode("utf-8")
+        fd, tmp_name = tempfile.mkstemp(
+            prefix=".update-check.", suffix=".tmp", dir=str(cache_path.parent)
+        )
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(payload)
+            os.replace(tmp_name, cache_path)
+        except Exception:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp_name)
+            raise
 
 
 async def check_package_update(
@@ -113,8 +136,11 @@ async def check_package_update(
             resolved_cache = Path(cfg_dir) / "update_check.json"
 
     now = time.time()
-    cached_all = _read_cache(resolved_cache) if resolved_cache is not None else {}
-    entry = cached_all.get(package_name)
+    entry = (
+        await asyncio.to_thread(_read_cache_entry_sync, resolved_cache, package_name)
+        if not force and resolved_cache is not None
+        else None
+    )
     if (
         not force
         and isinstance(entry, dict)
@@ -151,12 +177,16 @@ async def check_package_update(
         )
 
     if resolved_cache is not None:
-        cached_all[package_name] = {
-            "checked_at": now,
-            "latest_version": latest,
-            "release_url": rel_url,
-        }
-        _write_cache(resolved_cache, cached_all)
+        await asyncio.to_thread(
+            _update_cache_entry_sync,
+            resolved_cache,
+            package_name,
+            {
+                "checked_at": now,
+                "latest_version": latest,
+                "release_url": rel_url,
+            },
+        )
 
     avail = is_newer_version(latest, current_version)
     return UpdateInfo(

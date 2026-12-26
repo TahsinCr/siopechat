@@ -46,7 +46,7 @@ async def run_tui(root: str | None = None) -> int:
         ) as backend:
             initial_settings = await backend.settings.get()
             with contextlib.suppress(Exception):
-                await warmup_task
+                await asyncio.wait_for(asyncio.shield(warmup_task), timeout=0.35)
             app = SiopeApp(backend, initial_settings=initial_settings)
             app_ref["app"] = app
             await app.run_async()
@@ -54,7 +54,7 @@ async def run_tui(root: str | None = None) -> int:
         if not warmup_task.done():
             warmup_task.cancel()
             with contextlib.suppress(BaseException):
-                await warmup_task
+                await asyncio.wait_for(warmup_task, timeout=0.5)
     return 0
 
 

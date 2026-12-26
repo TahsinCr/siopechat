@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,7 +28,7 @@ class EphemeralCard:
 
     title: str
     body: str
-    kind: Literal["help", "list", "preview", "info"] = "info"
+    kind: Literal["help", "list", "preview", "info", "schedule"] = "info"
     language: str | None = None
 
 
@@ -477,12 +478,6 @@ class WorkspaceManager:
         self.root.swap_leaves(pane_a, pane_b)
         return True
 
-    def swap_indices(self, idx_a: int, idx_b: int) -> bool:
-        leaves = self.root.leaves()
-        if not (0 <= idx_a < len(leaves) and 0 <= idx_b < len(leaves)):
-            return False
-        return self.swap_pane_ids(leaves[idx_a], leaves[idx_b])
-
     def focus_cycle(self, delta: int) -> bool:
         leaves = self.root.leaves()
         if len(leaves) <= 1:
@@ -551,6 +546,7 @@ class StreamManager:
         self._scope = AsyncTaskScope(max_pending=32)
         self._tasks: dict[str, list[asyncio.Task[None]]] = {}
         self._bound_drafts: dict[str, str] = {}
+        self._draft_to_chat: dict[str, str] = {}
 
     @property
     def is_closed(self) -> bool:
@@ -568,6 +564,11 @@ class StreamManager:
         """Keep a draft's running and queued requests under one key after it becomes a chat."""
         if pane_id in self._tasks:
             self._bound_drafts[chat_id] = pane_id
+            self._draft_to_chat[pane_id] = chat_id
+
+    def resolve_bound_chat(self, pane_id: str) -> str | None:
+        """Return the real chat_id bound to an active draft stream key, if any."""
+        return self._draft_to_chat.get(pane_id)
 
     def start_stream(
         self,
@@ -591,6 +592,7 @@ class StreamManager:
                 tasks.remove(task)
             if not tasks and self._tasks.get(chat_id) is tasks:
                 self._tasks.pop(chat_id)
+                self._draft_to_chat.pop(chat_id, None)
                 for bound_id, pane_id in tuple(self._bound_drafts.items()):
                     if pane_id == chat_id:
                         self._bound_drafts.pop(bound_id)
@@ -619,7 +621,7 @@ class StreamManager:
                 cur_task = asyncio.current_task()
                 if cur_task is not None:
                     _discard(cur_task)
-                if started:
+                if started and not self._scope.closed:
                     await on_done(chat_id, None, provisional=False)
 
         handle = self._scope.start(_runner, name=f"stream-{chat_id}")
@@ -634,7 +636,7 @@ class StreamManager:
         tasks = self._tasks.get(self._bound_drafts.get(chat_id, chat_id))
         if not tasks:
             return
-        running, *waiting = tasks
+        running, *waiting = list(tasks)
         for task in waiting:
             task.cancel()
         try:
@@ -648,6 +650,7 @@ class StreamManager:
         """Cancel all active background streams (invoked only on TUI exit)."""
         self._tasks.clear()
         self._bound_drafts.clear()
+        self._draft_to_chat.clear()
         with contextlib.suppress(Exception):
             await self._scope.aclose()
 
@@ -684,6 +687,8 @@ class SessionLayoutStore:
         try:
             with staged:
                 staged.write(orjson.dumps(data, option=orjson.OPT_INDENT_2))
+            if os.name == "posix":
+                os.chmod(path, 0o600)
             path.replace(self._path)
         finally:
             path.unlink(missing_ok=True)

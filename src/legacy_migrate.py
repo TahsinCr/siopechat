@@ -15,6 +15,7 @@ from tui.tui_config import TuiConfig, TuiConfigStore
 _TUI_EXTRA_KEYS = (
     "theme",
     "language_initialized",
+    "date_time_format",
     "last_seen_version",
     "show_thinking",
     "shortcuts",

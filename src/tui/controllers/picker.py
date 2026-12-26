@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from typing import TYPE_CHECKING, Any
 
 from ..commands.completer import (
@@ -244,7 +245,7 @@ class PickerController:
                 and not old_chat_id.startswith("pane_")
                 and not app.streams.is_streaming(old_chat_id)
             ):
-                app._spawn_bg(app.backend.chats.evict(old_chat_id))
+                app._spawn_bg(app.safe_evict_chat(old_chat_id))
         else:
             pane.account_key = acc.key
             pane.provider = acc.provider
@@ -252,7 +253,7 @@ class PickerController:
             pane.effort = acc.default_effort
         if pane.model is None and acc.enabled:
             models = await app.completion_cache.get_models(app.backend, acc.key, prefer_cache=True)
-            if models:
+            if models and pane.account_key == acc.key and pane.model is None:
                 pane.model = models[0].id
                 pane.effort = models[0].default_effort
         await app.backend.settings.update(default_account_key=acc.key)
@@ -366,7 +367,7 @@ class PickerController:
         items = [
             PickerOption(
                 id=act,
-                label=act if ":" in act or act.startswith("pane_") else f"/{act}",
+                label=act if (":" in act or act in EXTRA_BINDABLE_ACTIONS) else f"/{act}",
                 detail=(
                     app.lang.cmd(act).desc
                     if act in COMMAND_BY_NAME
@@ -378,20 +379,18 @@ class PickerController:
             )
             for act in [*assigned, *unassigned]
         ]
-        items.extend(
-            PickerOption(
-                id=f"locked:{key_label}",
-                label=key_label,
-                detail=(
-                    app.lang.t(f"shortcut_key_{key_label}")
-                    if app.lang.t(f"shortcut_key_{key_label}") != f"shortcut_key_{key_label}"
-                    else desc
-                ),
-                right_hint=key_label,
-                disabled=True,
+        for key_label, desc in LOCKED_KEY_DESCRIPTIONS.items():
+            loc_key = f"shortcut_key_{key_label}"
+            localized = app.lang.t(loc_key)
+            items.append(
+                PickerOption(
+                    id=f"locked:{key_label}",
+                    label=key_label,
+                    detail=localized if localized != loc_key else desc,
+                    right_hint=key_label,
+                    disabled=True,
+                )
             )
-            for key_label, desc in LOCKED_KEY_DESCRIPTIONS.items()
-        )
         app.picker.show_model(
             PickerModel(
                 mode="settings_shortcuts",
@@ -584,9 +583,17 @@ class PickerController:
         pane = app.workspace.focused
         acc, m = opt.payload
         if pane.account_key != acc.key:
-            if pane.chat_id and not pane.messages:
+            old_chat_id = pane.chat_id if not pane.messages else None
+            pane.cancel_background_tasks()
+            if old_chat_id:
                 pane.chat_id = None
                 pane.chat_title = ""
+                if not old_chat_id.startswith("pane_") and not app.streams.is_streaming(
+                    old_chat_id
+                ):
+                    app._spawn_bg(app.safe_evict_chat(old_chat_id))
+            pane.project_id = None
+            pane.project_name = None
             pane.account_key = acc.key
             pane.provider = acc.provider
         real_model, real_effort = resolve_model_effort(m, m.default_effort)
@@ -692,9 +699,19 @@ class PickerController:
             return
         if hit.chat_id:
             await app.load_chat_into_pane(pane.pane_id, hit.chat_id)
-            if hit.kind == "message" and hit.message_id:
-                for idx, (u, ais) in enumerate(pane.turns()):
+            target_pane = app.workspace.focused
+            if (
+                hit.kind == "message"
+                and hit.message_id
+                and target_pane.chat_id == hit.chat_id
+                and target_pane.loading_task is not None
+                and not target_pane.loading_task.done()
+            ):
+                with contextlib.suppress(Exception):
+                    await target_pane.loading_task
+            if hit.kind == "message" and hit.message_id and target_pane.chat_id == hit.chat_id:
+                for idx, (u, ais) in enumerate(target_pane.turns()):
                     if (u and u.id == hit.message_id) or any(a.id == hit.message_id for a in ais):
-                        pane.selected_turn_index = idx
+                        target_pane.selected_turn_index = idx
                         break
             app.sync_ui()

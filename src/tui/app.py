@@ -108,10 +108,18 @@ class SiopeApp(App[None]):
         self._theme_dirs = (backend.paths.config_dir / "themes",)
         self._lang_dirs = (backend.paths.config_dir / "lang",)
         self.tui_config_store = TuiConfigStore(backend.paths.config_dir)
+        has_tui_config = self.tui_config_store.path.is_file()
         self.tui_config = self.tui_config_store.load()
+        self._initial_settings: Any = initial_settings
         cfg = initial_settings
         cfg_extra = dict(getattr(cfg, "extra", None) or {})
-        theme_name = str(self.tui_config.theme or cfg_extra.get("theme", DEFAULT_THEME))
+        theme_name = str(
+            (self.tui_config.theme if has_tui_config else cfg_extra.get("theme"))
+            or self.tui_config.theme
+            or DEFAULT_THEME
+        )
+        if not has_tui_config and theme_name != self.tui_config.theme:
+            self.tui_config.theme = theme_name
         loaded_theme, theme_err = load_theme(theme_name, extra_dirs=self._theme_dirs)
         lang_pref = self.tui_config.language or "auto"
         initial_lang = (
@@ -140,7 +148,7 @@ class SiopeApp(App[None]):
         if extra_dirty:
             self.tui_config_store.save(self.tui_config)
         self._pending_startup_settings: tuple[str | None, dict[str, Any]] | None = (
-            (pending_lang, cfg_extra) if extra_dirty else None
+            (pending_lang, cfg_extra) if pending_lang is not None else None
         )
         loaded_lang, lang_err = load_language_checked(initial_lang, extra_dirs=self._lang_dirs)
         self.app_theme: Theme = loaded_theme
@@ -169,7 +177,12 @@ class SiopeApp(App[None]):
             self._startup_toasts.append(
                 self.lang.t("lang_format_error", locale=initial_lang, error=lang_err)
             )
-        self.show_thinking: bool = bool(self.tui_config.show_thinking)
+        self.show_thinking: bool = bool(
+            self.tui_config.show_thinking
+            if has_tui_config
+            else cfg_extra.get("show_thinking", self.tui_config.show_thinking)
+        )
+        self.tui_config.show_thinking = self.show_thinking
         shortcut_source = (
             {"shortcuts": self.tui_config.shortcuts} if self.tui_config.shortcuts else cfg_extra
         )
@@ -274,23 +287,33 @@ class SiopeApp(App[None]):
 
     async def on_mount(self) -> None:
         self._apply_stylesheet()
+        startup_settings = self._initial_settings
+        self._initial_settings = None
         if self._pending_startup_settings is not None:
             init_lang, init_extra = self._pending_startup_settings
             self._pending_startup_settings = None
             if init_lang is not None:
-                await self.backend.settings.update(language=init_lang, extra=init_extra)
-            else:
-                await self.backend.settings.update(extra=init_extra)
+                if init_extra:
+                    startup_settings = await self.backend.settings.update(
+                        language=init_lang, extra=init_extra
+                    )
+                else:
+                    startup_settings = await self.backend.settings.update(language=init_lang)
+            elif init_extra:
+                startup_settings = await self.backend.settings.update(extra=init_extra)
         if self._pending_shortcuts_cleanup:
             self._pending_shortcuts_cleanup = False
             await self.persist_shortcuts()
+        if startup_settings is None:
+            with contextlib.suppress(Exception):
+                startup_settings = await self.backend.settings.get()
         await self.session.refresh_accounts_cache()
         restored = await self.session.restore_session_layout()
         if restored:
-            await self.session.sanitize_restored_panes()
+            await self.session.sanitize_restored_panes(settings=startup_settings)
             await self._enforce_workspace_bounds()
         else:
-            await self.session.init_default_pane()
+            await self.session.init_default_pane(settings=startup_settings)
         await self._rebuild_workspace_grid()
         if self._show_news_on_startup:
             self._show_news_on_startup = False
@@ -302,7 +325,7 @@ class SiopeApp(App[None]):
         self.composer.focus()
         self._tick_timer = self.set_interval(0.06, self._on_animation_tick)
         self._event_sub = await self.backend.events.subscribe(self.session.handle_backend_event)
-        self._spawn_bg(self._startup_catalogs_and_sync())
+        self._spawn_bg(self._startup_catalogs_and_sync(settings=startup_settings))
         if not is_sounddevice_warm():
             self._spawn_bg(asyncio.to_thread(warmup_sounddevice))
 
@@ -310,8 +333,17 @@ class SiopeApp(App[None]):
     # Thin delegation helpers preserving public/test method signatures
     # ------------------------------------------------------------------
 
-    async def _startup_catalogs_and_sync(self) -> None:
-        await self.session.startup_catalogs_and_sync()
+    async def _startup_catalogs_and_sync(self, *, settings: Any = None) -> None:
+        await self.session.startup_catalogs_and_sync(settings=settings)
+
+    async def safe_evict_chat(self, chat_id: str) -> None:
+        with contextlib.suppress(Exception):
+            await self.backend.chats.evict(chat_id)
+
+    def cancel_deferred_precompute(self, pane_id: str) -> None:
+        task = self._deferred_precompute_tasks.pop(pane_id, None)
+        if task is not None and not task.done():
+            task.cancel()
 
     def run_background_sync_now(
         self,
@@ -448,19 +480,20 @@ class SiopeApp(App[None]):
     def _on_animation_tick(self) -> None:
         if not self.screen_stack:
             return
-        pane = self.workspace.focused
         voice_active = self.voice.is_active
-        any_streaming = any(p.streaming for p in self.workspace.panes.values())
-        any_welcome = any(
-            not p.messages and p.ephemeral_card is None for p in self.workspace.panes.values()
-        )
+        any_streaming = False
+        any_welcome = False
+        drained = False
+        for p in self.workspace.panes.values():
+            if p.streaming:
+                any_streaming = True
+                if p.drain_pending_stream():
+                    drained = True
+            elif not p.messages and p.ephemeral_card is None:
+                any_welcome = True
         if not any_streaming and not any_welcome and not voice_active:
             return
-        drained = False
-        if any_streaming:
-            for p in self.workspace.panes.values():
-                if p.streaming and p.drain_pending_stream():
-                    drained = True
+        pane = self.workspace.focused
         if voice_active:
             self.voice.tick_meter()
         self._anim_half_tick = not self._anim_half_tick
@@ -476,10 +509,11 @@ class SiopeApp(App[None]):
                 frame_idx=self._frame_idx,
                 spinner=spinner,
                 width=cols,
-                voice=self.voice.snapshot(),
+                voice=self.voice.snapshot() if voice_active else None,
             )
         if not any_streaming and not any_welcome:
             return
+        selections = self.screen.selections
         self.grid.sync_all(
             self.workspace,
             has_accounts=bool(self._accounts_cache),
@@ -491,7 +525,7 @@ class SiopeApp(App[None]):
             backend_version=self.backend_version,
             backend_update_version=self.backend_update_version,
             animated_only=True,
-            skip_widgets=set(self.screen.selections) if self.screen.selections else None,
+            skip_widgets=set(selections) if selections else None,
         )
 
     def _thinking_shortcut(self) -> str:
@@ -643,6 +677,7 @@ class SiopeApp(App[None]):
             ):
                 return
             if has_more is None:
+                await asyncio.sleep(0)
                 continue
             view._defer_uncached_turns = has_more
             self.sync_ui(pane_id=pane_id)
@@ -751,8 +786,9 @@ class SiopeApp(App[None]):
                 self.notify_toast("Cannot close the last pane.")
                 return
             removed.cancel_background_tasks()
+            self.cancel_deferred_precompute(removed.pane_id)
             if removed.chat_id and not self.streams.is_pane_streaming(removed):
-                await self.backend.chats.evict(removed.chat_id)
+                await self.safe_evict_chat(removed.chat_id)
             w, h = self._workspace_dimensions()
             rects = self.workspace.root.compute_rects(0, 0, w, h)
             await self._rebuild_panes_with_rects(rects)
@@ -791,7 +827,7 @@ class SiopeApp(App[None]):
             frame_idx=self._frame_idx,
             spinner=spinner,
             width=cols,
-            voice=self.voice.snapshot(),
+            voice=self.voice.snapshot() if self.voice.is_active else None,
         )
         ids = self.workspace.pane_ids()
         focused_pos = ids.index(pane.pane_id) if pane.pane_id in ids else 0
@@ -829,17 +865,19 @@ class SiopeApp(App[None]):
         self._resize_task = self._spawn_bg(_debounced_resize())
 
     async def _enforce_workspace_bounds(self) -> None:
-        w, h = self._workspace_dimensions()
-        closed = self.workspace.enforce_bounds(w, h)
-        if closed:
-            if self._swap_source_pane_id not in self.workspace.panes:
-                self._swap_source_pane_id = None
-            for removed in closed:
-                removed.cancel_background_tasks()
-                if removed.chat_id and not self.streams.is_pane_streaming(removed):
-                    await self.backend.chats.evict(removed.chat_id)
-            await self._rebuild_workspace_grid()
-            self.notify_toast(self.lang.t("toast_evicted_hint"))
+        async with self._layout_lock:
+            w, h = self._workspace_dimensions()
+            closed = self.workspace.enforce_bounds(w, h)
+            if closed:
+                if self._swap_source_pane_id not in self.workspace.panes:
+                    self._swap_source_pane_id = None
+                for removed in closed:
+                    removed.cancel_background_tasks()
+                    self.cancel_deferred_precompute(removed.pane_id)
+                    if removed.chat_id and not self.streams.is_pane_streaming(removed):
+                        await self.safe_evict_chat(removed.chat_id)
+                await self._rebuild_workspace_grid()
+                self.notify_toast(self.lang.t("toast_evicted_hint"))
 
     async def on_chat_pane_view_pane_clicked(self, event: ChatPaneView.PaneClicked) -> None:
         if self.screen.get_selected_text():
@@ -871,6 +909,8 @@ class SiopeApp(App[None]):
 
     async def _apply_show_thinking(self, show: bool) -> None:
         self.show_thinking = show
+        self.tui_config.show_thinking = show
+        self.save_tui_config()
         for view in self.grid.pane_views.values():
             view._show_thinking = show
         extra = dict((await self.backend.settings.get()).extra)
@@ -889,6 +929,8 @@ class SiopeApp(App[None]):
             self.sync_ui()
             return
         self.app_theme = theme
+        self.tui_config.theme = name
+        self.save_tui_config()
         self._apply_stylesheet()
         self.composer.apply_app_theme(self.app_theme)
         self.sidebar.apply_theme_and_lang(self.app_theme, self.lang)
@@ -917,12 +959,15 @@ class SiopeApp(App[None]):
     def on_daemon_state_change(self, state: str) -> None:
         prev = self.daemon_state
         self.daemon_state = state
-        if state == "updating" and prev != "updating":
-            self.notify_toast(self.lang.t("toast_backend_updating"))
-        elif state == "active" and prev == "updating":
-            self.notify_toast(self.lang.t("toast_backend_updated"))
+        if not self.screen_stack:
+            return
         with contextlib.suppress(Exception):
-            self._sync_chrome_only()
+            if state == "updating" and prev != "updating":
+                self.notify_toast(self.lang.t("toast_backend_updating"))
+            elif state == "active" and prev == "updating":
+                self.notify_toast(self.lang.t("toast_backend_updated"))
+            else:
+                self._sync_chrome_only()
 
     async def set_language(self, locale: str) -> None:
         target = (
@@ -950,11 +995,15 @@ class SiopeApp(App[None]):
         self.sync_ui()
 
     async def persist_shortcuts(self) -> None:
+        sc = self.shortcuts.to_settings_dict()
+        self.tui_config.shortcuts = sc
+        self.save_tui_config()
         extra = dict((await self.backend.settings.get()).extra)
-        extra["shortcuts"] = self.shortcuts.to_settings_dict()
+        extra["shortcuts"] = sc
         await self.backend.settings.update(extra=extra)
 
     async def _shutdown_runtime(self) -> None:
+        current_task = asyncio.current_task()
         self.pickers.cancel_picker_task()
         if self._event_sub is not None:
             with contextlib.suppress(Exception):
@@ -963,10 +1012,29 @@ class SiopeApp(App[None]):
         if self._tick_timer is not None:
             self._tick_timer.stop()
             self._tick_timer = None
+        to_cancel: list[asyncio.Task[Any]] = []
         for task in list(self._bg_tasks):
-            task.cancel()
+            if task is not current_task and not task.done():
+                task.cancel()
+                to_cancel.append(task)
+        for task in (self._resize_task, self._sync_bg_task, self._update_task):
+            if task is not None and task is not current_task and not task.done():
+                task.cancel()
+                if task not in to_cancel:
+                    to_cancel.append(task)
+        for task in self._deferred_precompute_tasks.values():
+            if task is not current_task and not task.done():
+                task.cancel()
+                if task not in to_cancel:
+                    to_cancel.append(task)
+        self._deferred_precompute_tasks.clear()
         for pane in self.workspace.panes.values():
             pane.cancel_background_tasks()
+        if to_cancel:
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(
+                    asyncio.gather(*to_cancel, return_exceptions=True), timeout=1.0
+                )
         with contextlib.suppress(Exception):
             await self.voice.shutdown()
         with contextlib.suppress(Exception):

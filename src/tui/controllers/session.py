@@ -78,21 +78,28 @@ class SessionController:
         page = await self.app.backend.chats.list(account_key, limit=5000)
         self.app.completion_cache.set_chats(account_key, page.items)
 
-    async def refresh_local_catalog_for(self, account_key: str) -> None:
+    async def refresh_local_catalog_for(
+        self,
+        account_key: str,
+        *,
+        force_models: bool = False,
+        force_projects: bool = False,
+        force_chats: bool = False,
+    ) -> None:
         cache = self.app.completion_cache
         reads = []
-        if cache.get_models_cached(account_key) is None:
+        if force_models or cache.get_models_cached(account_key) is None:
             reads.append(self.load_models_catalog(account_key))
-        if cache.get_projects_cached(account_key) is None:
+        if force_projects or cache.get_projects_cached(account_key) is None:
             reads.append(self.load_projects_catalog(account_key))
-        if cache.get_chats_cached(account_key) is None:
+        if force_chats or cache.get_chats_cached(account_key) is None:
             reads.append(self.load_chats_catalog(account_key))
         if reads:
             results = await asyncio.gather(*reads, return_exceptions=True)
             if any(result is True for result in results):
                 self.app.sync_ui()
 
-    async def startup_catalogs_and_sync(self) -> None:
+    async def startup_catalogs_and_sync(self, *, settings: Any = None) -> None:
         app = self.app
         try:
             accounts = await app.completion_cache.get_accounts(app.backend)
@@ -106,8 +113,10 @@ class SessionController:
         )
         auto_sync_chats = True
         check_updates = True
-        with contextlib.suppress(Exception):
-            settings = await app.backend.settings.get()
+        if settings is None:
+            with contextlib.suppress(Exception):
+                settings = await app.backend.settings.get()
+        if settings is not None:
             auto_sync_chats = bool(settings.auto_sync_chats)
             check_updates = bool(settings.check_updates_on_start)
         if check_updates:
@@ -181,7 +190,15 @@ class SessionController:
             for result in results.values():
                 failures.update(result.errors)
             refreshed = await asyncio.gather(
-                *(self.refresh_local_catalog_for(k) for k in results),
+                *(
+                    self.refresh_local_catalog_for(
+                        k,
+                        force_models=r.models_synced > 0,
+                        force_projects=r.projects_synced > 0,
+                        force_chats=bool(r.chats_changed),
+                    )
+                    for k, r in results.items()
+                ),
                 return_exceptions=True,
             )
             if any(isinstance(item, Exception) for item in refreshed):
@@ -198,10 +215,11 @@ class SessionController:
             if notify:
                 app.notify_toast(f"Sync failed: {exc}")
             return
-        try:
-            await self.refresh_accounts_cache()
-        except Exception:
-            failures.add("accounts")
+        if any_changed or failures or notify:
+            try:
+                await self.refresh_accounts_cache()
+            except Exception:
+                failures.add("accounts")
         if notify and failures:
             app.notify_toast(f"Sync incomplete ({', '.join(sorted(failures))}).")
         elif notify:
@@ -255,6 +273,35 @@ class SessionController:
         acc_key = getattr(ev, "account_key", None) or (
             data.get("account_key") if isinstance(data, dict) else None
         )
+
+        if etype in {
+            EventNames.ACCOUNT_ADDED,
+            EventNames.ACCOUNT_UPDATED,
+            EventNames.ACCOUNT_REMOVED,
+            EventNames.ACCOUNT_AUTH_CHANGED,
+            EventNames.ACCOUNT_AUTH_REQUIRED,
+        }:
+            with contextlib.suppress(Exception):
+                await self.refresh_accounts_cache()
+                if etype == EventNames.ACCOUNT_AUTH_REQUIRED:
+                    app.notify_toast(app.lang.t("toast_auth_expired"))
+                else:
+                    app.sync_ui()
+            return
+
+        if etype == EventNames.UPDATE_AVAILABLE:
+            latest = data.get("latest_version") if isinstance(data, dict) else None
+            pkg = str(data.get("package_name") or "") if isinstance(data, dict) else ""
+            if isinstance(latest, str) and latest:
+                if pkg == "siopechat-backend":
+                    if not app.available_update_version:
+                        app.backend_update_version = latest
+                        app.sync_ui()
+                else:
+                    app.available_update_version = latest
+                    app.backend_update_version = None
+                    app.sync_ui()
+            return
 
         if etype == EventNames.MODELS_REFRESHED and acc_key:
             with contextlib.suppress(Exception):
@@ -372,10 +419,10 @@ class SessionController:
                                     target.oldest_ordinal = win.oldest_ordinal
                             app.sync_ui(pane_id=target.pane_id)
 
-    async def sanitize_restored_panes(self) -> None:
+    async def sanitize_restored_panes(self, *, settings: Any = None) -> None:
         app = self.app
-        accounts = await app.backend.accounts.list()
-        cfg = await app.backend.settings.get()
+        accounts = await app.completion_cache.get_accounts(app.backend, prefer_cache=True)
+        cfg = settings if settings is not None else await app.backend.settings.get()
         fallback = next((a for a in accounts if a.key == cfg.default_account_key), None)
         if fallback is None and accounts:
             fallback = accounts[0]
@@ -396,13 +443,13 @@ class SessionController:
         self.app._accounts_cache = {a.key: a.capabilities for a in accounts}
         self.app.completion_cache.set_accounts(accounts)
 
-    async def init_default_pane(self) -> None:
+    async def init_default_pane(self, *, settings: Any = None) -> None:
         app = self.app
         accounts = await app.completion_cache.get_accounts(app.backend, prefer_cache=True)
         pane = app.workspace.focused
         if not accounts:
             return
-        cfg = await app.backend.settings.get()
+        cfg = settings if settings is not None else await app.backend.settings.get()
         chosen = next((a for a in accounts if a.key == cfg.default_account_key), accounts[0])
         pane.account_key = chosen.key
         pane.provider = chosen.provider
@@ -470,11 +517,15 @@ class SessionController:
             app.sidebar.styles.width = SIDEBAR_TARGET_WIDTH
             app.sidebar.add_class("visible")
 
+        seen_cids: set[str] = set()
+        load_coros = []
         for pid, pinfo in raw_panes.items():
             cid = pinfo.get("chat_id")
-            if isinstance(cid, str) and cid:
-                with contextlib.suppress(Exception):
-                    await self.load_chat_into_pane(pid, cid, rebuild_sync=False)
+            if isinstance(cid, str) and cid and cid not in seen_cids:
+                seen_cids.add(cid)
+                load_coros.append(self.load_chat_into_pane(pid, cid, rebuild_sync=False))
+        if load_coros:
+            await asyncio.gather(*load_coros, return_exceptions=True)
         return True
 
     async def apply_chat_model_and_effort(
@@ -558,7 +609,7 @@ class SessionController:
                 and not old_chat_id.startswith("pane_")
                 and not app.streams.is_streaming(old_chat_id)
             ):
-                await app.backend.chats.evict(old_chat_id)
+                await app.safe_evict_chat(old_chat_id)
 
             window = await app.backend.chats.open(chat_id)
             if pane.pane_id not in app.workspace.panes or pane.chat_id != chat_id:
@@ -605,19 +656,37 @@ class SessionController:
         pane = app.workspace.panes[pane_id]
         old_chat_id = pane.chat_id
         pane.cancel_background_tasks()
+        pane.conversation_generation += 1
+        load_gen = pane.conversation_generation
 
         summary = self.find_cached_chat_summary(chat_id)
         if summary is None:
             summary = await app.backend.chats.get_summary(chat_id)
+            if (
+                app.workspace.panes.get(pane_id) is not pane
+                or pane.conversation_generation != load_gen
+            ):
+                return
         proj_name: str | None = None
         if summary.project_id:
             cached_projs = app.completion_cache.get_projects_cached(summary.account_key)
             if not cached_projs:
                 cached_projs = await app.backend.projects.list(summary.account_key, sync=False)
+                if (
+                    app.workspace.panes.get(pane_id) is not pane
+                    or pane.conversation_generation != load_gen
+                ):
+                    return
             for p in cached_projs:
                 if p.id == summary.project_id:
                     proj_name = p.name
                     break
+
+        dup_pane = app.workspace.find_pane_for_chat(chat_id)
+        if dup_pane is not None and dup_pane != pane_id:
+            app.workspace.focused_id = dup_pane
+            app.notify_toast(app.lang.t("toast_duplicate_chat"))
+            return
 
         pane.reset_conversation(
             model=None if pane.account_key != summary.account_key else pane.model,
