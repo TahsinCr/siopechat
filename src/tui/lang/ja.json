@@ -220,7 +220,9 @@
     "schedule_close_hint": "閉じるには `/schedule` をもう一度実行するか `Esc` を押してください。",
     "toast_schedule_error": "スケジュールエラー: {error}",
     "model_switched_temporary": "ワークモードのモデルは一時チャットでは利用できません。{model} に切り替えました。",
-    "model_switched_project_only": "ワークモードのモデルはプロジェクト専用メモリのプロジェクトでは利用できません。{model} に切り替えました。"
+    "model_switched_project_only": "ワークモードのモデルはプロジェクト専用メモリのプロジェクトでは利用できません。{model} に切り替えました。",
+    "toast_schedule_enabled": "スケジュールを有効化しました: {name}",
+    "toast_schedule_disabled": "スケジュールを一時停止しました: {name}"
   },
   "commands": {
     "help": {
@@ -931,6 +933,20 @@
         "/schedule-missed",
         "/schedule-missed skip",
         "/schedule-missed run_once"
+      ]
+    },
+    "schedule-enable": {
+      "desc": "一時停止中のスケジュールをタイトルまたは ID で有効化します。",
+      "args": "<タイトル>",
+      "usage": [
+        "/schedule-enable \"Morning Summary\""
+      ]
+    },
+    "schedule-disable": {
+      "desc": "有効なスケジュールを削除せずに一時停止します。",
+      "args": "<タイトル>",
+      "usage": [
+        "/schedule-disable \"Morning Summary\""
       ]
     }
   }

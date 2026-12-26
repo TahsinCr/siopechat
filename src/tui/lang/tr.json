@@ -220,7 +220,9 @@
     "schedule_close_hint": "Kapatmak için `/schedule` komutunu tekrar çalıştırın veya `Esc` tuşuna basın.",
     "toast_schedule_error": "Zamanlayıcı hatası: {error}",
     "model_switched_temporary": "Work-mode modelleri geçici sohbetlerde kullanılamıyor; {model} modeline geçildi.",
-    "model_switched_project_only": "Work-mode modelleri bellek paylaşımsız projelerde kullanılamıyor; {model} modeline geçildi."
+    "model_switched_project_only": "Work-mode modelleri bellek paylaşımsız projelerde kullanılamıyor; {model} modeline geçildi.",
+    "toast_schedule_enabled": "Zamanlayıcı etkinleştirildi: {name}",
+    "toast_schedule_disabled": "Zamanlayıcı duraklatıldı: {name}"
   },
   "commands": {
     "help": {
@@ -933,6 +935,20 @@
         "/schedule-missed",
         "/schedule-missed skip",
         "/schedule-missed run_once"
+      ]
+    },
+    "schedule-enable": {
+      "desc": "Duraklatılmış bir zamanlayıcıyı başlık veya ID ile etkinleştirir.",
+      "args": "<başlık>",
+      "usage": [
+        "/schedule-enable \"Morning Summary\""
+      ]
+    },
+    "schedule-disable": {
+      "desc": "Aktif bir zamanlayıcıyı silmeden duraklatır.",
+      "args": "<başlık>",
+      "usage": [
+        "/schedule-disable \"Morning Summary\""
       ]
     }
   }

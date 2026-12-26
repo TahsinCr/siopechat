@@ -220,7 +220,9 @@
     "schedule_close_hint": "Ejecuta `/schedule` de nuevo o pulsa `Esc` para cerrar.",
     "toast_schedule_error": "Error de programación: {error}",
     "model_switched_temporary": "Los modelos en modo trabajo no están disponibles en chats temporales; se cambió a {model}.",
-    "model_switched_project_only": "Los modelos en modo trabajo no están disponibles en proyectos con memoria exclusiva del proyecto; se cambió a {model}."
+    "model_switched_project_only": "Los modelos en modo trabajo no están disponibles en proyectos con memoria exclusiva del proyecto; se cambió a {model}.",
+    "toast_schedule_enabled": "Programación activada: {name}",
+    "toast_schedule_disabled": "Programación pausada: {name}"
   },
   "commands": {
     "help": {
@@ -931,6 +933,20 @@
         "/schedule-missed",
         "/schedule-missed skip",
         "/schedule-missed run_once"
+      ]
+    },
+    "schedule-enable": {
+      "desc": "Activa una programación pausada por título o ID.",
+      "args": "<título>",
+      "usage": [
+        "/schedule-enable \"Morning Summary\""
+      ]
+    },
+    "schedule-disable": {
+      "desc": "Pausa una programación activa sin eliminarla.",
+      "args": "<título>",
+      "usage": [
+        "/schedule-disable \"Morning Summary\""
       ]
     }
   }

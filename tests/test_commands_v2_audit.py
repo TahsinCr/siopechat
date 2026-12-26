@@ -417,6 +417,89 @@ class CommandsV2ContractAndCapabilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(update_mock.call_args.kwargs["expr"], "0 9 * * *")
         self.assertEqual(update_mock.call_args.kwargs["account_key"], "chatgpt:personal")
 
+    async def test_schedule_enable_disable_handlers_card_refresh_and_completion(self) -> None:
+        from dataclasses import replace as dc_replace
+
+        from tui.commands.completer import build_slash_picker
+
+        acc = AccountInfo(
+            key="chatgpt:personal", provider="chatgpt", label="personal", enabled=True
+        )
+        s_active = ScheduleRecord(
+            id="s1",
+            name="Morning Brief",
+            kind="cron",
+            expr="0 9 * * *",
+            timezone="UTC",
+            next_run_at_utc=1_798_191_000.0,
+            misfire_policy="skip",
+            enabled=True,
+            account_key=acc.key,
+            prompt="Summarize",
+        )
+        s_paused = ScheduleRecord(
+            id="s2",
+            name="Weekly Digest",
+            kind="cron",
+            expr="0 10 * * 1",
+            timezone="UTC",
+            next_run_at_utc=1_798_277_400.0,
+            misfire_policy="skip",
+            enabled=False,
+            account_key=acc.key,
+            prompt="Digest",
+        )
+        store = {"s1": s_active, "s2": s_paused}
+
+        async def _list() -> tuple[ScheduleRecord, ...]:
+            return tuple(store.values())
+
+        async def _set_enabled(sid: str, enabled: bool) -> ScheduleRecord:
+            store[sid] = dc_replace(store[sid], enabled=enabled)
+            return store[sid]
+
+        backend = SimpleNamespace(
+            schedules=SimpleNamespace(list=_list, set_enabled=_set_enabled),
+            settings=SimpleNamespace(
+                get=AsyncMock(return_value=SimpleNamespace(default_misfire_policy="skip"))
+            ),
+        )
+        app, toasts = _make_stub_app(accounts=(acc,), backend=backend)
+
+        # Completion filters: /schedule-disable prefers active, /schedule-enable prefers paused
+        p_dis = await build_slash_picker(app, "/schedule-disable ", len("/schedule-disable "))
+        self.assertIsNotNone(p_dis)
+        assert p_dis is not None
+        self.assertEqual([item.label for item in p_dis.items], ["Morning Brief"])
+
+        p_en = await build_slash_picker(app, "/schedule-enable ", len("/schedule-enable "))
+        self.assertIsNotNone(p_en)
+        assert p_en is not None
+        self.assertEqual([item.label for item in p_en.items], ["Weekly Digest"])
+
+        # Open /schedule card, disable active schedule -> card refreshes live to paused
+        await execute_command(app, "/schedule")
+        await execute_command(app, '/schedule-disable "Morning Brief"')
+        self.assertFalse(store["s1"].enabled)
+        self.assertIn("Morning Brief", toasts[-1])
+        card = app.workspace.focused.ephemeral_card
+        self.assertIsNotNone(card)
+        assert card is not None
+        self.assertIn("## Morning Brief (`paused`)", card.body)
+
+        # Re-enable schedule -> card refreshes live back to active
+        await execute_command(app, '/schedule-enable "Morning Brief"')
+        self.assertTrue(store["s1"].enabled)
+        self.assertIn("Morning Brief", toasts[-1])
+        card2 = app.workspace.focused.ephemeral_card
+        self.assertIsNotNone(card2)
+        assert card2 is not None
+        self.assertIn("## Morning Brief (`active`)", card2.body)
+
+        # Missing target emits localized not-found toast
+        await execute_command(app, '/schedule-disable "Does Not Exist"')
+        self.assertIn("Does Not Exist", toasts[-1])
+
     async def test_chat_move_none_project_only_switch_and_localized_toast(self) -> None:
         acc = AccountInfo(key="chatgpt:main", provider="chatgpt", label="main", enabled=True)
         wm = ModelInfo(

@@ -220,7 +220,9 @@
     "schedule_close_hint": "再次运行 `/schedule` 或按 `Esc` 关闭。",
     "toast_schedule_error": "定时任务错误：{error}",
     "model_switched_temporary": "工作模式模型在临时聊天中不可用，已切换为 {model}。",
-    "model_switched_project_only": "工作模式模型在仅限项目记忆的项目中不可用，已切换为 {model}。"
+    "model_switched_project_only": "工作模式模型在仅限项目记忆的项目中不可用，已切换为 {model}。",
+    "toast_schedule_enabled": "已启用定时任务：{name}",
+    "toast_schedule_disabled": "已暂停定时任务：{name}"
   },
   "commands": {
     "help": {
@@ -932,6 +934,20 @@
         "/schedule-missed",
         "/schedule-missed skip",
         "/schedule-missed run_once"
+      ]
+    },
+    "schedule-enable": {
+      "desc": "按标题或 ID 启用已暂停的定时任务。",
+      "args": "<标题>",
+      "usage": [
+        "/schedule-enable \"Morning Summary\""
+      ]
+    },
+    "schedule-disable": {
+      "desc": "在不删除的情况下暂停活动定时任务。",
+      "args": "<标题>",
+      "usage": [
+        "/schedule-disable \"Morning Summary\""
       ]
     }
   }

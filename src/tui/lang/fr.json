@@ -220,7 +220,9 @@
     "schedule_close_hint": "Relancez `/schedule` ou appuyez sur `Esc` pour fermer.",
     "toast_schedule_error": "Erreur de planification : {error}",
     "model_switched_temporary": "Les modèles mode travail ne sont pas disponibles dans les discussions temporaires ; basculé vers {model}.",
-    "model_switched_project_only": "Les modèles mode travail ne sont pas disponibles dans les projets à mémoire dédiée ; basculé vers {model}."
+    "model_switched_project_only": "Les modèles mode travail ne sont pas disponibles dans les projets à mémoire dédiée ; basculé vers {model}.",
+    "toast_schedule_enabled": "Planification activée : {name}",
+    "toast_schedule_disabled": "Planification mise en pause : {name}"
   },
   "commands": {
     "help": {
@@ -931,6 +933,20 @@
         "/schedule-missed",
         "/schedule-missed skip",
         "/schedule-missed run_once"
+      ]
+    },
+    "schedule-enable": {
+      "desc": "Active une planification en pause par titre ou ID.",
+      "args": "<titre>",
+      "usage": [
+        "/schedule-enable \"Morning Summary\""
+      ]
+    },
+    "schedule-disable": {
+      "desc": "Met en pause une planification active sans la supprimer.",
+      "args": "<titre>",
+      "usage": [
+        "/schedule-disable \"Morning Summary\""
       ]
     }
   }

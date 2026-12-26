@@ -220,7 +220,9 @@
     "schedule_close_hint": "Rulează `/schedule` din nou sau apasă `Esc` pentru a închide.",
     "toast_schedule_error": "Eroare de programare: {error}",
     "model_switched_temporary": "Modelele work-mode nu sunt disponibile în chaturile temporare; s-a comutat la {model}.",
-    "model_switched_project_only": "Modelele work-mode nu sunt disponibile în proiectele cu memorie doar pentru proiect; s-a comutat la {model}."
+    "model_switched_project_only": "Modelele work-mode nu sunt disponibile în proiectele cu memorie doar pentru proiect; s-a comutat la {model}.",
+    "toast_schedule_enabled": "Programare activată: {name}",
+    "toast_schedule_disabled": "Programare pusă pe pauză: {name}"
   },
   "commands": {
     "help": {
@@ -931,6 +933,20 @@
         "/schedule-missed",
         "/schedule-missed skip",
         "/schedule-missed run_once"
+      ]
+    },
+    "schedule-enable": {
+      "desc": "Activează o programare pusă pe pauză după titlu sau ID.",
+      "args": "<titlu>",
+      "usage": [
+        "/schedule-enable \"Morning Summary\""
+      ]
+    },
+    "schedule-disable": {
+      "desc": "Pune pe pauză o programare activă fără a o șterge.",
+      "args": "<titlu>",
+      "usage": [
+        "/schedule-disable \"Morning Summary\""
       ]
     }
   }

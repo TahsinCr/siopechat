@@ -220,7 +220,9 @@
     "schedule_close_hint": "Zavřete opětovným spuštěním `/schedule` nebo stisknutím `Esc`.",
     "toast_schedule_error": "Chyba plánovače: {error}",
     "model_switched_temporary": "Modely pracovního režimu nejsou v dočasných chatech dostupné; přepnuto na {model}.",
-    "model_switched_project_only": "Modely pracovního režimu nejsou v projektech s pamětí pouze pro projekt dostupné; přepnuto na {model}."
+    "model_switched_project_only": "Modely pracovního režimu nejsou v projektech s pamětí pouze pro projekt dostupné; přepnuto na {model}.",
+    "toast_schedule_enabled": "Plán povolen: {name}",
+    "toast_schedule_disabled": "Plán pozastaven: {name}"
   },
   "commands": {
     "help": {
@@ -931,6 +933,20 @@
         "/schedule-missed",
         "/schedule-missed skip",
         "/schedule-missed run_once"
+      ]
+    },
+    "schedule-enable": {
+      "desc": "Povolí pozastavený plán podle názvu nebo ID.",
+      "args": "<název>",
+      "usage": [
+        "/schedule-enable \"Morning Summary\""
+      ]
+    },
+    "schedule-disable": {
+      "desc": "Pozastaví aktivní plán bez jeho smazání.",
+      "args": "<název>",
+      "usage": [
+        "/schedule-disable \"Morning Summary\""
       ]
     }
   }

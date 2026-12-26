@@ -85,10 +85,56 @@ async def build_slash_picker(app: SiopeApp, text: str, cursor: int) -> PickerMod
     if cmd_name in {"schedule-add", "schedule-edit"}:
         if (sched_picker := await _complete_schedule_positional(ctx)) is not None:
             return sched_picker
+    if cmd_name in {"schedule-enable", "schedule-disable", "schedule-delete"} and arg_index == 0:
+        if (sched_picker := await _complete_schedule_target(ctx)) is not None:
+            return sched_picker
     if cmd_def is not None and cmd_def.fixed_args and arg_index == 0:
         cands = [(arg, "", False) for arg in cmd_def.fixed_args]
         return ctx.make_picker(f"/{cmd_name} options", filter_candidates(ctx, cands))
     return None
+
+
+async def _complete_schedule_target(ctx: ArgCtx) -> PickerModel | None:
+    """Live schedule picker for `/schedule-enable`, `/schedule-disable`, and `/schedule-delete`."""
+    try:
+        schedules = await ctx.app.backend.schedules.list()
+    except Exception:
+        return None
+    if not schedules:
+        return None
+    if ctx.cmd_name == "schedule-enable":
+        filtered = [s for s in schedules if not getattr(s, "enabled", True)]
+        pool = filtered or list(schedules)
+    elif ctx.cmd_name == "schedule-disable":
+        filtered = [s for s in schedules if getattr(s, "enabled", True)]
+        pool = filtered or list(schedules)
+    else:
+        pool = list(schedules)
+    q_low = ctx.q.strip('"`')
+    t = ctx.app.lang.t
+    items: list[PickerOption] = []
+    for s in pool:
+        name = getattr(s, "name", "")
+        if not name:
+            continue
+        if q_low and q_low not in name.lower() and q_low not in getattr(s, "id", "").lower():
+            continue
+        state_badge = (
+            t("schedule_state_active")
+            if getattr(s, "enabled", True)
+            else t("schedule_state_paused")
+        )
+        expr_part = f"{getattr(s, 'kind', '')} {getattr(s, 'expr', '')}".strip()
+        detail = f"{state_badge} · {expr_part}" if expr_part else state_badge
+        items.append(
+            PickerOption(
+                id=getattr(s, "id", name),
+                label=name,
+                detail=detail,
+                payload=ctx.payload(quote_backtick(name)),
+            )
+        )
+    return ctx.make_picker(f'/{ctx.cmd_name} "<title>"', items) if items else None
 
 
 async def _complete_schedule_positional(ctx: ArgCtx) -> PickerModel | None:

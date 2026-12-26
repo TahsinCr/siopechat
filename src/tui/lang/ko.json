@@ -220,7 +220,9 @@
     "schedule_close_hint": "닫으려면 `/schedule`을 다시 실행하거나 `Esc`를 누르세요.",
     "toast_schedule_error": "예약 오류: {error}",
     "model_switched_temporary": "워크 모드 모델은 임시 채팅에서 사용할 수 없어 {model}(으)로 전환했습니다.",
-    "model_switched_project_only": "워크 모드 모델은 프로젝트 전용 메모리 프로젝트에서 사용할 수 없어 {model}(으)로 전환했습니다."
+    "model_switched_project_only": "워크 모드 모델은 프로젝트 전용 메모리 프로젝트에서 사용할 수 없어 {model}(으)로 전환했습니다.",
+    "toast_schedule_enabled": "예약이 활성화되었습니다: {name}",
+    "toast_schedule_disabled": "예약이 일시 중지되었습니다: {name}"
   },
   "commands": {
     "help": {
@@ -931,6 +933,20 @@
         "/schedule-missed",
         "/schedule-missed skip",
         "/schedule-missed run_once"
+      ]
+    },
+    "schedule-enable": {
+      "desc": "제목 또는 ID로 일시 중지된 예약을 활성화합니다.",
+      "args": "<제목>",
+      "usage": [
+        "/schedule-enable \"Morning Summary\""
+      ]
+    },
+    "schedule-disable": {
+      "desc": "활성 예약을 삭제하지 않고 일시 중지합니다.",
+      "args": "<제목>",
+      "usage": [
+        "/schedule-disable \"Morning Summary\""
       ]
     }
   }

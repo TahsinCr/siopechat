@@ -146,6 +146,27 @@ def _format_schedules_card(app: SiopeApp, items: tuple[Any, ...], missed_default
     return "\n".join(lines)
 
 
+async def _refresh_open_schedules_card(app: SiopeApp, pane: PaneState) -> None:
+    card_title = app.lang.t("schedule_card_title")
+    if (
+        pane.ephemeral_card is None
+        or pane.ephemeral_card.kind != "help"
+        or pane.ephemeral_card.title != card_title
+    ):
+        return
+    try:
+        items = await app.backend.schedules.list()
+        settings = await app.backend.settings.get()
+    except Exception:
+        return
+    pane.ephemeral_card = EphemeralCard(
+        title=card_title,
+        body=_format_schedules_card(app, items, settings.default_misfire_policy),
+        kind="help",
+    )
+    app.sync_ui()
+
+
 async def _h_schedule_list(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
     card_title = app.lang.t("schedule_card_title")
     if (
@@ -364,9 +385,41 @@ async def _h_schedule_edit(app: SiopeApp, pane: PaneState, _cmd: str, args: list
         app.notify_toast(app.lang.t("toast_schedule_error", error=str(exc)))
         return
     app.notify_toast(app.lang.t("toast_schedule_updated", name=updated.name))
+    await _refresh_open_schedules_card(app, pane)
 
 
-async def _h_schedule_delete(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
+async def _set_schedule_enabled(
+    app: SiopeApp, pane: PaneState, args: list[str], *, enabled: bool
+) -> None:
+    cmd = "/schedule-enable" if enabled else "/schedule-disable"
+    if not args:
+        app.notify_toast(f"Usage: {cmd} <title>")
+        return
+    query = " ".join(args)
+    try:
+        items = await app.backend.schedules.list()
+        target = _find_schedule_by_title_or_id(items, query)
+        if target is None:
+            app.notify_toast(app.lang.t("toast_schedule_not_found", name=query))
+            return
+        updated = await app.backend.schedules.set_enabled(target.id, enabled)
+    except Exception as exc:
+        app.notify_toast(app.lang.t("toast_schedule_error", error=str(exc)))
+        return
+    toast_key = "toast_schedule_enabled" if enabled else "toast_schedule_disabled"
+    app.notify_toast(app.lang.t(toast_key, name=updated.name))
+    await _refresh_open_schedules_card(app, pane)
+
+
+async def _h_schedule_enable(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
+    await _set_schedule_enabled(app, pane, args, enabled=True)
+
+
+async def _h_schedule_disable(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
+    await _set_schedule_enabled(app, pane, args, enabled=False)
+
+
+async def _h_schedule_delete(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
     if not args:
         app.notify_toast("Usage: /schedule-delete <title>")
         return
@@ -382,9 +435,10 @@ async def _h_schedule_delete(app: SiopeApp, _pane: PaneState, _cmd: str, args: l
         app.notify_toast(app.lang.t("toast_schedule_error", error=str(exc)))
         return
     app.notify_toast(app.lang.t("toast_schedule_deleted", name=target.name))
+    await _refresh_open_schedules_card(app, pane)
 
 
-async def _h_schedule_missed(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
+async def _h_schedule_missed(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
     if not args:
         try:
             settings = await app.backend.settings.get()
@@ -403,6 +457,7 @@ async def _h_schedule_missed(app: SiopeApp, _pane: PaneState, _cmd: str, args: l
         app.notify_toast(app.lang.t("toast_schedule_error", error=str(exc)))
         return
     app.notify_toast(app.lang.t("toast_schedule_missed_set", value=val))
+    await _refresh_open_schedules_card(app, pane)
 
 
 async def _h_backend_autostart(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
@@ -437,6 +492,8 @@ SCHEDULE_HANDLERS = {
     "schedule-list": _h_schedule_list,
     "schedule-add": _h_schedule_add,
     "schedule-edit": _h_schedule_edit,
+    "schedule-enable": _h_schedule_enable,
+    "schedule-disable": _h_schedule_disable,
     "schedule-delete": _h_schedule_delete,
     "schedule-missed": _h_schedule_missed,
     "backend-autostart": _h_backend_autostart,

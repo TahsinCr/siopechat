@@ -220,7 +220,9 @@
     "schedule_close_hint": "Run `/schedule` again or press `Esc` to close.",
     "toast_schedule_error": "Schedule error: {error}",
     "model_switched_temporary": "Work-mode models are unavailable in temporary chats; switched to {model}.",
-    "model_switched_project_only": "Work-mode models are unavailable in project-only memory projects; switched to {model}."
+    "model_switched_project_only": "Work-mode models are unavailable in project-only memory projects; switched to {model}.",
+    "toast_schedule_enabled": "Schedule enabled: {name}",
+    "toast_schedule_disabled": "Schedule disabled: {name}"
   },
   "commands": {
     "help": {
@@ -933,6 +935,20 @@
         "/schedule-missed",
         "/schedule-missed skip",
         "/schedule-missed run_once"
+      ]
+    },
+    "schedule-enable": {
+      "desc": "Enable a paused schedule by title or ID.",
+      "args": "<title>",
+      "usage": [
+        "/schedule-enable \"Morning Summary\""
+      ]
+    },
+    "schedule-disable": {
+      "desc": "Pause an active schedule without deleting it.",
+      "args": "<title>",
+      "usage": [
+        "/schedule-disable \"Morning Summary\""
       ]
     }
   }
