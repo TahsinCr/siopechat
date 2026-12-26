@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import locale
+import math
 from datetime import datetime, timezone
 
 DATE_TIME_FORMATS: tuple[str, ...] = ("auto", "24h", "12h", "iso", "dmy", "mdy")
@@ -15,6 +16,21 @@ _FORMAT_PATTERNS: dict[str, str] = {
     "mdy": "%m/%d/%Y %I:%M %p",
 }
 
+_DMY_LOCALE_PREFIXES: tuple[str, ...] = (
+    "tr",
+    "de",
+    "ru",
+    "fr",
+    "es",
+    "it",
+    "pl",
+    "uk",
+    "cs",
+    "ro",
+    "hu",
+    "fi",
+)
+
 
 def resolve_system_date_time_format() -> str:
     """Resolve `auto` to a concrete format key based on OS locale."""
@@ -24,12 +40,14 @@ def resolve_system_date_time_format() -> str:
         loc = ""
     if loc.startswith(("en_us", "en-us")):
         return "mdy"
-    if loc.startswith(("tr", "de", "ru", "fr", "es", "it", "pl", "uk", "cs", "ro", "hu", "fi")):
+    if loc.startswith(_DMY_LOCALE_PREFIXES):
         return "dmy"
     return "24h"
 
 
 def resolve_format_key(fmt: str | None) -> str:
+    if fmt in _FORMAT_PATTERNS:
+        return fmt
     clean = (fmt or "auto").strip().lower()
     if clean == "auto" or clean not in _FORMAT_PATTERNS:
         return resolve_system_date_time_format()
@@ -38,11 +56,14 @@ def resolve_format_key(fmt: str | None) -> str:
 
 def format_timestamp(ts_unix: float | None, fmt: str = "auto") -> str:
     """Format a Unix timestamp (seconds) according to the active `/date-time` setting."""
-    if ts_unix is None or ts_unix <= 0:
+    if ts_unix is None or not math.isfinite(ts_unix) or ts_unix <= 0:
         return "—"
     key = resolve_format_key(fmt)
-    if key == "iso":
-        dt = datetime.fromtimestamp(ts_unix, tz=timezone.utc)
-        return dt.strftime(_FORMAT_PATTERNS["iso"])
-    dt = datetime.fromtimestamp(ts_unix).astimezone()
-    return dt.strftime(_FORMAT_PATTERNS[key])
+    try:
+        if key == "iso":
+            dt = datetime.fromtimestamp(ts_unix, tz=timezone.utc)
+            return dt.strftime(_FORMAT_PATTERNS["iso"])
+        dt = datetime.fromtimestamp(ts_unix).astimezone()
+        return dt.strftime(_FORMAT_PATTERNS[key])
+    except (OverflowError, OSError, ValueError):
+        return "—"

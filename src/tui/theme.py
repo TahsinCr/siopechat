@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -91,28 +92,33 @@ def sparkline(values: list[float] | tuple[float, ...], width: int = 8) -> str:
     """Render compact Unicode block sparkline for token throughput across full stream history."""
     if width <= 0 or not values:
         return ""
-    clean = [max(0.0, float(v)) for v in values]
-    hi = max(clean)
+    clean: list[float] = []
+    hi = 0.0
+    for raw_v in values:
+        v = float(raw_v)
+        if not math.isfinite(v) or v <= 0.0:
+            clean.append(0.0)
+        else:
+            clean.append(v)
+            if v > hi:
+                hi = v
     if hi <= 1e-9:
         return ""
 
+    blocks = _SPARK_BLOCKS
+    scale = 7.0 / hi
     n = len(clean)
     if n > width:
-        buckets: list[float] = []
+        out: list[str] = []
         for i in range(width):
             start = (i * n) // width
             end = ((i + 1) * n) // width
-            segment = clean[start:end]
-            buckets.append(sum(segment) / len(segment))
-    else:
-        buckets = clean
+            avg = sum(clean[start:end]) / (end - start)
+            idx = int(avg * scale + 0.5)
+            out.append(blocks[7 if idx > 7 else idx])
+        return "".join(out)
 
-    out: list[str] = []
-    for v in buckets:
-        norm = max(0.0, min(1.0, v / hi))
-        idx = max(0, min(7, int(round(norm * 7))))
-        out.append(_SPARK_BLOCKS[idx])
-    return "".join(out)
+    return "".join(blocks[7 if (idx := int(v * scale + 0.5)) > 7 else idx] for v in clean)
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,8 +158,8 @@ PROVIDERS: dict[str, tuple[str, RGB]] = {
     "grok": ("𝕏", (196, 181, 253)),
 }
 
-_THEME_CACHE: dict[Path, tuple[int, Theme]] = {}
-_LOADED_THEME_LABELS: dict[str, str] = {}
+_THEME_CACHE: dict[Path, tuple[int, str, Theme | None, Theme]] = {}
+_THEME_CACHE_MAX = 64
 
 
 def _is_safe_pack_name(name: str) -> bool:
@@ -191,9 +197,6 @@ def available_theme_names(*, extra_dirs: Sequence[Path] = ()) -> tuple[str, ...]
 
 def theme_label(name: str, *, extra_dirs: Sequence[Path] = ()) -> str:
     """Return display label for a theme by reading/caching its JSON metadata dynamically."""
-    cached = _LOADED_THEME_LABELS.get(name)
-    if cached:
-        return cached
     theme, err = load_theme(name, extra_dirs=extra_dirs)
     if err is None:
         return theme.label
@@ -277,12 +280,18 @@ def _parse_theme_payload(raw: Any, requested_name: str, base: Theme | None) -> T
 def _load_theme_file(path: Path, requested_name: str, base: Theme | None) -> Theme:
     mtime_ns = path.stat().st_mtime_ns
     cached = _THEME_CACHE.get(path)
-    if cached is not None and cached[0] == mtime_ns and cached[1].name == requested_name:
-        return cached[1]
+    if (
+        cached is not None
+        and cached[0] == mtime_ns
+        and cached[1] == requested_name
+        and cached[2] is base
+    ):
+        return cached[3]
     raw = orjson.loads(path.read_bytes())
     theme = _parse_theme_payload(raw, requested_name, base)
-    _THEME_CACHE[path] = (mtime_ns, theme)
-    _LOADED_THEME_LABELS[theme.name] = theme.label
+    if len(_THEME_CACHE) >= _THEME_CACHE_MAX and path not in _THEME_CACHE:
+        _THEME_CACHE.pop(next(iter(_THEME_CACHE)))
+    _THEME_CACHE[path] = (mtime_ns, requested_name, base, theme)
     return theme
 
 
@@ -323,17 +332,27 @@ def get_theme(name: str | None, *, extra_dirs: Sequence[Path] = ()) -> Theme:
     return load_theme(name, extra_dirs=extra_dirs)[0]
 
 
-def build_tcss(theme: Theme) -> str:
-    """Generate clean OpenCode/tui_preview Textual CSS rules preserving terminal background."""
-    bg_base = rgb_hex(theme.bg_base, "ansi_default")
-    bg_picker = rgb_hex(theme.bg_picker)
-    bg_select = rgb_hex(theme.bg_select)
-    border = rgb_hex(theme.border)
-    border_focus = rgb_hex(theme.border_focus)
-    text_fg = rgb_hex(theme.text)
-    accent = rgb_hex(theme.accent)
-    accent_bright = rgb_hex(theme.accent_bright)
-    accent_dim = rgb_hex(theme.accent_dim)
+@lru_cache(maxsize=32)
+def _build_tcss_cached(
+    bg_base_rgb: RGB | None,
+    bg_picker_rgb: RGB,
+    bg_select_rgb: RGB,
+    border_rgb: RGB,
+    border_focus_rgb: RGB,
+    text_rgb: RGB,
+    accent_rgb: RGB,
+    accent_bright_rgb: RGB,
+    accent_dim_rgb: RGB,
+) -> str:
+    bg_base = rgb_hex(bg_base_rgb, "ansi_default")
+    bg_picker = rgb_hex(bg_picker_rgb)
+    bg_select = rgb_hex(bg_select_rgb)
+    border = rgb_hex(border_rgb)
+    border_focus = rgb_hex(border_focus_rgb)
+    text_fg = rgb_hex(text_rgb)
+    accent = rgb_hex(accent_rgb)
+    accent_bright = rgb_hex(accent_bright_rgb)
+    accent_dim = rgb_hex(accent_dim_rgb)
 
     return f"""
 Screen {{
@@ -528,3 +547,18 @@ StatusBarWidget {{
     background: {bg_select};
 }}
 """
+
+
+def build_tcss(theme: Theme) -> str:
+    """Generate clean OpenCode/tui_preview Textual CSS rules preserving terminal background."""
+    return _build_tcss_cached(
+        theme.bg_base,
+        theme.bg_picker,
+        theme.bg_select,
+        theme.border,
+        theme.border_focus,
+        theme.text,
+        theme.accent,
+        theme.accent_bright,
+        theme.accent_dim,
+    )

@@ -13,9 +13,11 @@ from .inline import (
     _FENCE_RE,
     _pad_rich_line,
     _render_code_block_rich,
+    _truncate_to_cells,
     _wrap_plain,
     _wrap_user_text_with_inline_code,
     render_markdown_rich,
+    render_markdown_streaming_rich,
 )
 
 _TOOL_URL_RE = re.compile(r"https?://[^\s\"'<>\\]+")
@@ -42,10 +44,15 @@ def render_user_turn_lines(
 
     raw_lines = msg.text.splitlines() or [msg.text]
     first = raw_lines[0]
-    is_long = len(first) > max(12, inner_w - 3) or len(raw_lines) > 1
+    first_limit = max(12, inner_w - 3)
+    is_long = cell_len(first) > first_limit or len(raw_lines) > 1
 
     if collapse_long:
-        display_text = first[: max(8, inner_w - 3)].rstrip() + "…" if is_long else msg.text
+        display_text = (
+            _truncate_to_cells(first, max(8, inner_w - 3)).rstrip() + "…"
+            if is_long
+            else msg.text
+        )
         rows: list[Text] = []
         for idx, seg in enumerate(_wrap_plain(display_text, inner_w)):
             line = Text()
@@ -118,9 +125,12 @@ def render_user_turn_lines(
 
 
 def format_tool_trace_line(
-    tool: str, text: str = "", metadata: dict[str, object] | None = None
+    tool: str | dict[str, object], text: str = "", metadata: dict[str, object] | None = None
 ) -> str:
     """Format a concise one-line summary of an MCP/tool invocation for the thinking rail."""
+    if isinstance(tool, dict) and metadata is None:
+        metadata = tool
+        tool = str(tool.get("tool") or "tool")
     meta = metadata or {}
     name = str(meta.get("tool") or tool or "tool").strip() or "tool"
     target = ""
@@ -287,7 +297,7 @@ def render_assistant_turn_lines(
         sources = msg.sources
         artifacts = msg.artifacts
 
-        segments: list[tuple[str, str]] = []
+        segments: list[tuple[str, list[str]]] = []
         has_text_part = any(p.kind == "text" and p.text for p in msg.parts)
         if msg.parts and has_text_part:
             for part in msg.parts:
@@ -299,17 +309,17 @@ def render_assistant_turn_lines(
                     )
                     if summary:
                         if segments and segments[-1][0] == "thinking":
-                            segments[-1] = ("thinking", f"{segments[-1][1]}\n{summary}")
+                            segments[-1][1].append(summary)
                         else:
-                            segments.append(("thinking", summary))
+                            segments.append(("thinking", [summary]))
                     continue
                 if not part.text:
                     continue
                 kind = "thinking" if part.kind == "thinking" else "text"
                 if segments and segments[-1][0] == kind:
-                    segments[-1] = (kind, f"{segments[-1][1]}\n{part.text}")
+                    segments[-1][1].append(part.text)
                 else:
-                    segments.append((kind, part.text))
+                    segments.append((kind, [part.text]))
         else:
             t_parts: list[str] = []
             for p in msg.parts:
@@ -323,36 +333,39 @@ def render_assistant_turn_lines(
                     )
                     if summary:
                         t_parts.append(summary)
-            t_joined = "\n".join(t_parts)
-            if t_joined:
-                segments.append(("thinking", t_joined))
+            if t_parts:
+                segments.append(("thinking", t_parts))
             if msg.text:
-                segments.append(("text", msg.text))
+                segments.append(("text", [msg.text]))
 
         if segments:
             first_th = True
-            for idx, (kind, seg_txt) in enumerate(segments):
+            last_seg_idx = len(segments) - 1
+            for idx, (kind, seg_parts) in enumerate(segments):
+                seg_txt = seg_parts[0] if len(seg_parts) == 1 else "\n".join(seg_parts)
                 if idx > 0:
                     out.append(Text(""))
                 if kind == "thinking":
                     _emit_thinking_block(
                         seg_txt,
-                        streaming_active=(is_streaming and idx == len(segments) - 1),
+                        streaming_active=(is_streaming and idx == last_seg_idx),
                         dur_sec=thinking_sec if first_th else None,
                         show_sel=(selected and idx == 0),
                     )
                     first_th = False
                 else:
-                    body_lines = render_markdown_rich(
-                        seg_txt,
-                        width,
-                        theme,
-                        use_cache=not (is_streaming and idx == len(segments) - 1),
-                    )
-                    if is_streaming and idx == len(segments) - 1 and body_lines:
-                        last = body_lines[-1]
+                    is_live_tail = is_streaming and idx == last_seg_idx
+                    if is_live_tail:
+                        body_lines, _ = render_markdown_streaming_rich(seg_txt, width, theme)
+                    else:
+                        body_lines = render_markdown_rich(
+                            seg_txt, width, theme, use_cache=True, copy=False
+                        )
+                    if is_live_tail and body_lines:
+                        last = body_lines[-1].copy()
                         if last.cell_len + 2 <= width:
                             last.append(" ▍", style=rich_style(theme.accent))
+                            body_lines[-1] = last
                         else:
                             body_lines.append(Text("▍", style=rich_style(theme.accent)))
                     out.extend(body_lines)
@@ -379,11 +392,17 @@ def render_assistant_turn_lines(
             if live_text:
                 out.append(Text(""))
         if live_text:
-            body_lines = render_markdown_rich(live_text, width, theme, use_cache=not is_streaming)
+            if is_streaming:
+                body_lines, _ = render_markdown_streaming_rich(live_text, width, theme)
+            else:
+                body_lines = render_markdown_rich(
+                    live_text, width, theme, use_cache=True, copy=False
+                )
             if is_streaming and body_lines:
-                last = body_lines[-1]
+                last = body_lines[-1].copy()
                 if last.cell_len + 2 <= width:
                     last.append(" ▍", style=rich_style(theme.accent))
+                    body_lines[-1] = last
                 else:
                     body_lines.append(Text("▍", style=rich_style(theme.accent)))
             out.extend(body_lines)
@@ -552,11 +571,11 @@ def render_ephemeral_card_lines(
 
     if kind == "preview" and language:
         if language == "markdown":
-            out.extend(render_markdown_rich(body, w, theme))
+            out.extend(render_markdown_rich(body, w, theme, copy=False))
         else:
             out.extend(_render_code_block_rich(body.splitlines(), language, w, theme))
-    elif kind == "help":
-        out.extend(render_markdown_rich(body, w, theme))
+    elif kind in {"help", "schedule"}:
+        out.extend(render_markdown_rich(body, w, theme, copy=False))
     else:
         for ln in _wrap_plain(body, w):
             out.append(Text(ln, style=rich_style(theme.text)))

@@ -18,6 +18,13 @@ if TYPE_CHECKING:
     from ..audio import VoiceSnapshot
 
 _VOICE_GLYPHS = ("▁", "▂", "▃", "▄", "▅", "▆", "▇", "█")
+_DAEMON_DOT_SPECS: dict[str, tuple[str, str]] = {
+    "active": ("●", "ok"),
+    "sleep": ("○", "text_muted"),
+    "waking": ("●", "warn"),
+    "updating": ("●", "warn"),
+    "disconnected": ("●", "err"),
+}
 
 
 def _format_voice_duration(seconds: float) -> str:
@@ -102,7 +109,8 @@ class StreamingBarWidget(Static):
             theme = self._app_theme
             lang = self._lang
             bars_sig = tuple(
-                (min(7, int(lvl * 7.99)), int(tone * 4.99)) for lvl, tone in voice.bars
+                (max(0, min(7, int(lvl * 7.99))), max(0, int(tone * 4.99)))
+                for lvl, tone in voice.bars
             )
             elapsed_sec = int(voice.elapsed_seconds)
             pulse = (frame_idx // 3) % 2 if voice.state == "recording" else 0
@@ -203,6 +211,7 @@ class StreamingBarWidget(Static):
             spinner,
             is_thinking,
             round(state.live_tok_s, 1),
+            len(state.live_spark),
             tuple(state.live_spark[-8:]),
             width,
             theme.name,
@@ -274,10 +283,18 @@ class StatusBarWidget(Static):
         daemon_state: str = "active",
         backend_version: str | None = None,
     ) -> None:
+        del backend_version
         theme = self._app_theme
         lang = self._lang
         provider_key = _resolve_provider_key(state)
-        active_toast = self._toast if (self._toast and time.monotonic() < self._toast_until) else ""
+        if self._toast:
+            if time.monotonic() < self._toast_until:
+                active_toast = self._toast
+            else:
+                self._toast = ""
+                active_toast = ""
+        else:
+            active_toast = ""
         sig: tuple[object, ...] = (
             state.account_key,
             provider_key,
@@ -295,7 +312,6 @@ class StatusBarWidget(Static):
             state.selected_turn_index,
             active_toast,
             daemon_state,
-            backend_version,
             width,
             theme.name,
             id(lang),
@@ -356,14 +372,8 @@ class StatusBarWidget(Static):
         elif active_toast:
             bar.append(f"   {active_toast}", style=rich_style(theme.accent_bright))
 
-        dot_map = {
-            "active": ("●", theme.ok),
-            "sleep": ("○", theme.text_muted),
-            "waking": ("●", theme.warn),
-            "updating": ("●", theme.warn),
-            "disconnected": ("●", theme.err),
-        }
-        dot_glyph, dot_color = dot_map.get(daemon_state, ("●", theme.warn))
+        dot_glyph, dot_attr = _DAEMON_DOT_SPECS.get(daemon_state, ("●", "warn"))
+        dot_color = getattr(theme, dot_attr)
         show_hint = not (
             chord_prefix
             or swap_source_idx is not None

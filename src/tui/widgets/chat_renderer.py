@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import textwrap
+from functools import lru_cache
 
 from rich.text import Text
 from siopechat_backend import MessageRecord
@@ -10,9 +10,10 @@ from siopechat_backend import MessageRecord
 from .. import __version__
 from ..lang import LanguageBundle
 from ..markdown import indent_lines, render_turn_pair_lines
+from ..markdown.inline import _wrap_plain
 from ..mascot import MascotRenderer
 from ..state import PaneState
-from ..theme import PROVIDERS, Theme, rich_style
+from ..theme import PROVIDERS, RGB, Theme, rich_style
 
 TurnCache = dict[
     tuple[object, ...],
@@ -180,6 +181,75 @@ def build_loading_lines(
     return rows
 
 
+@lru_cache(maxsize=16)
+def _welcome_static_layout(
+    *,
+    palette: tuple[RGB, RGB, RGB, RGB, RGB, RGB],
+    no_accounts_hint: str,
+    account_key: str | None,
+    provider: str,
+    project_name: str | None,
+    temporary: bool,
+    has_accounts: bool,
+    available_update_version: str | None,
+    backend_update_version: str | None,
+) -> tuple[Text, tuple[Text, ...], tuple[Text, ...], int]:
+    accent_bright, text_muted, warn, accent, text_dim, accent_dim = palette
+    title_line = Text()
+    title_line.append("SiopeChat", style=rich_style(accent_bright, bold=True))
+    title_line.append(f"  v{__version__}", style=rich_style(text_muted))
+    # Priority rule: SiopeChat update overrides Backend update; backend-only shown in muted gray.
+    if available_update_version:
+        title_line.append(
+            f"  !new v{available_update_version}",
+            style=rich_style(accent_bright, bold=True),
+        )
+    elif backend_update_version:
+        title_line.append(
+            f"  backend !new v{backend_update_version}",
+            style=rich_style(text_muted),
+        )
+
+    meta_lines: list[Text] = []
+    if not has_accounts:
+        for ln in _wrap_plain(no_accounts_hint, 44):
+            meta_lines.append(Text(ln, style=rich_style(warn)))
+    else:
+        if account_key:
+            short_acc = account_key.split(":", 1)[-1] if ":" in account_key else account_key
+            acc_line = Text()
+            icon, p_rgb = PROVIDERS.get(provider, ("●", accent))
+            acc_line.append(f"{icon} ", style=rich_style(p_rgb))
+            acc_line.append(short_acc, style=rich_style(text_dim))
+            meta_lines.append(acc_line)
+        if project_name:
+            meta_lines.append(Text(f"◇ {project_name}", style=rich_style(text_dim)))
+        if temporary:
+            meta_lines.append(Text("◌ Temp Chat", style=rich_style(warn)))
+
+    def _hint_row(cmds: tuple[str, ...]) -> Text:
+        row = Text()
+        st_slash = rich_style(accent_dim)
+        st_cmd = rich_style(text_muted)
+        for idx, c in enumerate(cmds):
+            if idx > 0:
+                row.append("  ")
+            row.append("/", style=st_slash)
+            row.append(c, style=st_cmd)
+        return row
+
+    hint_1 = _hint_row(("model", "chat-list", "project", "panel-split"))
+    hint_2 = _hint_row(("schedule", "theme", "sync", "account", "help"))
+
+    info_lines: list[Text] = [title_line, Text("")]
+    if meta_lines:
+        info_lines.extend(meta_lines)
+        info_lines.append(Text(""))
+    info_lines.extend([hint_1, hint_2])
+    info_w = max((ln.cell_len for ln in info_lines), default=20)
+    return title_line, tuple(meta_lines), tuple(info_lines), info_w
+
+
 def build_welcome_lines(
     state: PaneState,
     *,
@@ -194,61 +264,25 @@ def build_welcome_lines(
     backend_version: str | None = None,
     backend_update_version: str | None = None,
 ) -> list[Text]:
-    title_line = Text()
-    title_line.append("SiopeChat", style=rich_style(theme.accent_bright, bold=True))
-    title_line.append(f"  v{__version__}", style=rich_style(theme.text_muted))
     del backend_version
-    # Priority rule: SiopeChat update overrides Backend update; backend-only shown in muted gray.
-    if available_update_version:
-        title_line.append(
-            f"  !new v{available_update_version}",
-            style=rich_style(theme.accent_bright, bold=True),
-        )
-    elif backend_update_version:
-        title_line.append(
-            f"  backend !new v{backend_update_version}",
-            style=rich_style(theme.text_muted),
-        )
-
-    meta_lines: list[Text] = []
-    if not has_accounts:
-        for ln in textwrap.wrap(lang.t("no_accounts_hint"), width=44):
-            meta_lines.append(Text(ln, style=rich_style(theme.warn)))
-    else:
-        if state.account_key:
-            short_acc = (
-                state.account_key.split(":", 1)[-1]
-                if ":" in state.account_key
-                else state.account_key
-            )
-            acc_line = Text()
-            icon, p_rgb = PROVIDERS.get(state.provider, ("●", theme.accent))
-            acc_line.append(f"{icon} ", style=rich_style(p_rgb))
-            acc_line.append(short_acc, style=rich_style(theme.text_dim))
-            meta_lines.append(acc_line)
-        if state.project_name:
-            meta_lines.append(Text(f"◇ {state.project_name}", style=rich_style(theme.text_dim)))
-        if state.temporary:
-            meta_lines.append(Text("◌ Temp Chat", style=rich_style(theme.warn)))
-
-    def _hint_row(cmds: tuple[str, ...]) -> Text:
-        row = Text()
-        for idx, c in enumerate(cmds):
-            if idx > 0:
-                row.append("  ")
-            row.append("/", style=rich_style(theme.accent_dim))
-            row.append(c, style=rich_style(theme.text_muted))
-        return row
-
-    hint_1 = _hint_row(("model", "chat-list", "project", "panel-split"))
-    hint_2 = _hint_row(("schedule", "theme", "sync", "account", "help"))
-
-    info_lines: list[Text] = [title_line, Text("")]
-    if meta_lines:
-        info_lines.extend(meta_lines)
-        info_lines.append(Text(""))
-    info_lines.extend([hint_1, hint_2])
-    info_w = max((ln.cell_len for ln in info_lines), default=20)
+    title_line, meta_lines, info_lines, info_w = _welcome_static_layout(
+        palette=(
+            theme.accent_bright,
+            theme.text_muted,
+            theme.warn,
+            theme.accent,
+            theme.text_dim,
+            theme.accent_dim,
+        ),
+        no_accounts_hint="" if has_accounts else lang.t("no_accounts_hint"),
+        account_key=state.account_key,
+        provider=state.provider,
+        project_name=state.project_name,
+        temporary=state.temporary,
+        has_accounts=has_accounts,
+        available_update_version=available_update_version,
+        backend_update_version=backend_update_version,
+    )
 
     mascot_size = mascot.size_for(width, height)
     if mascot_size == "hero":
@@ -270,20 +304,23 @@ def build_welcome_lines(
         gap = 3
         total_w = mw + gap + info_w
         left_pad = max(1, (width - total_w) // 2)
+        left_str = " " * left_pad
+        blank_m = " " * mw
+        gap_str = " " * gap
 
         for r in range(block_h):
             m_idx = r - m_top
             i_idx = r - i_top
-            row = Text(" " * left_pad)
+            row = Text(left_str)
             if 0 <= m_idx < mh:
                 ml = m_lines[m_idx]
                 row.append_text(ml)
-                rem = max(0, mw - ml.cell_len)
-                if rem:
+                rem = mw - ml.cell_len
+                if rem > 0:
                     row.append(" " * rem)
             else:
-                row.append(" " * mw)
-            row.append(" " * gap)
+                row.append(blank_m)
+            row.append(gap_str)
             if 0 <= i_idx < len(info_lines):
                 row.append_text(info_lines[i_idx])
             content_lines.append(row)
@@ -292,14 +329,14 @@ def build_welcome_lines(
         compact_title.append_text(mascot.mini_badge(frame_idx, theme.mascot))
         compact_title.append("  ")
         compact_title.append_text(title_line)
-        compact_lines = [compact_title, Text(""), *meta_lines]
+        compact_lines: list[Text] = [compact_title, Text(""), *meta_lines]
         if meta_lines:
             compact_lines.append(Text(""))
-        compact_lines.extend([hint_1, hint_2])
+        compact_lines.extend(info_lines[-2:])
         block_w = min(max(10, width - 2), max((ln.cell_len for ln in compact_lines), default=10))
-        left_pad = max(1, (width - block_w) // 2)
+        left_str = " " * max(1, (width - block_w) // 2)
         for ln in compact_lines:
-            row = Text(" " * left_pad)
+            row = Text(left_str)
             row.append_text(ln)
             content_lines.append(row)
 

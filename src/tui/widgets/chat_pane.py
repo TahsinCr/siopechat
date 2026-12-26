@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 
 from rich.segment import Segment
 from rich.style import Style
@@ -20,6 +20,7 @@ from textual.widgets import Static
 from ..lang import LanguageBundle
 from ..markdown import (
     indent_lines,
+    render_assistant_turn_lines,
     render_ephemeral_card_lines,
     render_turn_pair_lines,
     render_turn_prompt_lines,
@@ -55,22 +56,51 @@ class ChatBodyView(Widget):
         Widget.__init__(self, classes=classes)
         self._lines: list[Text] = []
         self._content_width: int = 1
+        self._cached_width: int = 0
         self._strip_cache: dict[tuple[int, int], Strip] = {}
+        self._base_style: Style | None = None
         self._plain_cache: str | None = None
 
+    def notify_style_update(self) -> None:
+        super().notify_style_update()
+        self._base_style = None
+        self._cached_width = self.size.width
+        self._strip_cache.clear()
+
+    def _size_updated(
+        self, size: Size, virtual_size: Size, container_size: Size, layout: bool = True
+    ) -> bool:
+        changed = super()._size_updated(size, virtual_size, container_size, layout=layout)
+        self._cached_width = self.size.width
+        return changed
+
     def set_lines(self, lines: list[Text], *, width: int = 1, keep_prefix: int = 0) -> None:
-        old_len = len(self._lines)
+        old_lines = self._lines
+        old_len = len(old_lines)
         old_w = self._content_width
+        new_w = max(1, width)
         self._lines = lines
-        self._content_width = max(1, width)
-        if keep_prefix and self._content_width == old_w:
-            self._strip_cache = {
-                key: strip for key, strip in self._strip_cache.items() if key[0] < keep_prefix
-            }
+        self._content_width = new_w
+        if keep_prefix and new_w == old_w:
+            limit = min(old_len, len(lines))
+            while (
+                keep_prefix < limit
+                and old_lines[keep_prefix].plain == lines[keep_prefix].plain
+                and old_lines[keep_prefix]._spans == lines[keep_prefix]._spans
+                and old_lines[keep_prefix].style == lines[keep_prefix].style
+            ):
+                keep_prefix += 1
+            if self._strip_cache:
+                stale_keys = [key for key in self._strip_cache if key[0] >= keep_prefix]
+                if len(stale_keys) == len(self._strip_cache):
+                    self._strip_cache.clear()
+                else:
+                    for key in stale_keys:
+                        del self._strip_cache[key]
         else:
             self._strip_cache.clear()
         self._plain_cache = None
-        need_layout = len(lines) != old_len or self._content_width != old_w
+        need_layout = len(lines) != old_len or new_w != old_w
         self.refresh(layout=need_layout)
 
     def get_content_width(self, container: Size, viewport: Size) -> int:
@@ -81,25 +111,44 @@ class ChatBodyView(Widget):
         del container, viewport, width
         return max(1, len(self._lines))
 
+    def _get_base_style(self) -> Style:
+        base_style = self._base_style
+        if base_style is None:
+            base_style = self.rich_style
+            self._base_style = base_style
+        return base_style
+
     def render_line(self, y: int) -> Strip:
-        width = max(1, self.size.width or self._content_width)
-        base_style = self.rich_style
+        width = self._cached_width or self._content_width
         if y < 0 or y >= len(self._lines):
-            return Strip.blank(width, base_style)
+            return Strip.blank(width, self._get_base_style())
 
         cache_key = (y, width)
         strip = self._strip_cache.get(cache_key)
         if strip is None:
             if len(self._strip_cache) >= 512:
                 self._strip_cache.pop(next(iter(self._strip_cache)))
+            base_style = self._get_base_style()
             line = self._lines[y]
-            console = self.app.console
-            options = console.options.update_width(width)
-            rendered = console.render_lines(
-                line, options, style=base_style, pad=False, new_lines=False
-            )
-            segs = rendered[0] if rendered else [Segment(" " * width, base_style)]
-            strip = Strip(segs).adjust_cell_length(width, base_style).apply_offsets(0, y)
+            plain = line.plain
+            if not plain:
+                strip = Strip.blank(width, base_style).apply_offsets(0, y)
+            elif "\n" not in plain and line.cell_len <= width:
+                if not line._spans and not line.style:
+                    segs = [Segment(plain, base_style)]
+                else:
+                    segs = list(
+                        Segment.apply_style(line.render(self.app.console, end=""), base_style)
+                    )
+                strip = Strip(segs).adjust_cell_length(width, base_style).apply_offsets(0, y)
+            else:
+                console = self.app.console
+                options = console.options.update_width(width)
+                rendered = console.render_lines(
+                    line, options, style=base_style, pad=False, new_lines=False
+                )
+                segs = rendered[0] if rendered else [Segment(" " * width, base_style)]
+                strip = Strip(segs).adjust_cell_length(width, base_style).apply_offsets(0, y)
             self._strip_cache[cache_key] = strip
 
         selection = self.text_selection
@@ -172,6 +221,46 @@ class TurnMinimap(Widget):
         self._viewport_h: int = 0
         self._active_style = rich_style((215, 135, 255), bold=True)
         self._dim_style = rich_style((105, 70, 145))
+        self._strip_base_style: Style | None = None
+        self._blank_strip: Strip | None = None
+        self._dim_strip: Strip | None = None
+        self._active_strip: Strip | None = None
+        self._cached_height: int = 0
+        self._cached_geom: tuple[int, int] | None = None
+
+    def _recompute_geom(self) -> tuple[int, int] | None:
+        count = len(self._turn_offsets)
+        h = self._cached_height if self._cached_height > 0 else self._viewport_h
+        if count <= 0 or h <= 2 or count > h - 2:
+            self._cached_geom = None
+        else:
+            self._cached_geom = ((h - count) // 2, count)
+        return self._cached_geom
+
+    def notify_style_update(self) -> None:
+        super().notify_style_update()
+        self._strip_base_style = None
+        self._cached_height = self.size.height
+        self._recompute_geom()
+
+    def _size_updated(
+        self, size: Size, virtual_size: Size, container_size: Size, layout: bool = True
+    ) -> bool:
+        changed = super()._size_updated(size, virtual_size, container_size, layout=layout)
+        self._cached_height = self.size.height
+        self._recompute_geom()
+        return changed
+
+    def _ensure_strips(self) -> tuple[Strip, Strip, Strip]:
+        if self._strip_base_style is None:
+            base_style = self.rich_style
+            self._strip_base_style = base_style
+            self._blank_strip = Strip.blank(2, base_style)
+            self._dim_strip = Strip([Segment(" ", base_style), Segment("▮", self._dim_style)])
+            self._active_strip = Strip(
+                [Segment(" ", base_style), Segment("▮", self._active_style)]
+            )
+        return self._blank_strip, self._dim_strip, self._active_strip  # type: ignore[return-value]
 
     def configure(
         self,
@@ -190,24 +279,28 @@ class TurnMinimap(Widget):
         ):
             self.display = self.minimap_geometry() is not None
             return
-        self._turn_offsets = turn_offsets
+        self._turn_offsets = list(turn_offsets)
         self._viewport_h = viewport_h
         self._selected_turn_idx = active_turn_idx
-        self._theme = theme
-        self._active_turn_idx = active_turn_idx
-        self._active_style = rich_style(theme.accent_bright, bold=True)
-        self._dim_style = rich_style(theme.accent_dim)
-        self.display = self.minimap_geometry() is not None
+        if theme is not self._theme:
+            self._theme = theme
+            self._active_style = rich_style(theme.accent_bright, bold=True)
+            self._dim_style = rich_style(theme.accent_dim)
+            self._strip_base_style = None
+        if active_turn_idx is not None:
+            self._active_turn_idx = active_turn_idx
+        elif not self._turn_offsets:
+            self._active_turn_idx = None
+        elif self._active_turn_idx is not None and self._active_turn_idx >= len(
+            self._turn_offsets
+        ):
+            self._active_turn_idx = len(self._turn_offsets) - 1
+        self.display = self._recompute_geom() is not None
         self.refresh()
 
     def minimap_geometry(self) -> tuple[int, int] | None:
         """Return (start_row, count) when ticks fit vertically in viewport, else None."""
-        count = len(self._turn_offsets)
-        h = self.size.height if self.size.height > 0 else self._viewport_h
-        if count <= 0 or h <= 2 or count > h - 2:
-            return None
-        start_row = (h - count) // 2
-        return start_row, count
+        return self._recompute_geom()
 
     def update_active_turn_for_scroll(
         self, scroll_y: float, *, selected_turn_index: int | None
@@ -226,17 +319,13 @@ class TurnMinimap(Widget):
         return changed
 
     def render_line(self, y: int) -> Strip:
-        base_style = self.rich_style
-        geom = self.minimap_geometry()
+        blank_strip, dim_strip, active_strip = self._ensure_strips()
+        geom = self._cached_geom
         if geom is not None:
             start_row, count = geom
             if start_row <= y < start_row + count:
-                turn_i = y - start_row
-                tick_style = (
-                    self._active_style if turn_i == self._active_turn_idx else self._dim_style
-                )
-                return Strip([Segment(" ", base_style), Segment("▮", tick_style)])
-        return Strip.blank(2, base_style)
+                return active_strip if (y - start_row) == self._active_turn_idx else dim_strip
+        return blank_strip
 
     async def on_click(self, event: events.Click) -> None:
         geom = self.minimap_geometry()
@@ -322,7 +411,8 @@ class ChatPaneView(Vertical):
         self._stream_prefix_sig: tuple[object, ...] | None = None
         self._stream_prompt_lines: list[Text] = []
         self._header_sig: tuple[object, ...] | None = None
-        self._message_snapshot: tuple[MessageRecord, ...] = ()
+        self._message_snapshot: list[MessageRecord] = []
+        self._messages_version: int = 0
         self._turns: list[tuple[MessageRecord | None, list[MessageRecord]]] = []
         self._last_chat_id: str | None = None
         self._cache_chat_id: str | None = None
@@ -336,7 +426,6 @@ class ChatPaneView(Vertical):
         self._restored_scroll: tuple[bool, float, float] | None = None
         self._follow_bottom: bool = True
         self._programmatic_scroll: bool = False
-        self._frame_idx = 0
 
     def compose(self):
         yield self._header
@@ -453,11 +542,11 @@ class ChatPaneView(Vertical):
         cur_y = round(self._scroller.scroll_y)
         max_y = self._scroller.max_scroll_y
         if delta < 0:
-            prev_offs = [off for off in offsets if off < cur_y]
-            target_y = prev_offs[-1] if prev_offs else offsets[0]
+            pos = bisect_left(offsets, cur_y) - 1
+            target_y = offsets[pos] if pos >= 0 else offsets[0]
         else:
-            next_offs = [off for off in offsets if off > cur_y]
-            target_y = min(max_y, next_offs[0]) if next_offs else max_y
+            pos = bisect_right(offsets, cur_y)
+            target_y = min(max_y, offsets[pos]) if pos < len(offsets) else max_y
         self._scroller.scroll_to(y=target_y, animate=False, immediate=True)
         self._minimap.update_active_turn_for_scroll(
             target_y, selected_turn_index=selected_turn_index
@@ -495,7 +584,6 @@ class ChatPaneView(Vertical):
     ) -> None:
         """Render current PaneState (start mascot, turns, or ephemeral card cleanly)."""
         self._last_state = state
-        self._frame_idx = frame_idx
         theme = self._app_theme
         lang = self._lang
 
@@ -576,14 +664,14 @@ class ChatPaneView(Vertical):
             self.invalidate_body()
             return
 
-        snapshot = tuple(state.messages)
-        if snapshot != self._message_snapshot:
+        if state.messages != self._message_snapshot:
             turns = state.turns()
             for idx in tuple(self._last_turn_lines):
                 if idx >= len(turns) or idx >= len(self._turns) or self._turns[idx] != turns[idx]:
                     self._last_turn_lines.pop(idx)
             self._turns = turns
-            self._message_snapshot = snapshot
+            self._message_snapshot = list(state.messages)
+            self._messages_version += 1
 
         turns = self._turns
         card = state.ephemeral_card
@@ -602,7 +690,7 @@ class ChatPaneView(Vertical):
             state.provider,
             state.project_name,
             state.temporary,
-            self._message_snapshot,
+            self._messages_version,
             state.loading_source,
             state.streaming,
             card,
@@ -634,7 +722,11 @@ class ChatPaneView(Vertical):
         if state.chat_id != self._cache_chat_id:
             self.clear_chat_caches(chat_id=state.chat_id)
         reuse_prefix = (
-            state.streaming and card is None and bool(turns) and base_sig == self._stream_prefix_sig
+            state.streaming
+            and card is None
+            and bool(turns)
+            and len(self._last_turn_offsets) == len(turns)
+            and base_sig == self._stream_prefix_sig
         )
         self._last_body_sig = body_sig
         self._stream_prefix_sig = base_sig if state.streaming and card is None and turns else None
@@ -691,10 +783,28 @@ class ChatPaneView(Vertical):
             all_lines = [Text("")] if pane_h >= 6 and (turns or card is not None) else []
             turn_offsets = []
 
-        if len(self._turn_cache) > max(64, len(turns) * 2):
-            self._turn_cache.clear()
+        max_turn_cache = max(64, len(turns) * 2)
+        while len(self._turn_cache) > max_turn_cache:
+            self._turn_cache.pop(next(iter(self._turn_cache)))
         if state.chat_id != self._last_chat_id:
             self._last_turn_lines.clear()
+
+        if state.streaming and not turns:
+            stream_lines = render_assistant_turn_lines(
+                None,
+                col_width,
+                theme,
+                provider=state.provider,
+                show_thinking=self._show_thinking,
+                is_streaming=True,
+                live_text=state.live_text,
+                live_thinking=state.live_thinking,
+                spinner=spinner,
+                thinking_label=lang.t("thinking"),
+                expand_hint=lang.t("thinking_expand", shortcut=thinking_key),
+                collapse_hint=lang.t("thinking_collapse", shortcut=thinking_key),
+            )
+            all_lines.extend(indent_lines(stream_lines, left_pad))
 
         for idx in range(start_turn, len(turns)):
             u_msg, ai_msgs = turns[idx]
@@ -809,6 +919,8 @@ class ChatPaneView(Vertical):
             self._last_turn_lines[idx] = indented
             if cache_key is not None:
                 self._turn_cache[cache_key] = (u_msg, ai_msgs, indented)
+                if len(self._turn_cache) > max_turn_cache:
+                    self._turn_cache.pop(next(iter(self._turn_cache)))
             all_lines.extend(indented)
 
         card_start_y = len(all_lines)

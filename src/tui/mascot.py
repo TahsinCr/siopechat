@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 from rich.style import Style
-from rich.text import Text
+from rich.text import Span, Text
 
 from .theme import RGB
 
@@ -34,7 +34,7 @@ _BADGE_FRAMES: tuple[tuple[tuple[str, int], ...], ...] = (
 )
 
 
-@lru_cache(maxsize=16)
+@lru_cache(maxsize=32)
 def _role_styles(primary: RGB, dim: RGB, white: RGB, gray: RGB) -> tuple[Style | None, ...]:
     return (None, *(Style(color=f"rgb({r},{g},{b})") for r, g, b in (primary, dim, white, gray)))
 
@@ -48,7 +48,7 @@ def _styles_for_palette(palette: dict[str, RGB]) -> tuple[Style | None, ...]:
     )
 
 
-@lru_cache(maxsize=128)
+@lru_cache(maxsize=256)
 def _render_mascot_frame(
     size: str,
     idx: int,
@@ -56,26 +56,48 @@ def _render_mascot_frame(
 ) -> tuple[Text, ...]:
     asset = load_mascot_asset()
     width, height, masks, roles = asset.sizes[size]
+    braille = _BRAILLE
+    n_styles = len(styles)
     frame_offset = idx * width * height
+    masks_mv = memoryview(masks)
+    roles_mv = memoryview(roles)
     lines: list[Text] = []
 
     for y in range(height):
         row_start = frame_offset + y * width
-        row_masks = masks[row_start : row_start + width]
-        row_roles = roles[row_start : row_start + width]
-        line = Text()
-        run_chars: list[str] = []
-        prev_role = 0
-        for mask, role in zip(row_masks, row_roles, strict=False):
-            if role != prev_role and run_chars:
-                line.append("".join(run_chars), style=styles[prev_role])
-                run_chars.clear()
-            prev_role = role
-            run_chars.append(_BRAILLE[mask])
-        if run_chars:
-            line.append("".join(run_chars), style=styles[prev_role])
-        lines.append(line)
+        row_end = row_start + width
+        row_masks = masks_mv[row_start:row_end]
+        row_roles = roles_mv[row_start:row_end]
+        chars = [braille[m] for m in row_masks]
+        spans: list[Span] = []
+        run_start = 0
+        prev_role = row_roles[0] if width else 0
+        for col in range(1, width):
+            role = row_roles[col]
+            if role != prev_role:
+                st = styles[prev_role] if prev_role < n_styles else None
+                if st is not None:
+                    spans.append(Span(run_start, col, st))
+                run_start = col
+                prev_role = role
+        if width:
+            st = styles[prev_role] if prev_role < n_styles else None
+            if st is not None:
+                spans.append(Span(run_start, width, st))
+        lines.append(Text("".join(chars), spans=spans))
     return tuple(lines)
+
+
+@lru_cache(maxsize=128)
+def _render_mini_badge(idx: int, styles: tuple[Style | None, ...]) -> Text:
+    cells = _BADGE_FRAMES[idx]
+    plain = "".join(ch for ch, _ in cells)
+    spans = [
+        Span(pos, pos + len(ch), styles[role])
+        for pos, (ch, role) in enumerate(cells)
+        if role < len(styles) and styles[role] is not None
+    ]
+    return Text(plain, spans=spans)
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +116,8 @@ def load_mascot_asset() -> MascotAsset:
     magic, _version, num_sizes, frame_count = struct.unpack_from("<4sBBH", blob, 0)
     if magic != b"SMAS":
         raise ValueError("Invalid mascot.bin asset header")
+    if frame_count <= 0:
+        raise ValueError("Invalid mascot.bin frame count")
     (fps,) = struct.unpack_from("<f", blob, 8)
     offset = 12
     sizes: dict[str, tuple[int, int, bytes, bytes]] = {}
@@ -153,8 +177,4 @@ class MascotRenderer:
     def mini_badge(self, frame_index: int, palette: dict[str, RGB]) -> Text:
         """Render a 1-line animated 5-cell Braille badge."""
         styles = _styles_for_palette(palette)
-        cells = _BADGE_FRAMES[frame_index % len(_BADGE_FRAMES)]
-        badge = Text()
-        for ch, role in cells:
-            badge.append(ch, style=styles[role])
-        return badge
+        return _render_mini_badge(frame_index % len(_BADGE_FRAMES), styles).copy()

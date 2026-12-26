@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import re
+from bisect import bisect_right
 from collections.abc import Callable
 from typing import Any
 
@@ -44,6 +45,13 @@ _COMPOSER_KEYS = (
 )
 
 _INLINE_CODE_SPAN_RE = re.compile(r"`[^`\n]+`")
+_CODE_TOKEN_KIND_MAP: dict[str, str] = {
+    "comment": "code_comment",
+    "string": "code_str",
+    "number": "code_num",
+    "keyword": "code_kw",
+}
+_MAX_HISTORY = 500
 
 
 class ComposerWidget(TextArea):
@@ -106,6 +114,7 @@ class ComposerWidget(TextArea):
         self._on_voice_enter = on_voice_enter
         self._chord_active_fn = chord_active_fn
         self._last_height = 1
+        self._last_highlight_sig: tuple[object, ...] | None = None
         self._history: list[str] = []
         self._history_idx: int | None = None
         self._history_anchor_idx: int | None = None
@@ -147,26 +156,35 @@ class ComposerWidget(TextArea):
         self.theme = ta_name
         if theme.bg_base is None:
             self.styles.background = None
+        self._last_highlight_sig = None
         self._rebuild_highlights()
         self.refresh(layout=True)
 
     def cursor_offset_index(self) -> int:
         """Compute flat character index corresponding to `(row, col)` cursor location."""
         row, col = self.cursor_location
-        lines = self.text.split("\n")
-        offset = sum(len(lines[i]) + 1 for i in range(min(row, len(lines))))
-        return min(len(self.text), offset + col)
+        doc = self.document
+        line_count = doc.line_count
+        limit = min(row, line_count)
+        offset = sum(len(doc.get_line(i)) + 1 for i in range(limit))
+        cur_len = len(doc.get_line(row)) if 0 <= row < line_count else 0
+        return offset + min(col, cur_len)
 
     def set_cursor_from_offset(self, flat_index: int) -> None:
         """Move cursor cleanly to flat character offset."""
-        clamped = max(0, min(flat_index, len(self.text)))
-        lines = self.text.split("\n")
-        rem = clamped
-        for r, ln in enumerate(lines):
-            if rem <= len(ln) or r == len(lines) - 1:
-                self.move_cursor((r, min(rem, len(ln))))
+        doc = self.document
+        line_count = doc.line_count
+        if line_count <= 0:
+            self.move_cursor((0, 0))
+            return
+        rem = max(0, flat_index)
+        last_r = line_count - 1
+        for r in range(line_count):
+            ln_len = len(doc.get_line(r))
+            if rem <= ln_len or r == last_r:
+                self.move_cursor((r, min(rem, ln_len)))
                 return
-            rem -= len(ln) + 1
+            rem -= ln_len + 1
 
     def accept_completion(
         self,
@@ -180,25 +198,31 @@ class ComposerWidget(TextArea):
         """Replace slice `[start_offset, end_offset]` with completed `/` command or `@` tag atom."""
         if is_tag and tag_raw:
             self.accepted_tag_raws.add(tag_raw)
-        lines = self.text.split("\n")
+        doc = self.document
+        line_count = doc.line_count
+        last_r = max(0, line_count - 1)
 
         def _to_loc(pos: int) -> tuple[int, int]:
-            rem = pos
-            for r, ln in enumerate(lines):
-                if rem <= len(ln) or r == len(lines) - 1:
-                    return (r, min(rem, len(ln)))
-                rem -= len(ln) + 1
+            rem = max(0, pos)
+            for r in range(line_count):
+                ln_len = len(doc.get_line(r))
+                if rem <= ln_len or r == last_r:
+                    return (r, min(rem, ln_len))
+                rem -= ln_len + 1
             return (0, 0)
 
         self.replace(
             insertion, _to_loc(start_offset), _to_loc(end_offset), maintain_selection_offset=False
         )
         self.set_cursor_from_offset(start_offset + len(insertion))
-        self._rebuild_highlights()
-        self.post_message(self.InputChanged(self.text, self.cursor_offset_index()))
+        text = self.text
+        self._rebuild_highlights(text=text)
+        self.post_message(self.InputChanged(text, self.cursor_offset_index()))
 
     def current_atoms(self) -> list[Any]:
         """Return currently intact accepted `@tag` atoms inside composer text."""
+        if not self.accepted_tag_raws:
+            return []
         return revalidate_atoms(self.text, self.accepted_tag_raws)
 
     def _span_to_row_ranges(
@@ -206,29 +230,55 @@ class ComposerWidget(TextArea):
         start: int,
         end: int,
         name: str,
-        row_spans: list[tuple[int, int]],
+        row_starts: list[int],
+        row_ends: list[int],
     ) -> None:
-        for r, (row_start, row_end) in enumerate(row_spans):
-            ov_start = max(start, row_start)
-            ov_end = min(end, row_end)
+        if start >= end or not row_starts:
+            return
+        r = max(0, bisect_right(row_starts, start) - 1)
+        n_rows = len(row_starts)
+        while r < n_rows and row_starts[r] < end:
+            row_start = row_starts[r]
+            row_end = row_ends[r]
+            ov_start = start if start > row_start else row_start
+            ov_end = end if end < row_end else row_end
             if ov_start < ov_end:
                 self._highlights[r].append((ov_start - row_start, ov_end - row_start, name))
+            r += 1
 
-    def _build_highlight_map(self) -> None:
+    def _build_highlight_map(self, *, text: str | None = None) -> bool:
+        if text is None:
+            text = self.text
+        if not text:
+            if getattr(self, "_last_highlight_sig", None) == ("",):
+                return False
+            self._last_highlight_sig = ("",)
+            self._line_cache.clear()
+            self._highlights.clear()
+            return True
+        caps = self._capabilities_fn()
+        sig: tuple[object, ...] = (
+            text,
+            caps,
+            frozenset(self.accepted_tag_raws) if self.accepted_tag_raws else (),
+            self._app_theme.name,
+        )
+        if sig == self._last_highlight_sig:
+            return False
+        self._last_highlight_sig = sig
         self._line_cache.clear()
         self._highlights.clear()
-        text = self.text
-        if not text:
-            return
 
         raw_lines = text.split("\n")
-        row_spans: list[tuple[int, int]] = []
+        row_starts: list[int] = []
+        row_ends: list[int] = []
         off = 0
         for ln in raw_lines:
-            row_spans.append((off, off + len(ln)))
-            off += len(ln) + 1
+            row_starts.append(off)
+            end = off + len(ln)
+            row_ends.append(end)
+            off = end + 1
 
-        caps = self._capabilities_fn()
         is_slash_cmd = text.startswith("/")
         # 1. Valid `/` command + distinct argument color (reverts cleanly if invalid!)
         if is_slash_cmd:
@@ -236,61 +286,64 @@ class ComposerWidget(TextArea):
             parts = first_line[1:].split(None, 1)
             if parts and is_valid_command_name(parts[0], capabilities=caps):
                 cmd_end = 1 + len(parts[0])
-                self._span_to_row_ranges(0, cmd_end, "cmd", row_spans)
+                self._span_to_row_ranges(0, cmd_end, "cmd", row_starts, row_ends)
                 if len(first_line) > cmd_end:
-                    self._span_to_row_ranges(cmd_end, len(first_line), "arg", row_spans)
+                    self._span_to_row_ranges(cmd_end, len(first_line), "arg", row_starts, row_ends)
 
         # 2. Accepted `@...` tag atoms
-        atoms = self.current_atoms()
+        atoms = (
+            revalidate_atoms(text, self.accepted_tag_raws)
+            if self.accepted_tag_raws and "@" in text
+            else []
+        )
         atom_ranges = [(a.start, a.end) for a in atoms]
         for atom in atoms:
-            self._span_to_row_ranges(atom.start, atom.end, "tag", row_spans)
+            self._span_to_row_ranges(atom.start, atom.end, "tag", row_starts, row_ends)
 
         # 3. Fenced code blocks (```lang ... ```) and inline code (`...`) preserving all backticks
         in_fence = False
         fenced_rows: set[int] = set()
-        for r, ln in enumerate(raw_lines):
-            if _FENCE_RE.match(ln):
-                if ln:
-                    self._highlights[r].append((0, len(ln), "code_fence"))
-                in_fence = not in_fence
-                fenced_rows.add(r)
-                continue
-            if in_fence:
-                fenced_rows.add(r)
-                pos = 0
-                for m in _CODE_TOKEN_RE.finditer(ln):
-                    if m.start() > pos:
-                        self._highlights[r].append((pos, m.start(), "code"))
-                    kind = m.lastgroup
-                    tok_name = {
-                        "comment": "code_comment",
-                        "string": "code_str",
-                        "number": "code_num",
-                        "keyword": "code_kw",
-                    }.get(kind or "", "code")
-                    self._highlights[r].append((m.start(), m.end(), tok_name))
-                    pos = m.end()
-                if pos < len(ln):
-                    self._highlights[r].append((pos, len(ln), "code"))
+        if "```" in text or "~~~" in text:
+            for r, ln in enumerate(raw_lines):
+                if _FENCE_RE.match(ln):
+                    if ln:
+                        self._highlights[r].append((0, len(ln), "code_fence"))
+                    in_fence = not in_fence
+                    fenced_rows.add(r)
+                    continue
+                if in_fence:
+                    fenced_rows.add(r)
+                    pos = 0
+                    row_hl = self._highlights[r]
+                    for m in _CODE_TOKEN_RE.finditer(ln):
+                        ms, me = m.start(), m.end()
+                        if ms > pos:
+                            row_hl.append((pos, ms, "code"))
+                        row_hl.append((ms, me, _CODE_TOKEN_KIND_MAP.get(m.lastgroup or "", "code")))
+                        pos = me
+                    if pos < len(ln):
+                        row_hl.append((pos, len(ln), "code"))
 
-        if not is_slash_cmd:
-            for r, (row_start, _row_end) in enumerate(row_spans):
+        if not is_slash_cmd and "`" in text:
+            for r, row_start in enumerate(row_starts):
                 if r in fenced_rows:
                     continue
                 ln = raw_lines[r]
                 if "`" not in ln:
                     continue
+                row_hl = self._highlights[r]
                 for m in _INLINE_CODE_SPAN_RE.finditer(ln):
                     abs_s = row_start + m.start()
                     abs_e = row_start + m.end()
-                    if any(abs_s < ae and abs_e > as_ for as_, ae in atom_ranges):
+                    if atom_ranges and any(abs_s < ae and abs_e > as_ for as_, ae in atom_ranges):
                         continue
-                    self._highlights[r].append((m.start(), m.end(), "code"))
+                    row_hl.append((m.start(), m.end(), "code"))
 
         # 4. http(s):// URLs
-        for u_start, u_end in find_urls(text):
-            self._span_to_row_ranges(u_start, u_end, "link", row_spans)
+        if "://" in text:
+            for u_start, u_end in find_urls(text):
+                self._span_to_row_ranges(u_start, u_end, "link", row_starts, row_ends)
+        return True
 
     def _insert_normalized(self, text: str, start: tuple[int, int], end: tuple[int, int]) -> None:
         if self.read_only or not text:
@@ -327,9 +380,9 @@ class ComposerWidget(TextArea):
         event.prevent_default()
         event.stop()
 
-    def _rebuild_highlights(self) -> None:
-        self._build_highlight_map()
-        self.refresh()
+    def _rebuild_highlights(self, *, text: str | None = None) -> None:
+        if self._build_highlight_map(text=text):
+            self.refresh()
 
     async def _on_key(self, event: events.Key) -> None:
         key = terminal_key(event.key)
@@ -490,6 +543,8 @@ class ComposerWidget(TextArea):
             return
         if not self._history or self._history[-1] != stripped:
             self._history.append(stripped)
+            if len(self._history) > _MAX_HISTORY:
+                del self._history[: len(self._history) - _MAX_HISTORY]
         self._history_idx = None
         self._history_anchor_idx = None
 
@@ -504,7 +559,7 @@ class ComposerWidget(TextArea):
         if not self._history:
             return False
         row, _col = self.cursor_location
-        line_count = max(1, len(self.text.split("\n")))
+        line_count = max(1, self.document.line_count)
 
         # Active history browsing requires unmodified history text; custom/edited text blocks Up/Down
         if self._history_idx is not None:
@@ -551,8 +606,13 @@ class ComposerWidget(TextArea):
 
     def _visual_line_count(self, *, max_lines: int | None = None) -> int:
         avail_w = max(10, self.size.width or 76)
+        doc = self.document
+        line_count = doc.line_count
+        if line_count <= 0:
+            return 1
         total = 0
-        for ln in self.text.split("\n"):
+        for r in range(line_count):
+            ln = doc.get_line(r)
             w = max(1, cell_len(ln) + 1)
             total += (w + avail_w - 1) // avail_w
             if max_lines is not None and total >= max_lines:
@@ -574,17 +634,18 @@ class ComposerWidget(TextArea):
 
     def _on_text_area_changed(self, event: TextArea.Changed) -> None:
         del event
+        text = self.text
         if self._suppress_history_reset_text is not None and (
-            self.text == self._suppress_history_reset_text
+            text == self._suppress_history_reset_text
         ):
             self._suppress_history_reset_text = None
             self.sync_height()
-            self._rebuild_highlights()
+            self._rebuild_highlights(text=text)
             return
         self._suppress_history_reset_text = None
         if self._history_idx is not None:
             self._history_anchor_idx = self._history_idx
             self._history_idx = None
         self.sync_height()
-        self._rebuild_highlights()
-        self.post_message(self.InputChanged(self.text, self.cursor_offset_index()))
+        self._rebuild_highlights(text=text)
+        self.post_message(self.InputChanged(text, self.cursor_offset_index()))
