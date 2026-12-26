@@ -8,6 +8,7 @@ import importlib.util
 import math
 import shutil
 import sys
+import warnings
 from array import array
 from collections import deque
 from collections.abc import AsyncIterator
@@ -15,7 +16,9 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Protocol
 
 try:
-    import audioop as _audioop  # type: ignore[import-not-found]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        import audioop as _audioop  # type: ignore[import-not-found]
 except ImportError:  # Python 3.13+
     _audioop = None
 

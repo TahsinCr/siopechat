@@ -215,11 +215,10 @@ class SessionController:
             if notify:
                 app.notify_toast(f"Sync failed: {exc}")
             return
-        if any_changed or failures or notify:
-            try:
-                await self.refresh_accounts_cache()
-            except Exception:
-                failures.add("accounts")
+        try:
+            await self.refresh_accounts_cache()
+        except Exception:
+            failures.add("accounts")
         if notify and failures:
             app.notify_toast(f"Sync incomplete ({', '.join(sorted(failures))}).")
         elif notify:

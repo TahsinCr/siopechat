@@ -500,6 +500,29 @@ class CoreControllersAndStreamTests(unittest.IsolatedAsyncioTestCase):
                         m_models.assert_awaited_once_with(acc2.key)
                         m_chats.assert_awaited_once_with(acc2.key)
 
+                    # Silent sync (notify=False, any_changed=False) still refreshes live capabilities
+                    from dataclasses import replace as dc_replace
+
+                    app._accounts_cache[acc2.key] = ("chat",)
+                    backend.accounts._items[acc2.key] = dc_replace(
+                        backend.accounts._items[acc2.key],
+                        capabilities=("chat", "models", "projects", "delete", "rename"),
+                    )
+                    with patch.object(
+                        backend,
+                        "sync_account",
+                        new=AsyncMock(
+                            return_value=SyncAccountResult(
+                                chats_changed=False, projects_synced=0, models_synced=0
+                            )
+                        ),
+                    ):
+                        await app.session.run_background_sync(account_key=acc2.key, notify=False)
+                    self.assertEqual(
+                        app._accounts_cache[acc2.key],
+                        ("chat", "models", "projects", "delete", "rename"),
+                    )
+
     # ------------------------------------------------------------------
     # Real v2 AudioController & capture edge cases
     # ------------------------------------------------------------------
