@@ -10,7 +10,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Added
 
-- **Rust daemon v2 integration (`siopechat-backend>=2.0.0,<3`):**
+- **Rust daemon v2 integration (`siopechat-backend>=2.0.1,<3`):**
   - Migrated the TUI to the single shared local `siopechat-daemon` v2 IPC architecture (Unix Domain Socket on Linux/macOS, Named Pipe on Windows) shared across `siopechat`, `siopechat-mcp`, and `siopechat-desktop`, with client-side UI configuration (`src/tui/tui_config.py`), one-time legacy config migration (`src/legacy_migrate.py`), bottom-right `daemon` status dot indicator (`src/tui/widgets/status_bar.py`), and `/version` command.
   - Added `ACCOUNT_*` (`ACCOUNT_ADDED`, `ACCOUNT_UPDATED`, `ACCOUNT_REMOVED`, `ACCOUNT_AUTH_CHANGED`, `ACCOUNT_AUTH_REQUIRED`) and `UPDATE_AVAILABLE` broadcast event handling plus `research_progress` and `verification_begin` stream event handling.
 - **Background Schedules (`/schedule`):**
@@ -23,7 +23,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Changed
 
-- Upgrade `siopechat-backend` dependency to `>=2.0.0,<3` (pulling in `webai-provider 3.3.0`) and `flowcoord` to `1.1.0`; refresh `uv.lock` and bump packaging manifests (`siopechat.rb`, `PKGBUILD`, `winget.yaml`) to `2.6.0` (SHA256 checksums will be refreshed once `v2.6.0` publishes).
+- Upgrade `siopechat-backend` dependency to `>=2.0.1,<3` (pulling in `webai-provider 3.3.0` and self-contained macOS static linkage) and `flowcoord` to `1.1.0`; refresh `uv.lock` and bump packaging manifests (`siopechat.rb`, `PKGBUILD`, `winget.yaml`) to `2.6.0` (SHA256 checksums will be refreshed once `v2.6.0` publishes).
 - Coalesce rapid full-text and thinking replacements during streaming while keeping the first and final updates visible.
 - **UI rendering & streaming performance:** Added incremental top-level block caching and thread-local Markdown/Pygments caching (`7.2x`–`16.3x` faster streaming Markdown with 42/42 GFM parity), bounded FIFO `_turn_cache`, zero-allocation message snapshots with `_messages_version`, precomputed `TurnMinimap`/`ChatBodyView` strip caches (`29.4x`–`34.7x` faster paint/scroll), `bisect`-based turn navigation, deduplicated `ComposerWidget` highlight rebuilds, and cached `Theme.build_tcss` (`6.9x`) with bounded `_THEME_CACHE`.
 - **Audio, shortcut & startup performance:** Added `audioop` C fast-path (with fast integer-decimation pure-Python fallback for Python 3.13+) for `analyze_pcm16_frame` and `resample_pcm16_mono`, coalesced `pre_roll` voice chunks into a single IPC frame, cached `ShortcutManager`/`normalize_key` (`28.8x`), parallelized `restore_session_layout`, bounded `warmup_sounddevice` startup/shutdown waits, and reduced redundant startup RPCs.
