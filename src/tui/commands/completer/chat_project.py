@@ -136,7 +136,10 @@ async def _complete_chat_open(ctx: ArgCtx) -> PickerModel | None:
         if project_q_low:
             if not pid:
                 continue
-            if project_q_low not in proj_names_low.get(pid, "") and project_q_low not in pid.lower():
+            if (
+                project_q_low not in proj_names_low.get(pid, "")
+                and project_q_low not in pid.lower()
+            ):
                 continue
         ak = ch.account_key
         ch_prov = acc_provs_low.get(ak)
@@ -230,9 +233,7 @@ async def _complete_project_chat_open(ctx: ArgCtx) -> PickerModel | None:
     if proj is None:
         return None
     proj_chats = await cache.get_project_chats(ctx.app.backend, proj.account_key, proj.id)
-    chat_term_lows = (
-        term_lows[1:] if term_lows and term_lows[0] == proj_target_low else term_lows
-    )
+    chat_term_lows = term_lows[1:] if term_lows and term_lows[0] == proj_target_low else term_lows
     items = []
     for ch in proj_chats:
         if not matches_provider_filter(ch.account_key, provider_q, fuzzy=True):

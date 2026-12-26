@@ -257,9 +257,7 @@ class TurnMinimap(Widget):
             self._strip_base_style = base_style
             self._blank_strip = Strip.blank(2, base_style)
             self._dim_strip = Strip([Segment(" ", base_style), Segment("▮", self._dim_style)])
-            self._active_strip = Strip(
-                [Segment(" ", base_style), Segment("▮", self._active_style)]
-            )
+            self._active_strip = Strip([Segment(" ", base_style), Segment("▮", self._active_style)])
         return self._blank_strip, self._dim_strip, self._active_strip  # type: ignore[return-value]
 
     def configure(
@@ -291,9 +289,7 @@ class TurnMinimap(Widget):
             self._active_turn_idx = active_turn_idx
         elif not self._turn_offsets:
             self._active_turn_idx = None
-        elif self._active_turn_idx is not None and self._active_turn_idx >= len(
-            self._turn_offsets
-        ):
+        elif self._active_turn_idx is not None and self._active_turn_idx >= len(self._turn_offsets):
             self._active_turn_idx = len(self._turn_offsets) - 1
         self.display = self._recompute_geom() is not None
         self.refresh()

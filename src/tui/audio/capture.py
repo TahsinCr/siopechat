@@ -123,7 +123,25 @@ def resample_pcm16_mono(
     if not _IS_LITTLE_ENDIAN:
         raw.byteswap()
 
-    if ch > 1:
+    # Fast integer-factor decimation (e.g. 48 kHz -> 16 kHz, 32 kHz -> 16 kHz)
+    # avoids per-sample slicing and float interpolation on Python 3.13+ (no audioop).
+    if src_rate > dst_rate and src_rate % dst_rate == 0:
+        step = src_rate // dst_rate
+        if ch == 1:
+            out = raw[::step]
+        elif ch == 2:
+            stride = step * 2
+            out = array("h", ((a + b) >> 1 for a, b in zip(raw[0::stride], raw[1::stride])))
+        else:
+            stride = step * ch
+            out = array("h", (sum(raw[i : i + ch]) // ch for i in range(0, len(raw), stride)))
+        if not _IS_LITTLE_ENDIAN:
+            out.byteswap()
+        return out.tobytes()
+
+    if ch == 2:
+        mono = array("h", ((a + b) >> 1 for a, b in zip(raw[0::2], raw[1::2])))
+    elif ch > 2:
         mono = array("h", (sum(raw[i : i + ch]) // ch for i in range(0, len(raw), ch)))
     else:
         mono = raw

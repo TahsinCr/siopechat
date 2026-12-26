@@ -224,9 +224,7 @@ class InlinePicker(Static):
                 )
                 if right_badge and cols >= 40:
                     badge_w = cell_len(right_badge)
-                    badge_style = (
-                        (st_ok_sel if is_sel else st_ok_p) if opt.active else st_muted
-                    )
+                    badge_style = (st_ok_sel if is_sel else st_ok_p) if opt.active else st_muted
                     gap = cols - row_w - badge_w
                     if gap >= 2:
                         _push(" " * gap, st_bg)

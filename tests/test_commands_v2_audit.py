@@ -369,7 +369,9 @@ class CommandsV2ContractAndCapabilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(kind, "once")
         self.assertTrue(expr.endswith("Z") and "T" in expr)
 
-        acc = AccountInfo(key="chatgpt:personal", provider="chatgpt", label="personal", enabled=True)
+        acc = AccountInfo(
+            key="chatgpt:personal", provider="chatgpt", label="personal", enabled=True
+        )
         sched = ScheduleRecord(
             id="s1",
             name="Morning Brief",
@@ -450,11 +452,17 @@ class CommandsV2ContractAndCapabilityTests(unittest.IsolatedAsyncioTestCase):
         )
         move_mock = AsyncMock(
             side_effect=[
-                ChatSummary(id="c1", account_key=acc.key, remote_id=None, title="Demo", project_id="p_iso"),
-                ChatSummary(id="c1", account_key=acc.key, remote_id=None, title="Demo", project_id=None),
+                ChatSummary(
+                    id="c1", account_key=acc.key, remote_id=None, title="Demo", project_id="p_iso"
+                ),
+                ChatSummary(
+                    id="c1", account_key=acc.key, remote_id=None, title="Demo", project_id=None
+                ),
             ]
         )
-        list_chats = AsyncMock(return_value=ChatPage(items=(), offset=0, limit=5000, has_more=False))
+        list_chats = AsyncMock(
+            return_value=ChatPage(items=(), offset=0, limit=5000, has_more=False)
+        )
         backend = SimpleNamespace(chats=SimpleNamespace(move_to_project=move_mock, list=list_chats))
         app, toasts = _make_stub_app(
             accounts=(acc,),
@@ -492,7 +500,9 @@ class CommandsV2ContractAndCapabilityTests(unittest.IsolatedAsyncioTestCase):
             backend = SimpleNamespace(
                 chats=SimpleNamespace(
                     delete=AsyncMock(),
-                    list=AsyncMock(return_value=ChatPage(items=(), offset=0, limit=5000, has_more=False)),
+                    list=AsyncMock(
+                        return_value=ChatPage(items=(), offset=0, limit=5000, has_more=False)
+                    ),
                 ),
                 downloads=SimpleNamespace(remove=AsyncMock(return_value=False)),
                 tags=SimpleNamespace(
@@ -703,7 +713,9 @@ class CompleterPerformanceBudgetTests(unittest.IsolatedAsyncioTestCase):
         models_30 = tuple(
             [
                 ModelInfo(id="gpt-5-2", title="GPT-5.2", provider="chatgpt", rank=1),
-                ModelInfo(id="gpt-5-2-instant", title="GPT-5.2 Instant", provider="chatgpt", rank=2),
+                ModelInfo(
+                    id="gpt-5-2-instant", title="GPT-5.2 Instant", provider="chatgpt", rank=2
+                ),
                 ModelInfo(
                     id="gpt-5-2-thinking",
                     title="GPT-5.2 Thinking",
@@ -713,7 +725,9 @@ class CompleterPerformanceBudgetTests(unittest.IsolatedAsyncioTestCase):
                     rank=3,
                 ),
                 ModelInfo(id="gpt-5-2-mini", title="GPT-5.2 Mini", provider="chatgpt", rank=4),
-                ModelInfo(id="gpt-5-2-t-mini", title="GPT-5.2 Thinking Mini", provider="chatgpt", rank=5),
+                ModelInfo(
+                    id="gpt-5-2-t-mini", title="GPT-5.2 Thinking Mini", provider="chatgpt", rank=5
+                ),
                 ModelInfo(
                     id="gpt-5-2-wm",
                     title="GPT-5.2 Work",
@@ -725,7 +739,12 @@ class CompleterPerformanceBudgetTests(unittest.IsolatedAsyncioTestCase):
                 ),
             ]
             + [
-                ModelInfo(id=f"gpt-4-{k}-instant", title=f"GPT-4.{k} Instant", provider="chatgpt", rank=10 + k)
+                ModelInfo(
+                    id=f"gpt-4-{k}-instant",
+                    title=f"GPT-4.{k} Instant",
+                    provider="chatgpt",
+                    rank=10 + k,
+                )
                 for k in range(1, 15)
             ]
             + [

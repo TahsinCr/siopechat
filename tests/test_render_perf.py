@@ -255,7 +255,9 @@ class RenderPerfAndRegressionTests(unittest.TestCase):
         for ln in expanded:
             self.assertLessEqual(ln.cell_len, width)
 
-        card = render_ephemeral_card_lines("Info", "中文测试文本" * 15, width, self.theme, kind="info")
+        card = render_ephemeral_card_lines(
+            "Info", "中文测试文本" * 15, width, self.theme, kind="info"
+        )
         for ln in card:
             self.assertLessEqual(ln.cell_len, width)
 
@@ -406,7 +408,9 @@ class RenderPerfAndRegressionTests(unittest.TestCase):
             pane.live_text = chunk
             view.sync_view(pane, is_focused=True, multi_pane=False, has_accounts=True, frame_idx=i)
         stream_ms = (time.perf_counter() - t1) * 1000.0
-        self.assertLess(stream_ms, 350.0, msg=f"60 streaming deltas on 500 turns took {stream_ms:.1f}ms")
+        self.assertLess(
+            stream_ms, 350.0, msg=f"60 streaming deltas on 500 turns took {stream_ms:.1f}ms"
+        )
 
     def test_composer_highlight_dedup_history_cap_and_multiline_offsets(self) -> None:
         comp = ComposerWidget(
@@ -424,7 +428,9 @@ class RenderPerfAndRegressionTests(unittest.TestCase):
             refresh_count += 1
 
         comp.refresh = _count_refresh  # type: ignore[method-assign]
-        multiline = "Check @chat:`demo` and https://example.com\n```python\ndef f(): return 1\n```\n`ok`"
+        multiline = (
+            "Check @chat:`demo` and https://example.com\n```python\ndef f(): return 1\n```\n`ok`"
+        )
         comp.accepted_tag_raws.add("@chat:`demo`")
         comp.load_text(multiline)
         # load_text already triggered _build_highlight_map; duplicate rebuilds must be no-ops
@@ -445,7 +451,12 @@ class RenderPerfAndRegressionTests(unittest.TestCase):
         self.assertTrue(any(name == "code" for _, _, name in comp._highlights[4]))
 
         # Cursor flat offset round-trip on multiline document
-        for offset in (0, 10, len("Check @chat:`demo` and https://example.com") + 1, len(multiline)):
+        for offset in (
+            0,
+            10,
+            len("Check @chat:`demo` and https://example.com") + 1,
+            len(multiline),
+        ):
             comp.set_cursor_from_offset(offset)
             self.assertEqual(comp.cursor_offset_index(), offset)
 
@@ -540,10 +551,14 @@ class RenderPerfAndRegressionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tdir = Path(tmp)
             custom = tdir / "custom_hot.json"
-            custom.write_text('{"label": "Version One", "colors": {"accent": "#112233"}}', encoding="utf-8")
+            custom.write_text(
+                '{"label": "Version One", "colors": {"accent": "#112233"}}', encoding="utf-8"
+            )
             self.assertEqual(theme_label("custom_hot", extra_dirs=(tdir,)), "Version One")
 
-            custom.write_text('{"label": "Version Two", "colors": {"accent": "#112233"}}', encoding="utf-8")
+            custom.write_text(
+                '{"label": "Version Two", "colors": {"accent": "#112233"}}', encoding="utf-8"
+            )
             st = custom.stat()
             os.utime(custom, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
             self.assertEqual(theme_label("custom_hot", extra_dirs=(tdir,)), "Version Two")
@@ -588,7 +603,9 @@ class RenderPerfAndRegressionTests(unittest.TestCase):
     def test_status_bar_expired_toast_and_streaming_bar_spark_length_update(self) -> None:
         sbar = StatusBarWidget(theme=self.theme, lang=self.lang)
         sbar.update = lambda *_a, **_kw: None  # type: ignore[method-assign]
-        pane = PaneState(pane_id="p0", created_seq=0, account_key="chatgpt:work", provider="chatgpt")
+        pane = PaneState(
+            pane_id="p0", created_seq=0, account_key="chatgpt:work", provider="chatgpt"
+        )
         sbar.set_toast("hello", ttl=1.0)
         with patch("tui.widgets.status_bar.time.monotonic", return_value=sbar._toast_until + 1.0):
             sbar.sync_status(pane, pane_count=1, focused_idx=0, width=80)

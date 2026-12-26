@@ -217,7 +217,9 @@ class CoreControllersAndStreamTests(unittest.IsolatedAsyncioTestCase):
                     pane.account_key = acc.key
                     pane.chat_id = None
                     pane.messages = [
-                        MessageRecord(id="pending_u_123", chat_id="", ordinal=0, role="user", text="hi")
+                        MessageRecord(
+                            id="pending_u_123", chat_id="", ordinal=0, role="user", text="hi"
+                        )
                     ]
 
                     async def _err_stream() -> AsyncIterator[StreamUpdate]:
@@ -230,7 +232,9 @@ class CoreControllersAndStreamTests(unittest.IsolatedAsyncioTestCase):
 
                     with (
                         patch.object(app.stream, "safe_sync_chat", new=AsyncMock()) as mock_sync,
-                        patch.object(app.stream, "delayed_title_sync", new=AsyncMock()) as mock_title,
+                        patch.object(
+                            app.stream, "delayed_title_sync", new=AsyncMock()
+                        ) as mock_title,
                     ):
                         app.start_turn_stream(pane, _err_stream)
                         while app.streams.is_pane_streaming(pane):
@@ -295,7 +299,9 @@ class CoreControllersAndStreamTests(unittest.IsolatedAsyncioTestCase):
 
                     # Only ONE chat should have been created; both prompts went to that chat.
                     self.assertEqual(len(created_ids), 1)
-                    self.assertEqual(sent_targets, [(created_ids[0], "first"), (created_ids[0], "second")])
+                    self.assertEqual(
+                        sent_targets, [(created_ids[0], "first"), (created_ids[0], "second")]
+                    )
 
     async def test_detached_stream_evict_failure_and_cancel_all_shutdown_safety(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -454,9 +460,7 @@ class CoreControllersAndStreamTests(unittest.IsolatedAsyncioTestCase):
                         )
                     )
                     await pilot.pause()
-                    self.assertEqual(
-                        str(app.status_bar._toast), app.lang.t("toast_auth_expired")
-                    )
+                    self.assertEqual(str(app.status_bar._toast), app.lang.t("toast_auth_expired"))
 
                     # UPDATE_AVAILABLE updates welcome update banner state
                     await backend.events.emit(
@@ -492,9 +496,7 @@ class CoreControllersAndStreamTests(unittest.IsolatedAsyncioTestCase):
                         patch.object(
                             app.session, "load_models_catalog", new=AsyncMock(return_value=False)
                         ) as m_models,
-                        patch.object(
-                            app.session, "load_chats_catalog", new=AsyncMock()
-                        ) as m_chats,
+                        patch.object(app.session, "load_chats_catalog", new=AsyncMock()) as m_chats,
                     ):
                         await app.session.run_background_sync(account_key=acc2.key, notify=False)
                         m_models.assert_awaited_once_with(acc2.key)
@@ -572,9 +574,7 @@ class CoreControllersAndStreamTests(unittest.IsolatedAsyncioTestCase):
 
                     # 3. Real v2 empty final transcript displays voice_empty toast (not silent!)
                     sess_empty = _RealV2AudioSession(
-                        on_finish_events=[
-                            AudioStreamEvent(kind="final", text="   ", is_final=True)
-                        ]
+                        on_finish_events=[AudioStreamEvent(kind="final", text="   ", is_final=True)]
                     )
                     with patch.object(
                         backend.audio, "session", new=AsyncMock(return_value=sess_empty)
@@ -588,9 +588,7 @@ class CoreControllersAndStreamTests(unittest.IsolatedAsyncioTestCase):
                     with patch.object(
                         backend.audio,
                         "session",
-                        new=AsyncMock(
-                            side_effect=RateLimitedError("slow down", retry_after=9.0)
-                        ),
+                        new=AsyncMock(side_effect=RateLimitedError("slow down", retry_after=9.0)),
                     ):
                         await app.voice.start()
                         await asyncio.sleep(0.03)
@@ -846,20 +844,30 @@ class CoreControllersAndStreamTests(unittest.IsolatedAsyncioTestCase):
     # ------------------------------------------------------------------
 
     async def test_hot_path_and_streaming_event_loop_perf_budgets(self) -> None:
+        from tui.audio.capture import _audioop
+
         pcm16 = _sine_pcm16(440.0, samples=CHUNK_SAMPLES, rate=16000, channels=1)
         t0 = time.perf_counter()
         for _ in range(1000):
             analyze_pcm16_frame(pcm16)
         analyze_ms = (time.perf_counter() - t0) * 1000.0
-        self.assertLess(analyze_ms, 80.0, f"analyze_pcm16_frame x1000 too slow: {analyze_ms:.1f}ms")
+        analyze_budget = 80.0 if _audioop is not None else 250.0
+        self.assertLess(
+            analyze_ms,
+            analyze_budget,
+            f"analyze_pcm16_frame x1000 too slow: {analyze_ms:.1f}ms",
+        )
 
         pcm48_st = _sine_pcm16(440.0, samples=1440, rate=48000, channels=2)
         t0 = time.perf_counter()
         for _ in range(500):
             resample_pcm16_mono(pcm48_st, 48000, 16000, 2)
         resample_ms = (time.perf_counter() - t0) * 1000.0
+        resample_budget = 120.0 if _audioop is not None else 250.0
         self.assertLess(
-            resample_ms, 120.0, f"resample_pcm16_mono x500 too slow: {resample_ms:.1f}ms"
+            resample_ms,
+            resample_budget,
+            f"resample_pcm16_mono x500 too slow: {resample_ms:.1f}ms",
         )
 
         sm = ShortcutManager.from_settings_extra({})
@@ -879,7 +887,9 @@ class CoreControllersAndStreamTests(unittest.IsolatedAsyncioTestCase):
                 app = SiopeApp(backend)
                 pane = app.workspace.focused
                 pane.selected_turn_index = None
-                with patch.object(PaneState, "turns", side_effect=AssertionError("should not scan")):
+                with patch.object(
+                    PaneState, "turns", side_effect=AssertionError("should not scan")
+                ):
                     self.assertFalse(app.actions.move_turn_selection_via_arrows(1))
 
                 # High-frequency stream coalesces UI updates and keeps event loop responsive.

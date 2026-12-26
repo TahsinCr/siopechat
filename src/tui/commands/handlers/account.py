@@ -335,7 +335,11 @@ async def _h_model(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -
     q_model = args[0].strip().lower()
     q_effort = args[1].strip().lower() if len(args) >= 2 else None
     matched = next(
-        ((a, m) for a, m in pairs if a.key == pane.account_key and _model_matches_query(m, q_model)),
+        (
+            (a, m)
+            for a, m in pairs
+            if a.key == pane.account_key and _model_matches_query(m, q_model)
+        ),
         None,
     ) or next(
         ((a, m) for a, m in pairs if _model_matches_query(m, q_model)),

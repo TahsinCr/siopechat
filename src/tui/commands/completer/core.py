@@ -55,9 +55,9 @@ class CompletionCache:
     _all_chats_cache: dict[tuple[str | None, int], tuple[Any, ...]] = field(default_factory=dict)
     _all_projects_cache: dict[str | None, tuple[Any, ...]] = field(default_factory=dict)
     _project_chats_cache: dict[tuple[str, str], tuple[Any, ...]] = field(default_factory=dict)
-    _ranked_models_cache: dict[tuple[str, bool, bool], tuple[tuple[int, int, int, int, int, Any], ...]] = field(
-        default_factory=dict
-    )
+    _ranked_models_cache: dict[
+        tuple[str, bool, bool], tuple[tuple[int, int, int, int, int, Any], ...]
+    ] = field(default_factory=dict)
 
     def _fresh(self, ts: float) -> bool:
         return (time.monotonic() - ts) < self.ttl
@@ -678,7 +678,10 @@ async def eligible_models_for_pane(
         results: Any = [cache.get_models_cached(acc.key) or () for acc in eligible_accs]
     else:
         results = await asyncio.gather(
-            *(cache.get_models(app.backend, acc.key, prefer_cache=prefer_cache) for acc in eligible_accs)
+            *(
+                cache.get_models(app.backend, acc.key, prefer_cache=prefer_cache)
+                for acc in eligible_accs
+            )
         )
 
     if len(eligible_accs) == 1:

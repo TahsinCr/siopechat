@@ -49,9 +49,7 @@ def render_user_turn_lines(
 
     if collapse_long:
         display_text = (
-            _truncate_to_cells(first, max(8, inner_w - 3)).rstrip() + "…"
-            if is_long
-            else msg.text
+            _truncate_to_cells(first, max(8, inner_w - 3)).rstrip() + "…" if is_long else msg.text
         )
         rows: list[Text] = []
         for idx, seg in enumerate(_wrap_plain(display_text, inner_w)):

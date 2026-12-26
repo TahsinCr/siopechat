@@ -453,8 +453,10 @@ class StreamController:
                     target.streaming = False
                     target.clear_live_stream()
                     app.sync_ui(pane_id=target.pane_id)
-                    if not stream_errored and not target.temporary and (
-                        target.chat_id or effective_cid
+                    if (
+                        not stream_errored
+                        and not target.temporary
+                        and (target.chat_id or effective_cid)
                     ):
                         sync_cid = target.chat_id or effective_cid
                         if not sync_cid.startswith("pane_"):

@@ -72,8 +72,10 @@ def _parse_when(raw_kind: str | None, raw_when: str) -> tuple[str, str]:
 
     if kind == "cron":
         return "cron", text
-    if kind != "once" and len(text.split()) == 5 and all(
-        all(ch.isdigit() or ch in "*/,-" for ch in tok) for tok in text.split()
+    if (
+        kind != "once"
+        and len(text.split()) == 5
+        and all(all(ch.isdigit() or ch in "*/,-" for ch in tok) for tok in text.split())
     ):
         return "cron", text
     # Accept `YYYY-MM-DD HH:MM`, `YYYY-MM-DD HH:MM:SS`, or bare `YYYY-MM-DD` (default 09:00 local).

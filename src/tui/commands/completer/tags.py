@@ -205,8 +205,7 @@ async def _complete_schedule_positional(ctx: ArgCtx) -> PickerModel | None:
         needs_prompt = (len(pos) == 2) or (
             len(pos) == 3
             and (
-                when_low in _RECURRING_SCHEDULE_WORDS
-                or bool(_DATE_FULLMATCH_RE.fullmatch(pos[1]))
+                when_low in _RECURRING_SCHEDULE_WORDS or bool(_DATE_FULLMATCH_RE.fullmatch(pos[1]))
             )
         )
         items = []

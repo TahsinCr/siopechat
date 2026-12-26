@@ -88,9 +88,7 @@ def indent_lines(lines: list[Text], left_pad: int) -> list[Text]:
         if ln.style:
             spans.append(Span(left_pad, left_pad + len(plain), ln.style))
         if ln._spans:
-            spans.extend(
-                Span(s.start + left_pad, s.end + left_pad, s.style) for s in ln._spans
-            )
+            spans.extend(Span(s.start + left_pad, s.end + left_pad, s.style) for s in ln._spans)
         out.append(Text(pad + plain, spans=spans))
     return out
 
@@ -706,9 +704,7 @@ def _render_block_cached(
     return rendered
 
 
-def render_markdown_streaming_rich(
-    text: str, width: int, theme: Theme
-) -> tuple[list[Text], int]:
+def render_markdown_streaming_rich(text: str, width: int, theme: Theme) -> tuple[list[Text], int]:
     """Incrementally render streaming Markdown, caching completed prefix blocks.
 
     Returns ``(lines, committed_line_count)`` where ``lines[:committed_line_count]`` come from
