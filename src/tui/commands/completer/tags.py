@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 from ...widgets.picker import PickerModel, PickerOption
+from ..flags import COMMAND_FLAGS, parse_command_flags
 from ..registry import COMMAND_BY_NAME, match_commands, quote_backtick
 from ..tags import BUILTIN_ROOT_TAGS, active_at_query, format_tag_value
 from .account_system import ACCOUNT_SYSTEM_COMPLETERS
@@ -13,6 +15,10 @@ from .core import ArgCompleter, ArgCtx, filter_candidates, split_arg_tail
 
 if TYPE_CHECKING:
     from ...app import SiopeApp
+
+_DATE_FULLMATCH_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_RECURRING_SCHEDULE_WORDS = frozenset({"daily", "weekdays", "weekly", "hourly"})
+_AT_PICKER_LIMIT = 10
 
 _ARG_COMPLETERS: dict[str, ArgCompleter] = {
     **ACCOUNT_SYSTEM_COMPLETERS,
@@ -87,8 +93,6 @@ async def build_slash_picker(app: SiopeApp, text: str, cursor: int) -> PickerMod
 
 async def _complete_schedule_positional(ctx: ArgCtx) -> PickerModel | None:
     """Friendly positional hints (title, timing, time, prompt, optional flags) for `/schedule-add` & `/schedule-edit`."""
-    import re
-
     cmd = f"/{ctx.cmd_name}"
     pos = [t for t in ctx.prefix_tokens if not t.startswith("-")]
     if len(pos) == 0:
@@ -156,7 +160,7 @@ async def _complete_schedule_positional(ctx: ArgCtx) -> PickerModel | None:
             items.extend(_flag_options_for_command(ctx))
         return ctx.make_picker(f'{cmd} "<title>" <when>', items) if items else None
     when_low = pos[1].lower()
-    if len(pos) == 2 and when_low in {"daily", "weekdays", "weekly", "hourly"}:
+    if len(pos) == 2 and when_low in _RECURRING_SCHEDULE_WORDS:
         times = [
             ("03:00", "", False),
             ("08:00", "", False),
@@ -167,7 +171,7 @@ async def _complete_schedule_positional(ctx: ArgCtx) -> PickerModel | None:
         ]
         items = filter_candidates(ctx, times)
         return ctx.make_picker(f'{cmd} {pos[1]} <HH:MM> "<prompt>"', items) if items else None
-    if len(pos) == 2 and re.fullmatch(r"\d{4}-\d{2}-\d{2}", pos[1]):
+    if len(pos) == 2 and _DATE_FULLMATCH_RE.fullmatch(pos[1]):
         if ctx.raw_q:
             times = [
                 ("09:00", "", False),
@@ -201,8 +205,8 @@ async def _complete_schedule_positional(ctx: ArgCtx) -> PickerModel | None:
         needs_prompt = (len(pos) == 2) or (
             len(pos) == 3
             and (
-                when_low in {"daily", "weekdays", "weekly", "hourly"}
-                or bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", pos[1]))
+                when_low in _RECURRING_SCHEDULE_WORDS
+                or bool(_DATE_FULLMATCH_RE.fullmatch(pos[1]))
             )
         )
         items = []
@@ -223,8 +227,6 @@ async def _complete_schedule_positional(ctx: ArgCtx) -> PickerModel | None:
 
 def _flag_options_for_command(ctx: ArgCtx, q_low: str = "-") -> list[PickerOption]:
     """Return localized PickerOption entries for unused flags of `ctx.cmd_name`."""
-    from ..flags import COMMAND_FLAGS, parse_command_flags
-
     specs = COMMAND_FLAGS.get(ctx.cmd_name)
     if not specs:
         return []
@@ -257,8 +259,6 @@ def _flag_options_for_command(ctx: ArgCtx, q_low: str = "-") -> list[PickerOptio
 
 async def _complete_command_flags(ctx: ArgCtx) -> PickerModel | None:
     """Universal flag & value-option completer for every command registered in COMMAND_FLAGS."""
-    from ..flags import COMMAND_FLAGS, parse_command_flags
-
     specs = COMMAND_FLAGS.get(ctx.cmd_name)
     if not specs:
         return None
@@ -329,6 +329,8 @@ async def _complete_command_flags(ctx: ArgCtx) -> PickerModel | None:
                             payload=ctx.payload(f"-a:{acc.key}"),
                         )
                     )
+                    if len(items) >= _AT_PICKER_LIMIT:
+                        break
         elif spec.name == "m":
             parsed_ctx = parse_command_flags(ctx.prefix_tokens, specs)
             target_acc = parsed_ctx.get("a") or ctx.pane.account_key
@@ -343,6 +345,8 @@ async def _complete_command_flags(ctx: ArgCtx) -> PickerModel | None:
                                 payload=ctx.payload(f"-m:{m.id}"),
                             )
                         )
+                        if len(items) >= _AT_PICKER_LIMIT:
+                            break
         elif spec.name == "c":
             parsed_ctx = parse_command_flags(ctx.prefix_tokens, specs)
             explicit_acc = parsed_ctx.get("a")
@@ -360,6 +364,8 @@ async def _complete_command_flags(ctx: ArgCtx) -> PickerModel | None:
             else:
                 target_accounts = list(accounts)
             for acc in target_accounts:
+                if len(items) >= _AT_PICKER_LIMIT:
+                    break
                 try:
                     chats = await ctx.app.completion_cache.get_chats(
                         ctx.app.backend, acc.key, limit=30
@@ -367,12 +373,13 @@ async def _complete_command_flags(ctx: ArgCtx) -> PickerModel | None:
                 except Exception:
                     continue
                 acc_lbl = getattr(acc, "label", "") or acc.key
+                acc_lbl_low = acc_lbl.lower()
                 for c in chats:
                     if (
                         not val_low
                         or val_low in c.title.lower()
                         or val_low in c.id.lower()
-                        or val_low in acc_lbl.lower()
+                        or val_low in acc_lbl_low
                     ):
                         detail = c.id if explicit_acc else f"{acc_lbl} · {c.id}"
                         items.append(
@@ -384,6 +391,8 @@ async def _complete_command_flags(ctx: ArgCtx) -> PickerModel | None:
                                 payload=ctx.payload(f"-c:{c.id}"),
                             )
                         )
+                        if len(items) >= _AT_PICKER_LIMIT:
+                            break
         return ctx.make_picker(f"/{ctx.cmd_name} -{spec.name}:", items) if items else None
 
     # List available flags with clear short name + long meaning + localized description.
@@ -439,7 +448,7 @@ async def build_at_picker(app: SiopeApp, text: str, cursor: int) -> PickerModel 
     if ":" in raw_token:
         before_colon, val_prefix = raw_token.rsplit(":", 1)
         kind = before_colon.split("@")[-1].lower()
-        q = val_prefix.strip('"').lower()
+        q = val_prefix.strip('"`').lower()
         base_chain = raw_token[: raw_token.rfind("@")]
         options: list[PickerOption] = []
 
@@ -454,12 +463,15 @@ async def build_at_picker(app: SiopeApp, text: str, cursor: int) -> PickerModel 
                             payload=f"{base_chain}@project:{format_tag_value(p.name)}",
                         )
                     )
+                    if len(options) >= _AT_PICKER_LIMIT:
+                        break
         elif kind == "chat" and pane.account_key:
             proj_name = next((s.value for s in segs if s.kind == "project" and s.value), None)
             proj_id: str | None = None
             if proj_name:
                 projs = await app.completion_cache.get_projects(app.backend, pane.account_key)
-                match_p = next((p for p in projs if p.name.lower() == proj_name.lower()), None)
+                pn_low = proj_name.lower()
+                match_p = next((p for p in projs if p.name.lower() == pn_low), None)
                 proj_id = match_p.id if match_p else None
             chats = (
                 await app.completion_cache.get_project_chats(app.backend, pane.account_key, proj_id)
@@ -476,6 +488,8 @@ async def build_at_picker(app: SiopeApp, text: str, cursor: int) -> PickerModel 
                             payload=f"{base_chain}@chat:{format_tag_value(ch.title)}",
                         )
                     )
+                    if len(options) >= _AT_PICKER_LIMIT:
+                        break
         elif kind in {"artifact", "attach"}:
             seen: set[str] = set()
             for msg in reversed(pane.messages):
@@ -492,13 +506,17 @@ async def build_at_picker(app: SiopeApp, text: str, cursor: int) -> PickerModel 
                             payload=f"{base_chain}@{kind}:{format_tag_value(entry.name)}",
                         )
                     )
+                    if len(options) >= _AT_PICKER_LIMIT:
+                        break
+                if len(options) >= _AT_PICKER_LIMIT:
+                    break
 
         if not options:
             return None
         return PickerModel(
             mode="ac_tag_value",
             title=f"@{kind} matches",
-            items=options[:10],
+            items=options,
             replace_span=(token_start, cursor),
             is_tag=True,
         )
@@ -511,22 +529,27 @@ async def build_at_picker(app: SiopeApp, text: str, cursor: int) -> PickerModel 
             root_items.append(
                 PickerOption(id=name, label=f"@{name}", detail=desc, payload=insertion)
             )
-    for custom in await app.completion_cache.get_tags(app.backend):
-        if not prefix or prefix in custom.name.lower():
-            root_items.append(
-                PickerOption(
-                    id=custom.name,
-                    label=f"@{custom.name}",
-                    detail=custom.value[:48],
-                    payload=f"@{custom.name}",
+            if len(root_items) >= _AT_PICKER_LIMIT:
+                break
+    if len(root_items) < _AT_PICKER_LIMIT:
+        for custom in await app.completion_cache.get_tags(app.backend):
+            if not prefix or prefix in custom.name.lower():
+                root_items.append(
+                    PickerOption(
+                        id=custom.name,
+                        label=f"@{custom.name}",
+                        detail=custom.value[:48],
+                        payload=f"@{custom.name}",
+                    )
                 )
-            )
+                if len(root_items) >= _AT_PICKER_LIMIT:
+                    break
     if not root_items:
         return None
     return PickerModel(
         mode="ac_tag_root",
         title="Context @ Tags",
-        items=root_items[:10],
+        items=root_items,
         replace_span=(token_start, cursor),
         is_tag=True,
     )

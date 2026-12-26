@@ -166,7 +166,6 @@
     "autostart_prompt_question": "Sistem açılışında SiopeChat arka plan servisi otomatik başlasın mı?",
     "toast_autostart_enabled": "Arka plan servisi otomatik başlatma açıldı.",
     "toast_autostart_kept_off": "Arka plan servisi otomatik başlatma kapalı.",
-    "toast_schedule_created": "Zamanlayıcı oluşturuldu: {name}",
     "toast_schedule_updated": "Zamanlayıcı güncellendi: {name}",
     "toast_schedule_deleted": "Zamanlayıcı silindi: {name}",
     "toast_schedule_not_found": "Zamanlayıcı bulunamadı: {name}",
@@ -178,7 +177,7 @@
     "toast_backend_updated": "Backend güncellendi.",
     "flag_desc_np": "yalnızca projesi olmayan sohbetler",
     "flag_desc_p": "proje adı veya ID ile filtrele",
-    "flag_desc_wp": "proje sohbetlerini dahil et",
+    "flag_desc_wp": "sağlayıcıya göre filtrele (chatgpt, gemini, claude, grok)",
     "flag_desc_a": "hedef hesap (anahtar veya etiket)",
     "flag_desc_lang": "dil kodu (veya auto)",
     "flag_desc_t": "zamanlama türü (once, daily, weekdays, weekly, hourly, cron)",
@@ -219,7 +218,9 @@
     "schedule_label_prompt": "İstem",
     "schedule_label_last_status": "Son durum",
     "schedule_close_hint": "Kapatmak için `/schedule` komutunu tekrar çalıştırın veya `Esc` tuşuna basın.",
-    "toast_schedule_error": "Zamanlayıcı hatası: {error}"
+    "toast_schedule_error": "Zamanlayıcı hatası: {error}",
+    "model_switched_temporary": "Work-mode modelleri geçici sohbetlerde kullanılamıyor; {model} modeline geçildi.",
+    "model_switched_project_only": "Work-mode modelleri bellek paylaşımsız projelerde kullanılamıyor; {model} modeline geçildi."
   },
   "commands": {
     "help": {
@@ -228,7 +229,7 @@
       "usage": [
         "/help",
         "/help project-list",
-        "/help split"
+        "/help panel-split"
       ]
     },
     "news": {
@@ -934,7 +935,5 @@
         "/schedule-missed run_once"
       ]
     }
-  },
-  "model_switched_temporary": "Work-mode modelleri geçici sohbetlerde kullanılamıyor; {model} modeline geçildi.",
-  "model_switched_project_only": "Work-mode modelleri bellek paylaşımsız projelerde kullanılamıyor; {model} modeline geçildi."
+  }
 }

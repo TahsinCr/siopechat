@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 from ...datetime_fmt import format_timestamp
 from ...state import EphemeralCard, PaneState
 from ..flags import parse_flags_for_command
+from ._shared import resolve_account_key
 
 if TYPE_CHECKING:
     from ...app import SiopeApp
@@ -69,9 +70,9 @@ def _parse_when(raw_kind: str | None, raw_when: str) -> tuple[str, str]:
             cand += timedelta(days=1)
         return "once", cand.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    if kind in {"once", "cron"}:
-        return kind, text
-    if len(text.split()) == 5 and all(
+    if kind == "cron":
+        return "cron", text
+    if kind != "once" and len(text.split()) == 5 and all(
         all(ch.isdigit() or ch in "*/,-" for ch in tok) for tok in text.split()
     ):
         return "cron", text
@@ -144,7 +145,12 @@ def _format_schedules_card(app: SiopeApp, items: tuple[Any, ...], missed_default
 
 
 async def _h_schedule_list(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
-    if pane.ephemeral_card is not None and pane.ephemeral_card.kind == "schedule":
+    card_title = app.lang.t("schedule_card_title")
+    if (
+        pane.ephemeral_card is not None
+        and pane.ephemeral_card.kind == "help"
+        and pane.ephemeral_card.title == card_title
+    ):
         pane.ephemeral_card = None
         app.sync_ui()
         return
@@ -155,9 +161,9 @@ async def _h_schedule_list(app: SiopeApp, pane: PaneState, _cmd: str, _args: lis
         app.notify_toast(app.lang.t("toast_schedule_error", error=str(exc)))
         return
     pane.ephemeral_card = EphemeralCard(
-        title=app.lang.t("schedule_card_title"),
+        title=card_title,
         body=_format_schedules_card(app, items, settings.default_misfire_policy),
-        kind="schedule",
+        kind="help",
     )
     app.sync_ui()
 
@@ -264,6 +270,8 @@ async def _h_schedule_add(app: SiopeApp, pane: PaneState, _cmd: str, args: list[
         return
     kind, expr = _parse_when(raw_kind, when)
     _, chat_id = _resolve_schedule_chat(parsed, pane, is_edit=False)
+    raw_acc = parsed.get("a")
+    target_acc = await resolve_account_key(app, raw_acc) if raw_acc else pane.account_key
     try:
         settings = await app.backend.settings.get()
         missed = parsed.get("ms") or settings.default_misfire_policy
@@ -273,7 +281,7 @@ async def _h_schedule_add(app: SiopeApp, pane: PaneState, _cmd: str, args: list[
             expr,
             kind=kind,
             misfire_policy=missed,
-            account_key=parsed.get("a") or pane.account_key,
+            account_key=target_acc,
             chat_id=chat_id,
             model=parsed.get("m") or pane.model,
             effort=parsed.get("e") or pane.effort,
@@ -281,7 +289,7 @@ async def _h_schedule_add(app: SiopeApp, pane: PaneState, _cmd: str, args: list[
             notify=notify_flag,
         )
     except Exception as exc:
-        app.notify_toast(f"Schedule error: {exc}")
+        app.notify_toast(app.lang.t("toast_schedule_error", error=str(exc)))
         return
     if chat_id == _TEMP_CHAT_SENTINEL:
         app.notify_toast(app.lang.t("toast_schedule_created_temp", name=rec.name))
@@ -305,7 +313,7 @@ async def _h_schedule_edit(app: SiopeApp, pane: PaneState, _cmd: str, args: list
     try:
         items = await app.backend.schedules.list()
     except Exception as exc:
-        app.notify_toast(f"Schedule error: {exc}")
+        app.notify_toast(app.lang.t("toast_schedule_error", error=str(exc)))
         return
     target = _find_schedule_by_title_or_id(items, parsed.positional[0])
     if target is None:
@@ -323,11 +331,17 @@ async def _h_schedule_edit(app: SiopeApp, pane: PaneState, _cmd: str, args: list
         fields["kind"] = kind
         fields["expr"] = expr
     elif raw_kind:
-        fields["kind"] = raw_kind
+        rk = raw_kind.strip().lower()
+        if rk in {"daily", "weekdays", "weekly", "hourly"}:
+            kind, expr = _parse_when(rk, "")
+            fields["kind"] = kind
+            fields["expr"] = expr
+        elif rk in {"once", "cron"}:
+            fields["kind"] = rk
     if prompt:
         fields["prompt"] = prompt
-    if parsed.get("a"):
-        fields["account_key"] = parsed.get("a")
+    if raw_acc := parsed.get("a"):
+        fields["account_key"] = await resolve_account_key(app, raw_acc)
     if parsed.get("m"):
         fields["model"] = parsed.get("m")
     if parsed.get("e"):
@@ -345,7 +359,7 @@ async def _h_schedule_edit(app: SiopeApp, pane: PaneState, _cmd: str, args: list
     try:
         updated = await app.backend.schedules.update(target.id, **fields)
     except Exception as exc:
-        app.notify_toast(f"Schedule error: {exc}")
+        app.notify_toast(app.lang.t("toast_schedule_error", error=str(exc)))
         return
     app.notify_toast(app.lang.t("toast_schedule_updated", name=updated.name))
 
@@ -363,7 +377,7 @@ async def _h_schedule_delete(app: SiopeApp, _pane: PaneState, _cmd: str, args: l
             return
         await app.backend.schedules.delete(target.id)
     except Exception as exc:
-        app.notify_toast(f"Schedule error: {exc}")
+        app.notify_toast(app.lang.t("toast_schedule_error", error=str(exc)))
         return
     app.notify_toast(app.lang.t("toast_schedule_deleted", name=target.name))
 
@@ -373,7 +387,7 @@ async def _h_schedule_missed(app: SiopeApp, _pane: PaneState, _cmd: str, args: l
         try:
             settings = await app.backend.settings.get()
         except Exception as exc:
-            app.notify_toast(f"Schedule error: {exc}")
+            app.notify_toast(app.lang.t("toast_schedule_error", error=str(exc)))
             return
         app.notify_toast(f"Missed policy: {settings.default_misfire_policy} (skip | run_once)")
         return
@@ -384,7 +398,7 @@ async def _h_schedule_missed(app: SiopeApp, _pane: PaneState, _cmd: str, args: l
     try:
         await app.backend.settings.update(default_misfire_policy=val)
     except Exception as exc:
-        app.notify_toast(f"Schedule error: {exc}")
+        app.notify_toast(app.lang.t("toast_schedule_error", error=str(exc)))
         return
     app.notify_toast(app.lang.t("toast_schedule_missed_set", value=val))
 

@@ -494,7 +494,11 @@ async def _h_tag_add(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]
     if len(args) < 2:
         app.notify_toast("Usage: /tag-add <name> <value>")
         return
-    tag = await app.backend.tags.set(args[0], " ".join(args[1:]))
+    name = args[0].lstrip("@").strip()
+    if not name:
+        app.notify_toast("Usage: /tag-add <name> <value>")
+        return
+    tag = await app.backend.tags.set(name, " ".join(args[1:]))
     app.completion_cache.invalidate("tags")
     app.notify_toast(f"Saved @{tag.name}.")
 
@@ -510,14 +514,21 @@ async def _h_tag_remove(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[s
     if not args:
         app.notify_toast("Usage: /tag-remove <name>")
         return
-    await app.backend.tags.delete(args[0])
+    name = args[0].lstrip("@").strip()
+    if not name:
+        app.notify_toast("Usage: /tag-remove <name>")
+        return
+    deleted = await app.backend.tags.delete(name)
     app.completion_cache.invalidate("tags")
-    app.notify_toast(f"Removed @{args[0].lstrip('@')}.")
+    if deleted:
+        app.notify_toast(f"Removed @{name}.")
+    else:
+        app.notify_toast(f"Tag not found: @{name}.")
 
 
 async def _h_search(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
     if not args:
-        app.notify_toast("Usage: /search <query> [all|chats|messages|artifacts|sources]")
+        app.notify_toast("Usage: /search <query> [all|chats|messages|projects|artifacts|sources]")
         return
     scope = "all"
     q_words = list(args)
@@ -525,6 +536,7 @@ async def _h_search(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str])
         "all",
         "chats",
         "messages",
+        "projects",
         "artifacts",
         "sources",
     }:

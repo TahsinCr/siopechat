@@ -166,7 +166,6 @@
     "autostart_prompt_question": "Запускать фоновый сервис SiopeChat backend автоматически при загрузке системы?",
     "toast_autostart_enabled": "Автозапуск backend включён.",
     "toast_autostart_kept_off": "Автозапуск backend отключён.",
-    "toast_schedule_created": "Расписание создано: {name}",
     "toast_schedule_updated": "Расписание обновлено: {name}",
     "toast_schedule_deleted": "Расписание удалено: {name}",
     "toast_schedule_not_found": "Расписание не найдено: {name}",
@@ -178,7 +177,7 @@
     "toast_backend_updated": "Backend обновлён.",
     "flag_desc_np": "только чаты без проекта",
     "flag_desc_p": "фильтр по названию или ID проекта",
-    "flag_desc_wp": "включить чаты проектов",
+    "flag_desc_wp": "фильтр по провайдеру (chatgpt, gemini, claude, grok)",
     "flag_desc_a": "целевой аккаунт (ключ или метка)",
     "flag_desc_lang": "код языка (или auto)",
     "flag_desc_t": "тип расписания (once, daily, weekdays, weekly, hourly, cron)",
@@ -219,7 +218,9 @@
     "schedule_label_prompt": "Промпт",
     "schedule_label_last_status": "Последний статус",
     "schedule_close_hint": "Выполните `/schedule` снова или нажмите `Esc`, чтобы закрыть.",
-    "toast_schedule_error": "Ошибка расписания: {error}"
+    "toast_schedule_error": "Ошибка расписания: {error}",
+    "model_switched_temporary": "Модели work-mode недоступны во временных чатах; переключено на {model}.",
+    "model_switched_project_only": "Модели work-mode недоступны в проектах без общей памяти; переключено на {model}."
   },
   "commands": {
     "help": {
@@ -228,7 +229,7 @@
       "usage": [
         "/help",
         "/help project-list",
-        "/help split"
+        "/help panel-split"
       ]
     },
     "news": {
@@ -871,7 +872,7 @@
       ]
     },
     "date-time": {
-      "desc": "Select or set timestamp display format (auto uses OS locale).",
+      "desc": "Выбрать или задать формат даты и времени (auto использует локаль ОС).",
       "args": "[auto|24h|12h|iso|dmy|mdy]",
       "usage": [
         "/date-time",
@@ -881,7 +882,7 @@
       ]
     },
     "backend-autostart": {
-      "desc": "Enable or disable automatic backend daemon start on system boot.",
+      "desc": "Включить или отключить автозапуск фоновой службы backend при старте системы.",
       "args": "[on|off]",
       "usage": [
         "/backend-autostart",
@@ -890,7 +891,7 @@
       ]
     },
     "schedule": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Открыть или закрыть панель обзора расписаний.",
       "args": "",
       "usage": [
         "/schedule",
@@ -898,35 +899,35 @@
       ]
     },
     "schedule-list": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Открыть или закрыть панель обзора расписаний.",
       "args": "",
       "usage": [
         "/schedule-list"
       ]
     },
     "schedule-add": {
-      "desc": "Create a one-shot or recurring scheduled prompt.",
+      "desc": "Создать однократный или повторяющийся отложенный промпт.",
       "args": "<title> -w:<when> -pr:<prompt> [-t:once|cron] [-a:] [-m:] [-c:] [-ms:skip|run_once]",
       "usage": [
         "/schedule-add \"Morning Summary\" -w:\"0 9 * * *\" -pr:\"Summarize today\""
       ]
     },
     "schedule-edit": {
-      "desc": "Edit an existing schedule by title or ID.",
+      "desc": "Изменить существующее расписание по названию или ID.",
       "args": "<title> [-w:<when>] [-pr:<prompt>] [-a:] [-m:] [-c:] [-ms:skip|run_once] [-n:on|off]",
       "usage": [
         "/schedule-edit \"Morning Summary\" -w:\"0 10 * * *\""
       ]
     },
     "schedule-delete": {
-      "desc": "Delete a schedule by title or ID.",
+      "desc": "Удалить расписание по названию или ID.",
       "args": "<title>",
       "usage": [
         "/schedule-delete \"Morning Summary\""
       ]
     },
     "schedule-missed": {
-      "desc": "Set global policy for missed schedules while the daemon was off.",
+      "desc": "Задать глобальную политику для пропущенных запусков при выключенном демоне.",
       "args": "[skip|run_once]",
       "usage": [
         "/schedule-missed",
@@ -934,7 +935,5 @@
         "/schedule-missed run_once"
       ]
     }
-  },
-  "model_switched_temporary": "Модели work-mode недоступны во временных чатах; переключено на {model}.",
-  "model_switched_project_only": "Модели work-mode недоступны в проектах без общей памяти; переключено на {model}."
+  }
 }

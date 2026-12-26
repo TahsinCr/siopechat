@@ -4,6 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import lru_cache
+
+TOOL_CAPABILITY_BY_NAME: dict[str, str] = {
+    "web": "web_search",
+    "research": "deep_research",
+    "image": "image_generation",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -232,7 +239,7 @@ COMMANDS: tuple[CommandDef, ...] = (
     CommandDef("collapse-prompts"),
     CommandDef(
         "search",
-        fixed_args=("all", "chats", "messages", "artifacts", "sources"),
+        fixed_args=("all", "chats", "messages", "projects", "artifacts", "sources"),
         requires_args=True,
         min_args=1,
     ),
@@ -288,19 +295,34 @@ COMMANDS: tuple[CommandDef, ...] = (
 COMMAND_BY_NAME: dict[str, CommandDef] = {c.name: c for c in COMMANDS}
 
 
-def available_commands(capabilities: Sequence[str] | None) -> tuple[CommandDef, ...]:
-    """Filter commands by focused account capabilities; shows all when no account selected."""
-    if not capabilities:
-        return COMMANDS
-    cap_set = set(capabilities)
+@lru_cache(maxsize=32)
+def _available_commands_cached(cap_key: tuple[str, ...]) -> tuple[CommandDef, ...]:
+    cap_set = frozenset(cap_key)
     return tuple(
         c for c in COMMANDS if c.required_capability is None or c.required_capability in cap_set
     )
 
 
+def available_commands(capabilities: Sequence[str] | None) -> tuple[CommandDef, ...]:
+    """Filter commands by focused account capabilities; shows all when no account selected."""
+    if not capabilities:
+        return COMMANDS
+    cap_key = capabilities if isinstance(capabilities, tuple) else tuple(capabilities)
+    return _available_commands_cached(cap_key)
+
+
+@lru_cache(maxsize=32)
+def _parent_commands_cached(cap_key: tuple[str, ...] | None) -> tuple[CommandDef, ...]:
+    pool = COMMANDS if not cap_key else _available_commands_cached(cap_key)
+    return tuple(c for c in pool if c.parent is None)
+
+
 def parent_commands(capabilities: Sequence[str] | None = None) -> tuple[CommandDef, ...]:
     """Return top-level parent actions (used by `/help` without argument)."""
-    return tuple(c for c in available_commands(capabilities) if c.parent is None)
+    if not capabilities:
+        return _parent_commands_cached(None)
+    cap_key = capabilities if isinstance(capabilities, tuple) else tuple(capabilities)
+    return _parent_commands_cached(cap_key)
 
 
 def match_commands(
@@ -316,8 +338,13 @@ def match_commands(
         pool = tuple(c for c in pool if c.needs_turn_selection)
     if not q:
         return list(pool)
-    starts = [c for c in pool if c.name.startswith(q)]
-    contains = [c for c in pool if q in c.name and not c.name.startswith(q)]
+    starts: list[CommandDef] = []
+    contains: list[CommandDef] = []
+    for c in pool:
+        if c.name.startswith(q):
+            starts.append(c)
+        elif q in c.name:
+            contains.append(c)
     return starts + contains
 
 

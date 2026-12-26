@@ -166,7 +166,6 @@
     "autostart_prompt_question": "系統開機時是否自動啟動 SiopeChat 後端服務？",
     "toast_autostart_enabled": "已啟用後端自動啟動。",
     "toast_autostart_kept_off": "已停用後端自動啟動。",
-    "toast_schedule_created": "已建立排程：{name}",
     "toast_schedule_updated": "已更新排程：{name}",
     "toast_schedule_deleted": "已刪除排程：{name}",
     "toast_schedule_not_found": "找不到排程：{name}",
@@ -178,7 +177,7 @@
     "toast_backend_updated": "後端已更新。",
     "flag_desc_np": "僅無專案的對話",
     "flag_desc_p": "依專案名稱或 ID 篩選",
-    "flag_desc_wp": "包含專案對話",
+    "flag_desc_wp": "依供應商篩選（chatgpt、gemini、claude、grok）",
     "flag_desc_a": "目標帳號（金鑰或標籤）",
     "flag_desc_lang": "語言代碼（或 auto）",
     "flag_desc_t": "排程類型（once, daily, weekdays, weekly, hourly, cron）",
@@ -219,7 +218,9 @@
     "schedule_label_prompt": "提示詞",
     "schedule_label_last_status": "上次狀態",
     "schedule_close_hint": "再次執行 `/schedule` 或按 `Esc` 關閉。",
-    "toast_schedule_error": "排程任務錯誤：{error}"
+    "toast_schedule_error": "排程任務錯誤：{error}",
+    "model_switched_temporary": "工作模式模型在暫時對話中無法使用，已切換為 {model}。",
+    "model_switched_project_only": "工作模式模型在僅限專案記憶的專案中無法使用，已切換為 {model}。"
   },
   "commands": {
     "help": {
@@ -228,7 +229,7 @@
       "usage": [
         "/help",
         "/help project-list",
-        "/help split"
+        "/help panel-split"
       ]
     },
     "news": {
@@ -238,7 +239,7 @@
       ]
     },
     "version": {
-      "desc": "Show SiopeChat, backend, webai-provider, and runtime versions",
+      "desc": "顯示 SiopeChat、後端、webai-provider 與執行環境版本",
       "usage": [
         "/version"
       ]
@@ -870,7 +871,7 @@
       ]
     },
     "date-time": {
-      "desc": "Select or set timestamp display format (auto uses OS locale).",
+      "desc": "選擇或設定時間戳記顯示格式（auto 使用作業系統語系）。",
       "args": "[auto|24h|12h|iso|dmy|mdy]",
       "usage": [
         "/date-time",
@@ -880,7 +881,7 @@
       ]
     },
     "backend-autostart": {
-      "desc": "Enable or disable automatic backend daemon start on system boot.",
+      "desc": "啟用或停用系統開機時自動啟動後端守護程式。",
       "args": "[on|off]",
       "usage": [
         "/backend-autostart",
@@ -889,7 +890,7 @@
       ]
     },
     "schedule": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "切換排程總覽面板。",
       "args": "",
       "usage": [
         "/schedule",
@@ -897,35 +898,35 @@
       ]
     },
     "schedule-list": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "切換排程總覽面板。",
       "args": "",
       "usage": [
         "/schedule-list"
       ]
     },
     "schedule-add": {
-      "desc": "Create a one-shot or recurring scheduled prompt.",
+      "desc": "建立單次或重複執行的排程提示詞。",
       "args": "<title> -w:<when> -pr:<prompt> [-t:once|cron] [-a:] [-m:] [-c:] [-ms:skip|run_once]",
       "usage": [
         "/schedule-add \"Morning Summary\" -w:\"0 9 * * *\" -pr:\"Summarize today\""
       ]
     },
     "schedule-edit": {
-      "desc": "Edit an existing schedule by title or ID.",
+      "desc": "依標題或 ID 編輯現有排程。",
       "args": "<title> [-w:<when>] [-pr:<prompt>] [-a:] [-m:] [-c:] [-ms:skip|run_once] [-n:on|off]",
       "usage": [
         "/schedule-edit \"Morning Summary\" -w:\"0 10 * * *\""
       ]
     },
     "schedule-delete": {
-      "desc": "Delete a schedule by title or ID.",
+      "desc": "依標題或 ID 刪除排程。",
       "args": "<title>",
       "usage": [
         "/schedule-delete \"Morning Summary\""
       ]
     },
     "schedule-missed": {
-      "desc": "Set global policy for missed schedules while the daemon was off.",
+      "desc": "設定守護程式離線期間錯過排程的全域策略。",
       "args": "[skip|run_once]",
       "usage": [
         "/schedule-missed",
@@ -933,7 +934,5 @@
         "/schedule-missed run_once"
       ]
     }
-  },
-  "model_switched_temporary": "工作模式模型在暫時對話中無法使用，已切換為 {model}。",
-  "model_switched_project_only": "工作模式模型在僅限專案記憶的專案中無法使用，已切換為 {model}。"
+  }
 }

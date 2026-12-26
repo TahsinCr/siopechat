@@ -166,7 +166,6 @@
     "autostart_prompt_question": "Avviare automaticamente il servizio backend SiopeChat all'avvio del sistema?",
     "toast_autostart_enabled": "Avvio automatico del backend attivato.",
     "toast_autostart_kept_off": "Avvio automatico del backend disattivato.",
-    "toast_schedule_created": "Pianificazione creata: {name}",
     "toast_schedule_updated": "Pianificazione aggiornata: {name}",
     "toast_schedule_deleted": "Pianificazione eliminata: {name}",
     "toast_schedule_not_found": "Pianificazione non trovata: {name}",
@@ -178,7 +177,7 @@
     "toast_backend_updated": "Backend aggiornato.",
     "flag_desc_np": "solo chat senza progetto",
     "flag_desc_p": "filtra per nome o ID progetto",
-    "flag_desc_wp": "includi chat di progetto",
+    "flag_desc_wp": "filtra per provider (chatgpt, gemini, claude, grok)",
     "flag_desc_a": "account di destinazione (chiave o etichetta)",
     "flag_desc_lang": "codice lingua (o auto)",
     "flag_desc_t": "tipo pianificazione (once, daily, weekdays, weekly, hourly, cron)",
@@ -219,7 +218,9 @@
     "schedule_label_prompt": "Prompt",
     "schedule_label_last_status": "Ultimo stato",
     "schedule_close_hint": "Esegui di nuovo `/schedule` o premi `Esc` per chiudere.",
-    "toast_schedule_error": "Errore pianificazione: {error}"
+    "toast_schedule_error": "Errore pianificazione: {error}",
+    "model_switched_temporary": "I modelli in modalità lavoro non sono disponibili nelle chat temporanee; passato a {model}.",
+    "model_switched_project_only": "I modelli in modalità lavoro non sono disponibili nei progetti con memoria solo progetto; passato a {model}."
   },
   "commands": {
     "help": {
@@ -228,7 +229,7 @@
       "usage": [
         "/help",
         "/help project-list",
-        "/help split"
+        "/help panel-split"
       ]
     },
     "news": {
@@ -238,7 +239,7 @@
       ]
     },
     "version": {
-      "desc": "Show SiopeChat, backend, webai-provider, and runtime versions",
+      "desc": "Mostra le versioni di SiopeChat, backend, webai-provider e runtime",
       "usage": [
         "/version"
       ]
@@ -869,7 +870,7 @@
       ]
     },
     "date-time": {
-      "desc": "Select or set timestamp display format (auto uses OS locale).",
+      "desc": "Seleziona o imposta il formato data/ora (auto usa le impostazioni di sistema).",
       "args": "[auto|24h|12h|iso|dmy|mdy]",
       "usage": [
         "/date-time",
@@ -879,7 +880,7 @@
       ]
     },
     "backend-autostart": {
-      "desc": "Enable or disable automatic backend daemon start on system boot.",
+      "desc": "Abilita o disabilita l'avvio automatico del daemon backend all'avvio del sistema.",
       "args": "[on|off]",
       "usage": [
         "/backend-autostart",
@@ -888,7 +889,7 @@
       ]
     },
     "schedule": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Mostra o nascondi il pannello riepilogativo delle pianificazioni.",
       "args": "",
       "usage": [
         "/schedule",
@@ -896,35 +897,35 @@
       ]
     },
     "schedule-list": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Mostra o nascondi il pannello riepilogativo delle pianificazioni.",
       "args": "",
       "usage": [
         "/schedule-list"
       ]
     },
     "schedule-add": {
-      "desc": "Create a one-shot or recurring scheduled prompt.",
+      "desc": "Crea un prompt pianificato singolo o ricorrente.",
       "args": "<title> -w:<when> -pr:<prompt> [-t:once|cron] [-a:] [-m:] [-c:] [-ms:skip|run_once]",
       "usage": [
         "/schedule-add \"Morning Summary\" -w:\"0 9 * * *\" -pr:\"Summarize today\""
       ]
     },
     "schedule-edit": {
-      "desc": "Edit an existing schedule by title or ID.",
+      "desc": "Modifica una pianificazione esistente per titolo o ID.",
       "args": "<title> [-w:<when>] [-pr:<prompt>] [-a:] [-m:] [-c:] [-ms:skip|run_once] [-n:on|off]",
       "usage": [
         "/schedule-edit \"Morning Summary\" -w:\"0 10 * * *\""
       ]
     },
     "schedule-delete": {
-      "desc": "Delete a schedule by title or ID.",
+      "desc": "Elimina una pianificazione per titolo o ID.",
       "args": "<title>",
       "usage": [
         "/schedule-delete \"Morning Summary\""
       ]
     },
     "schedule-missed": {
-      "desc": "Set global policy for missed schedules while the daemon was off.",
+      "desc": "Imposta la politica globale per le pianificazioni mancate a daemon spento.",
       "args": "[skip|run_once]",
       "usage": [
         "/schedule-missed",
@@ -932,7 +933,5 @@
         "/schedule-missed run_once"
       ]
     }
-  },
-  "model_switched_temporary": "I modelli in modalità lavoro non sono disponibili nelle chat temporanee; passato a {model}.",
-  "model_switched_project_only": "I modelli in modalità lavoro non sono disponibili nei progetti con memoria solo progetto; passato a {model}."
+  }
 }

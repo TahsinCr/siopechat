@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 
 from .registry import quote_backtick
 
@@ -25,7 +26,7 @@ FLAG_NO_PROJECT = FlagSpec(
 )
 FLAG_PROJECT = FlagSpec("p", takes_value=True, long_name="project", description_key="flag_desc_p")
 FLAG_WEB_PROVIDER = FlagSpec(
-    "wp", takes_value=True, long_name="with-project", description_key="flag_desc_wp"
+    "wp", takes_value=True, long_name="provider", description_key="flag_desc_wp"
 )
 FLAG_ACCOUNT = FlagSpec("a", takes_value=True, long_name="account", description_key="flag_desc_a")
 FLAG_LANG = FlagSpec(
@@ -139,18 +140,29 @@ def _strip_wrapping_quotes(val: str) -> str:
     return val.strip()
 
 
-def _is_partial_flag(token_low: str, specs: Sequence[FlagSpec]) -> bool:
+@lru_cache(maxsize=16)
+def _compiled_spec_maps(
+    specs: tuple[FlagSpec, ...],
+) -> tuple[dict[str, str], dict[str, str], tuple[str, ...]]:
+    bool_map: dict[str, str] = {}
+    value_map: dict[str, str] = {}
+    targets: list[str] = []
+    for s in specs:
+        low_name = s.name.lower()
+        target_map = value_map if s.takes_value else bool_map
+        target_map[low_name] = low_name
+        targets.append(f"-{low_name}:" if s.takes_value else f"-{low_name}")
+        if s.long_name:
+            low_long = s.long_name.lower()
+            target_map[low_long] = low_name
+            targets.append(f"--{low_long}:" if s.takes_value else f"--{low_long}")
+    return bool_map, value_map, tuple(targets)
+
+
+def _is_partial_flag(token_low: str, targets: tuple[str, ...]) -> bool:
     if not token_low.startswith("-"):
         return False
-    for spec in specs:
-        target = f"-{spec.name}:" if spec.takes_value else f"-{spec.name}"
-        if target.startswith(token_low):
-            return True
-        if spec.long_name:
-            long_target = f"--{spec.long_name}:" if spec.takes_value else f"--{spec.long_name}"
-            if long_target.startswith(token_low):
-                return True
-    return False
+    return any(target.startswith(token_low) for target in targets)
 
 
 def parse_command_flags(
@@ -160,33 +172,28 @@ def parse_command_flags(
     allow_partial: bool = False,
 ) -> ParsedFlags:
     """Extract flags matching `specs` (short `-a:` or long `--account:`) from any position."""
-    bool_map: dict[str, str] = {}
-    value_map: dict[str, str] = {}
-    for s in specs:
-        target_map = value_map if s.takes_value else bool_map
-        target_map[s.name.lower()] = s.name.lower()
-        if s.long_name:
-            target_map[s.long_name.lower()] = s.name.lower()
+    specs_t = specs if isinstance(specs, tuple) else tuple(specs)
+    bool_map, value_map, targets = _compiled_spec_maps(specs_t)
 
     bools: set[str] = set()
     values: dict[str, str] = {}
     positional: list[str] = []
     incomplete_flag: str | None = None
 
-    cleaned_tokens = [tok.strip() for tok in tokens if tok.strip()]
+    cleaned_tokens = [s for tok in tokens if (s := tok.strip())]
     last_idx = len(cleaned_tokens) - 1
 
     for idx, tok in enumerate(cleaned_tokens):
+        if tok[0] != "-":
+            positional.append(tok)
+            continue
         low = tok.lower()
         if low.startswith("--"):
             body = tok[2:]
             body_low = low[2:]
-        elif low.startswith("-"):
+        else:
             body = tok[1:]
             body_low = low[1:]
-        else:
-            positional.append(tok)
-            continue
 
         if body_low in bool_map:
             bools.add(bool_map[body_low])
@@ -201,7 +208,7 @@ def parse_command_flags(
                 elif allow_partial and idx == last_idx:
                     incomplete_flag = tok
                 continue
-        if allow_partial and idx == last_idx and _is_partial_flag(low, specs):
+        if allow_partial and idx == last_idx and _is_partial_flag(low, targets):
             incomplete_flag = tok
             continue
         positional.append(tok)

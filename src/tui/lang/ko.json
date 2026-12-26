@@ -166,7 +166,6 @@
     "autostart_prompt_question": "시스템 부팅 시 SiopeChat 백엔드 서비스를 자동으로 시작할까요?",
     "toast_autostart_enabled": "백엔드 자동 시작이 활성화되었습니다.",
     "toast_autostart_kept_off": "백엔드 자동 시작이 비활성화되었습니다.",
-    "toast_schedule_created": "일정이 생성되었습니다: {name}",
     "toast_schedule_updated": "일정이 업데이트되었습니다: {name}",
     "toast_schedule_deleted": "일정이 삭제되었습니다: {name}",
     "toast_schedule_not_found": "일정을 찾을 수 없습니다: {name}",
@@ -178,7 +177,7 @@
     "toast_backend_updated": "백엔드가 업데이트되었습니다.",
     "flag_desc_np": "프로젝트 없는 채팅만",
     "flag_desc_p": "프로젝트 이름 또는 ID로 필터",
-    "flag_desc_wp": "프로젝트 채팅 포함",
+    "flag_desc_wp": "제공자별 필터 (chatgpt, gemini, claude, grok)",
     "flag_desc_a": "대상 계정(키 또는 라벨)",
     "flag_desc_lang": "언어 코드(또는 auto)",
     "flag_desc_t": "일정 유형(once, daily, weekdays, weekly, hourly, cron)",
@@ -219,7 +218,9 @@
     "schedule_label_prompt": "프롬프트",
     "schedule_label_last_status": "마지막 상태",
     "schedule_close_hint": "닫으려면 `/schedule`을 다시 실행하거나 `Esc`를 누르세요.",
-    "toast_schedule_error": "예약 오류: {error}"
+    "toast_schedule_error": "예약 오류: {error}",
+    "model_switched_temporary": "워크 모드 모델은 임시 채팅에서 사용할 수 없어 {model}(으)로 전환했습니다.",
+    "model_switched_project_only": "워크 모드 모델은 프로젝트 전용 메모리 프로젝트에서 사용할 수 없어 {model}(으)로 전환했습니다."
   },
   "commands": {
     "help": {
@@ -238,7 +239,7 @@
       ]
     },
     "version": {
-      "desc": "Show SiopeChat, backend, webai-provider, and runtime versions",
+      "desc": "SiopeChat, 백엔드, webai-provider 및 런타임 버전 표시",
       "usage": [
         "/version"
       ]
@@ -869,7 +870,7 @@
       ]
     },
     "date-time": {
-      "desc": "Select or set timestamp display format (auto uses OS locale).",
+      "desc": "날짜/시간 표시 형식 선택 또는 설정 (auto는 OS 로캘 사용).",
       "args": "[auto|24h|12h|iso|dmy|mdy]",
       "usage": [
         "/date-time",
@@ -879,7 +880,7 @@
       ]
     },
     "backend-autostart": {
-      "desc": "Enable or disable automatic backend daemon start on system boot.",
+      "desc": "시스템 부팅 시 백엔드 데몬 자동 시작 활성화 또는 비활성화.",
       "args": "[on|off]",
       "usage": [
         "/backend-autostart",
@@ -888,7 +889,7 @@
       ]
     },
     "schedule": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "일정 개요 패널 열기/닫기.",
       "args": "",
       "usage": [
         "/schedule",
@@ -896,35 +897,35 @@
       ]
     },
     "schedule-list": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "일정 개요 패널 열기/닫기.",
       "args": "",
       "usage": [
         "/schedule-list"
       ]
     },
     "schedule-add": {
-      "desc": "Create a one-shot or recurring scheduled prompt.",
+      "desc": "일회성 또는 반복 예약 프롬프트 생성.",
       "args": "<title> -w:<when> -pr:<prompt> [-t:once|cron] [-a:] [-m:] [-c:] [-ms:skip|run_once]",
       "usage": [
         "/schedule-add \"Morning Summary\" -w:\"0 9 * * *\" -pr:\"Summarize today\""
       ]
     },
     "schedule-edit": {
-      "desc": "Edit an existing schedule by title or ID.",
+      "desc": "제목 또는 ID로 기존 일정 편집.",
       "args": "<title> [-w:<when>] [-pr:<prompt>] [-a:] [-m:] [-c:] [-ms:skip|run_once] [-n:on|off]",
       "usage": [
         "/schedule-edit \"Morning Summary\" -w:\"0 10 * * *\""
       ]
     },
     "schedule-delete": {
-      "desc": "Delete a schedule by title or ID.",
+      "desc": "제목 또는 ID로 일정 삭제.",
       "args": "<title>",
       "usage": [
         "/schedule-delete \"Morning Summary\""
       ]
     },
     "schedule-missed": {
-      "desc": "Set global policy for missed schedules while the daemon was off.",
+      "desc": "데몬이 꺼져 있을 때 놓친 일정에 대한 전역 정책 설정.",
       "args": "[skip|run_once]",
       "usage": [
         "/schedule-missed",
@@ -932,7 +933,5 @@
         "/schedule-missed run_once"
       ]
     }
-  },
-  "model_switched_temporary": "워크 모드 모델은 임시 채팅에서 사용할 수 없어 {model}(으)로 전환했습니다.",
-  "model_switched_project_only": "워크 모드 모델은 프로젝트 전용 메모리 프로젝트에서 사용할 수 없어 {model}(으)로 전환했습니다."
+  }
 }

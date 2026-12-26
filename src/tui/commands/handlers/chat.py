@@ -60,6 +60,7 @@ async def _h_chat_new(app: SiopeApp, pane: PaneState, cmd: str, args: list[str])
         return
     is_temp = cmd == "chat-temp"
     old_chat_id = pane.chat_id
+    pane.cancel_background_tasks()
     if old_chat_id and not app.streams.is_streaming(old_chat_id):
         app._spawn_bg(app.backend.chats.evict(old_chat_id))
     pane.reset_conversation(
@@ -164,6 +165,9 @@ async def _h_chat_delete(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[
     if not pane.chat_id:
         app.notify_toast("No open chat to delete.")
         return
+    if pane.streaming or app.streams.is_pane_streaming(pane):
+        await app.cancel_active_stream(pane)
+    pane.cancel_background_tasks()
     acc_key = pane.account_key
     proj_id = pane.project_id
     proj_name = pane.project_name
@@ -176,14 +180,27 @@ async def _h_chat_delete(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[
 
 async def _h_chat_move(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
     if not pane.chat_id or not pane.account_key or not args:
-        app.notify_toast("Usage: /chat-move <project> inside an open chat.")
+        app.notify_toast("Usage: /chat-move <project|none> inside an open chat.")
         return
-    proj = await resolve_project(app, pane.account_key, " ".join(args))
+    target = " ".join(args).strip()
+    proj = await resolve_project(app, pane.account_key, target)
     if proj is None:
-        app.notify_toast(f"Project not found: {' '.join(args)}")
+        if target.lower() == "none":
+            updated = await app.backend.chats.move_to_project(pane.chat_id, None)
+            pane.apply_summary(updated, project_name=None)
+            await refresh_account_chats_cache(app, pane.account_key)
+            app.notify_toast("Removed chat from project.")
+            app.sync_ui()
+            return
+        app.notify_toast(f"Project not found: {target}")
         return
     updated = await app.backend.chats.move_to_project(pane.chat_id, proj.id)
     pane.apply_summary(updated, project_name=proj.name)
+    is_project_only = bool(getattr(proj, "project_only", False)) or (
+        getattr(proj, "memory_scope", None) in {"project_only", "project_v2"}
+    )
+    if is_project_only:
+        await ensure_compatible_model_for_pane(app, pane, project_only=True)
     await refresh_account_chats_cache(app, pane.account_key)
     app.notify_toast(f"Moved chat to {proj.name}.")
     app.sync_ui()

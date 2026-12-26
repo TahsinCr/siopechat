@@ -166,7 +166,6 @@
     "autostart_prompt_question": "Запускати фонову службу SiopeChat backend автоматично під час старту системи?",
     "toast_autostart_enabled": "Автозапуск backend увімкнено.",
     "toast_autostart_kept_off": "Автозапуск backend вимкнено.",
-    "toast_schedule_created": "Розклад створено: {name}",
     "toast_schedule_updated": "Розклад оновлено: {name}",
     "toast_schedule_deleted": "Розклад видалено: {name}",
     "toast_schedule_not_found": "Розклад не знайдено: {name}",
@@ -178,7 +177,7 @@
     "toast_backend_updated": "Backend оновлено.",
     "flag_desc_np": "лише чати без проєкту",
     "flag_desc_p": "фільтр за назвою або ID проєкту",
-    "flag_desc_wp": "включити чати проєктів",
+    "flag_desc_wp": "фільтр за провайдером (chatgpt, gemini, claude, grok)",
     "flag_desc_a": "цільовий акаунт (ключ або мітка)",
     "flag_desc_lang": "код мови (або auto)",
     "flag_desc_t": "тип розкладу (once, daily, weekdays, weekly, hourly, cron)",
@@ -219,7 +218,9 @@
     "schedule_label_prompt": "Промпт",
     "schedule_label_last_status": "Останній статус",
     "schedule_close_hint": "Виконайте `/schedule` знову або натисніть `Esc`, щоб закрити.",
-    "toast_schedule_error": "Помилка розкладу: {error}"
+    "toast_schedule_error": "Помилка розкладу: {error}",
+    "model_switched_temporary": "Моделі work-mode недоступні в тимчасових чатах; перемкнуто на {model}.",
+    "model_switched_project_only": "Моделі work-mode недоступні в проєктах без спільної пам’яті; перемкнуто на {model}."
   },
   "commands": {
     "help": {
@@ -228,7 +229,7 @@
       "usage": [
         "/help",
         "/help project-list",
-        "/help split"
+        "/help panel-split"
       ]
     },
     "news": {
@@ -238,7 +239,7 @@
       ]
     },
     "version": {
-      "desc": "Show SiopeChat, backend, webai-provider, and runtime versions",
+      "desc": "Показати версії SiopeChat, backend, webai-provider та середовища виконання",
       "usage": [
         "/version"
       ]
@@ -869,7 +870,7 @@
       ]
     },
     "date-time": {
-      "desc": "Select or set timestamp display format (auto uses OS locale).",
+      "desc": "Вибрати або встановити формат дати й часу (auto використовує локаль ОС).",
       "args": "[auto|24h|12h|iso|dmy|mdy]",
       "usage": [
         "/date-time",
@@ -879,7 +880,7 @@
       ]
     },
     "backend-autostart": {
-      "desc": "Enable or disable automatic backend daemon start on system boot.",
+      "desc": "Увімкнути або вимкнути автозапуск демона backend під час старту системи.",
       "args": "[on|off]",
       "usage": [
         "/backend-autostart",
@@ -888,7 +889,7 @@
       ]
     },
     "schedule": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Перемкнути панель огляду розкладів.",
       "args": "",
       "usage": [
         "/schedule",
@@ -896,35 +897,35 @@
       ]
     },
     "schedule-list": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Перемкнути панель огляду розкладів.",
       "args": "",
       "usage": [
         "/schedule-list"
       ]
     },
     "schedule-add": {
-      "desc": "Create a one-shot or recurring scheduled prompt.",
+      "desc": "Створити одноразовий або повторюваний запланований промпт.",
       "args": "<title> -w:<when> -pr:<prompt> [-t:once|cron] [-a:] [-m:] [-c:] [-ms:skip|run_once]",
       "usage": [
         "/schedule-add \"Morning Summary\" -w:\"0 9 * * *\" -pr:\"Summarize today\""
       ]
     },
     "schedule-edit": {
-      "desc": "Edit an existing schedule by title or ID.",
+      "desc": "Редагувати наявний розклад за назвою або ID.",
       "args": "<title> [-w:<when>] [-pr:<prompt>] [-a:] [-m:] [-c:] [-ms:skip|run_once] [-n:on|off]",
       "usage": [
         "/schedule-edit \"Morning Summary\" -w:\"0 10 * * *\""
       ]
     },
     "schedule-delete": {
-      "desc": "Delete a schedule by title or ID.",
+      "desc": "Видалити розклад за назвою або ID.",
       "args": "<title>",
       "usage": [
         "/schedule-delete \"Morning Summary\""
       ]
     },
     "schedule-missed": {
-      "desc": "Set global policy for missed schedules while the daemon was off.",
+      "desc": "Задати глобальну політику для пропущених розкладів за вимкненого демона.",
       "args": "[skip|run_once]",
       "usage": [
         "/schedule-missed",
@@ -932,7 +933,5 @@
         "/schedule-missed run_once"
       ]
     }
-  },
-  "model_switched_temporary": "Моделі work-mode недоступні в тимчасових чатах; перемкнуто на {model}.",
-  "model_switched_project_only": "Моделі work-mode недоступні в проєктах без спільної пам’яті; перемкнуто на {model}."
+  }
 }

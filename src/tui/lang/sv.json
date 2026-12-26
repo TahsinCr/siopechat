@@ -166,7 +166,6 @@
     "autostart_prompt_question": "Starta SiopeChat backend-tjänsten automatiskt vid systemstart?",
     "toast_autostart_enabled": "Autostart för backend aktiverat.",
     "toast_autostart_kept_off": "Autostart för backend inaktiverat.",
-    "toast_schedule_created": "Schema skapat: {name}",
     "toast_schedule_updated": "Schema uppdaterat: {name}",
     "toast_schedule_deleted": "Schema raderat: {name}",
     "toast_schedule_not_found": "Schema hittades inte: {name}",
@@ -178,7 +177,7 @@
     "toast_backend_updated": "Backend uppdaterat.",
     "flag_desc_np": "endast chattar utan projekt",
     "flag_desc_p": "filtrera på projektnamn eller ID",
-    "flag_desc_wp": "inkludera projektchattar",
+    "flag_desc_wp": "filtrera efter leverantör (chatgpt, gemini, claude, grok)",
     "flag_desc_a": "målkonto (nyckel eller etikett)",
     "flag_desc_lang": "språkkod (eller auto)",
     "flag_desc_t": "schematyp (once, daily, weekdays, weekly, hourly, cron)",
@@ -219,7 +218,9 @@
     "schedule_label_prompt": "Prompt",
     "schedule_label_last_status": "Senaste status",
     "schedule_close_hint": "Kör `/schedule` igen eller tryck på `Esc` för att stänga.",
-    "toast_schedule_error": "Schemafel: {error}"
+    "toast_schedule_error": "Schemafel: {error}",
+    "model_switched_temporary": "Arbetslägesmodeller är inte tillgängliga i tillfälliga chattar; bytte till {model}.",
+    "model_switched_project_only": "Arbetslägesmodeller är inte tillgängliga i projekt med endast projektminne; bytte till {model}."
   },
   "commands": {
     "help": {
@@ -228,7 +229,7 @@
       "usage": [
         "/help",
         "/help project-list",
-        "/help split"
+        "/help panel-split"
       ]
     },
     "news": {
@@ -238,7 +239,7 @@
       ]
     },
     "version": {
-      "desc": "Show SiopeChat, backend, webai-provider, and runtime versions",
+      "desc": "Visa versioner för SiopeChat, backend, webai-provider och körtidsmiljö",
       "usage": [
         "/version"
       ]
@@ -869,7 +870,7 @@
       ]
     },
     "date-time": {
-      "desc": "Select or set timestamp display format (auto uses OS locale).",
+      "desc": "Välj eller ange tidsstämpelformat (auto använder OS-språkinställning).",
       "args": "[auto|24h|12h|iso|dmy|mdy]",
       "usage": [
         "/date-time",
@@ -879,7 +880,7 @@
       ]
     },
     "backend-autostart": {
-      "desc": "Enable or disable automatic backend daemon start on system boot.",
+      "desc": "Aktivera eller inaktivera automatisk start av backend-daemonen vid uppstart.",
       "args": "[on|off]",
       "usage": [
         "/backend-autostart",
@@ -888,7 +889,7 @@
       ]
     },
     "schedule": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Växla översiktspanelen för scheman.",
       "args": "",
       "usage": [
         "/schedule",
@@ -896,35 +897,35 @@
       ]
     },
     "schedule-list": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Växla översiktspanelen för scheman.",
       "args": "",
       "usage": [
         "/schedule-list"
       ]
     },
     "schedule-add": {
-      "desc": "Create a one-shot or recurring scheduled prompt.",
+      "desc": "Skapa en engångs- eller återkommande schemalagd prompt.",
       "args": "<title> -w:<when> -pr:<prompt> [-t:once|cron] [-a:] [-m:] [-c:] [-ms:skip|run_once]",
       "usage": [
         "/schedule-add \"Morning Summary\" -w:\"0 9 * * *\" -pr:\"Summarize today\""
       ]
     },
     "schedule-edit": {
-      "desc": "Edit an existing schedule by title or ID.",
+      "desc": "Redigera ett befintligt schema efter titel eller ID.",
       "args": "<title> [-w:<when>] [-pr:<prompt>] [-a:] [-m:] [-c:] [-ms:skip|run_once] [-n:on|off]",
       "usage": [
         "/schedule-edit \"Morning Summary\" -w:\"0 10 * * *\""
       ]
     },
     "schedule-delete": {
-      "desc": "Delete a schedule by title or ID.",
+      "desc": "Ta bort ett schema efter titel eller ID.",
       "args": "<title>",
       "usage": [
         "/schedule-delete \"Morning Summary\""
       ]
     },
     "schedule-missed": {
-      "desc": "Set global policy for missed schedules while the daemon was off.",
+      "desc": "Ange global policy för missade scheman när daemonen var avstängd.",
       "args": "[skip|run_once]",
       "usage": [
         "/schedule-missed",
@@ -932,7 +933,5 @@
         "/schedule-missed run_once"
       ]
     }
-  },
-  "model_switched_temporary": "Arbetslägesmodeller är inte tillgängliga i tillfälliga chattar; bytte till {model}.",
-  "model_switched_project_only": "Arbetslägesmodeller är inte tillgängliga i projekt med endast projektminne; bytte till {model}."
+  }
 }

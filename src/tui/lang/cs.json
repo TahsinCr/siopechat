@@ -166,7 +166,6 @@
     "autostart_prompt_question": "Spouštět službu SiopeChat backend automaticky při startu systému?",
     "toast_autostart_enabled": "Automatické spouštění backendu povoleno.",
     "toast_autostart_kept_off": "Automatické spouštění backendu zakázáno.",
-    "toast_schedule_created": "Plán vytvořen: {name}",
     "toast_schedule_updated": "Plán aktualizován: {name}",
     "toast_schedule_deleted": "Plán smazán: {name}",
     "toast_schedule_not_found": "Plán nenalezen: {name}",
@@ -178,7 +177,7 @@
     "toast_backend_updated": "Backend aktualizován.",
     "flag_desc_np": "pouze chaty bez projektu",
     "flag_desc_p": "filtrovat podle názvu nebo ID projektu",
-    "flag_desc_wp": "zahrnout chaty projektů",
+    "flag_desc_wp": "filtrovat podle poskytovatele (chatgpt, gemini, claude, grok)",
     "flag_desc_a": "cílový účet (klíč nebo štítek)",
     "flag_desc_lang": "kód jazyka (nebo auto)",
     "flag_desc_t": "typ plánu (once, daily, weekdays, weekly, hourly, cron)",
@@ -219,7 +218,9 @@
     "schedule_label_prompt": "Prompt",
     "schedule_label_last_status": "Poslední stav",
     "schedule_close_hint": "Zavřete opětovným spuštěním `/schedule` nebo stisknutím `Esc`.",
-    "toast_schedule_error": "Chyba plánovače: {error}"
+    "toast_schedule_error": "Chyba plánovače: {error}",
+    "model_switched_temporary": "Modely pracovního režimu nejsou v dočasných chatech dostupné; přepnuto na {model}.",
+    "model_switched_project_only": "Modely pracovního režimu nejsou v projektech s pamětí pouze pro projekt dostupné; přepnuto na {model}."
   },
   "commands": {
     "help": {
@@ -228,7 +229,7 @@
       "usage": [
         "/help",
         "/help project-list",
-        "/help split"
+        "/help panel-split"
       ]
     },
     "news": {
@@ -238,7 +239,7 @@
       ]
     },
     "version": {
-      "desc": "Show SiopeChat, backend, webai-provider, and runtime versions",
+      "desc": "Zobrazit verze SiopeChat, backendu, webai-provider a běhového prostředí",
       "usage": [
         "/version"
       ]
@@ -869,7 +870,7 @@
       ]
     },
     "date-time": {
-      "desc": "Select or set timestamp display format (auto uses OS locale).",
+      "desc": "Vybrat nebo nastavit formát zobrazení data a času (auto použije nastavení OS).",
       "args": "[auto|24h|12h|iso|dmy|mdy]",
       "usage": [
         "/date-time",
@@ -879,7 +880,7 @@
       ]
     },
     "backend-autostart": {
-      "desc": "Enable or disable automatic backend daemon start on system boot.",
+      "desc": "Povolit nebo zakázat automatické spouštění daemonu backendu při startu systému.",
       "args": "[on|off]",
       "usage": [
         "/backend-autostart",
@@ -888,7 +889,7 @@
       ]
     },
     "schedule": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Přepnout panel přehledu plánů.",
       "args": "",
       "usage": [
         "/schedule",
@@ -896,35 +897,35 @@
       ]
     },
     "schedule-list": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Přepnout panel přehledu plánů.",
       "args": "",
       "usage": [
         "/schedule-list"
       ]
     },
     "schedule-add": {
-      "desc": "Create a one-shot or recurring scheduled prompt.",
+      "desc": "Vytvořit jednorázový nebo opakovaný naplánovaný prompt.",
       "args": "<title> -w:<when> -pr:<prompt> [-t:once|cron] [-a:] [-m:] [-c:] [-ms:skip|run_once]",
       "usage": [
         "/schedule-add \"Morning Summary\" -w:\"0 9 * * *\" -pr:\"Summarize today\""
       ]
     },
     "schedule-edit": {
-      "desc": "Edit an existing schedule by title or ID.",
+      "desc": "Upravit existující plán podle názvu nebo ID.",
       "args": "<title> [-w:<when>] [-pr:<prompt>] [-a:] [-m:] [-c:] [-ms:skip|run_once] [-n:on|off]",
       "usage": [
         "/schedule-edit \"Morning Summary\" -w:\"0 10 * * *\""
       ]
     },
     "schedule-delete": {
-      "desc": "Delete a schedule by title or ID.",
+      "desc": "Smazat plán podle názvu nebo ID.",
       "args": "<title>",
       "usage": [
         "/schedule-delete \"Morning Summary\""
       ]
     },
     "schedule-missed": {
-      "desc": "Set global policy for missed schedules while the daemon was off.",
+      "desc": "Nastavit globální pravidlo pro zmeškané plány, když byl daemon vypnutý.",
       "args": "[skip|run_once]",
       "usage": [
         "/schedule-missed",
@@ -932,7 +933,5 @@
         "/schedule-missed run_once"
       ]
     }
-  },
-  "model_switched_temporary": "Modely pracovního režimu nejsou v dočasných chatech dostupné; přepnuto na {model}.",
-  "model_switched_project_only": "Modely pracovního režimu nejsou v projektech s pamětí pouze pro projekt dostupné; přepnuto na {model}."
+  }
 }

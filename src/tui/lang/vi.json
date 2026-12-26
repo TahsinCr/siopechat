@@ -166,7 +166,6 @@
     "autostart_prompt_question": "Tự động khởi động dịch vụ nền SiopeChat backend khi bật máy?",
     "toast_autostart_enabled": "Đã bật tự động khởi động backend.",
     "toast_autostart_kept_off": "Đã tắt tự động khởi động backend.",
-    "toast_schedule_created": "Đã tạo lịch trình: {name}",
     "toast_schedule_updated": "Đã cập nhật lịch trình: {name}",
     "toast_schedule_deleted": "Đã xóa lịch trình: {name}",
     "toast_schedule_not_found": "Không tìm thấy lịch trình: {name}",
@@ -178,7 +177,7 @@
     "toast_backend_updated": "Đã cập nhật backend.",
     "flag_desc_np": "chỉ trò chuyện không thuộc dự án",
     "flag_desc_p": "lọc theo tên hoặc ID dự án",
-    "flag_desc_wp": "bao gồm trò chuyện trong dự án",
+    "flag_desc_wp": "lọc theo nhà cung cấp (chatgpt, gemini, claude, grok)",
     "flag_desc_a": "tài khoản đích (khóa hoặc nhãn)",
     "flag_desc_lang": "mã ngôn ngữ (hoặc auto)",
     "flag_desc_t": "loại lịch trình (once, daily, weekdays, weekly, hourly, cron)",
@@ -219,7 +218,9 @@
     "schedule_label_prompt": "Lời nhắc",
     "schedule_label_last_status": "Trạng thái gần nhất",
     "schedule_close_hint": "Chạy lại `/schedule` hoặc nhấn `Esc` để đóng.",
-    "toast_schedule_error": "Lỗi lịch trình: {error}"
+    "toast_schedule_error": "Lỗi lịch trình: {error}",
+    "model_switched_temporary": "Mô hình chế độ làm việc không khả dụng trong cuộc trò chuyện tạm thời; đã chuyển sang {model}.",
+    "model_switched_project_only": "Mô hình chế độ làm việc không khả dụng trong dự án chỉ dùng bộ nhớ dự án; đã chuyển sang {model}."
   },
   "commands": {
     "help": {
@@ -228,7 +229,7 @@
       "usage": [
         "/help",
         "/help project-list",
-        "/help split"
+        "/help panel-split"
       ]
     },
     "news": {
@@ -238,7 +239,7 @@
       ]
     },
     "version": {
-      "desc": "Show SiopeChat, backend, webai-provider, and runtime versions",
+      "desc": "Hiển thị phiên bản SiopeChat, backend, webai-provider và môi trường chạy",
       "usage": [
         "/version"
       ]
@@ -869,7 +870,7 @@
       ]
     },
     "date-time": {
-      "desc": "Select or set timestamp display format (auto uses OS locale).",
+      "desc": "Chọn hoặc đặt định dạng hiển thị ngày/giờ (auto dùng ngôn ngữ hệ điều hành).",
       "args": "[auto|24h|12h|iso|dmy|mdy]",
       "usage": [
         "/date-time",
@@ -879,7 +880,7 @@
       ]
     },
     "backend-autostart": {
-      "desc": "Enable or disable automatic backend daemon start on system boot.",
+      "desc": "Bật hoặc tắt tự động khởi chạy daemon backend khi khởi động hệ thống.",
       "args": "[on|off]",
       "usage": [
         "/backend-autostart",
@@ -888,7 +889,7 @@
       ]
     },
     "schedule": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Bật hoặc tắt bảng tổng quan lịch trình.",
       "args": "",
       "usage": [
         "/schedule",
@@ -896,35 +897,35 @@
       ]
     },
     "schedule-list": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Bật hoặc tắt bảng tổng quan lịch trình.",
       "args": "",
       "usage": [
         "/schedule-list"
       ]
     },
     "schedule-add": {
-      "desc": "Create a one-shot or recurring scheduled prompt.",
+      "desc": "Tạo prompt đặt lịch chạy một lần hoặc định kỳ.",
       "args": "<title> -w:<when> -pr:<prompt> [-t:once|cron] [-a:] [-m:] [-c:] [-ms:skip|run_once]",
       "usage": [
         "/schedule-add \"Morning Summary\" -w:\"0 9 * * *\" -pr:\"Summarize today\""
       ]
     },
     "schedule-edit": {
-      "desc": "Edit an existing schedule by title or ID.",
+      "desc": "Chỉnh sửa lịch trình hiện có theo tiêu đề hoặc ID.",
       "args": "<title> [-w:<when>] [-pr:<prompt>] [-a:] [-m:] [-c:] [-ms:skip|run_once] [-n:on|off]",
       "usage": [
         "/schedule-edit \"Morning Summary\" -w:\"0 10 * * *\""
       ]
     },
     "schedule-delete": {
-      "desc": "Delete a schedule by title or ID.",
+      "desc": "Xóa lịch trình theo tiêu đề hoặc ID.",
       "args": "<title>",
       "usage": [
         "/schedule-delete \"Morning Summary\""
       ]
     },
     "schedule-missed": {
-      "desc": "Set global policy for missed schedules while the daemon was off.",
+      "desc": "Đặt chính sách chung cho các lịch bị bỏ lỡ khi daemon tắt.",
       "args": "[skip|run_once]",
       "usage": [
         "/schedule-missed",
@@ -932,7 +933,5 @@
         "/schedule-missed run_once"
       ]
     }
-  },
-  "model_switched_temporary": "Mô hình chế độ làm việc không khả dụng trong cuộc trò chuyện tạm thời; đã chuyển sang {model}.",
-  "model_switched_project_only": "Mô hình chế độ làm việc không khả dụng trong dự án chỉ dùng bộ nhớ dự án; đã chuyển sang {model}."
+  }
 }

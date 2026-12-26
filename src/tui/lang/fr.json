@@ -166,7 +166,6 @@
     "autostart_prompt_question": "Démarrer automatiquement le service backend SiopeChat au démarrage du système ?",
     "toast_autostart_enabled": "Démarrage automatique du backend activé.",
     "toast_autostart_kept_off": "Démarrage automatique du backend désactivé.",
-    "toast_schedule_created": "Planification créée : {name}",
     "toast_schedule_updated": "Planification mise à jour : {name}",
     "toast_schedule_deleted": "Planification supprimée : {name}",
     "toast_schedule_not_found": "Planification introuvable : {name}",
@@ -178,7 +177,7 @@
     "toast_backend_updated": "Backend mis à jour.",
     "flag_desc_np": "uniquement les discussions sans projet",
     "flag_desc_p": "filtrer par nom ou ID de projet",
-    "flag_desc_wp": "inclure les discussions de projet",
+    "flag_desc_wp": "filtrer par fournisseur (chatgpt, gemini, claude, grok)",
     "flag_desc_a": "compte cible (clé ou libellé)",
     "flag_desc_lang": "code de langue (ou auto)",
     "flag_desc_t": "type de planification (once, daily, weekdays, weekly, hourly, cron)",
@@ -219,7 +218,9 @@
     "schedule_label_prompt": "Prompt",
     "schedule_label_last_status": "Dernier statut",
     "schedule_close_hint": "Relancez `/schedule` ou appuyez sur `Esc` pour fermer.",
-    "toast_schedule_error": "Erreur de planification : {error}"
+    "toast_schedule_error": "Erreur de planification : {error}",
+    "model_switched_temporary": "Les modèles mode travail ne sont pas disponibles dans les discussions temporaires ; basculé vers {model}.",
+    "model_switched_project_only": "Les modèles mode travail ne sont pas disponibles dans les projets à mémoire dédiée ; basculé vers {model}."
   },
   "commands": {
     "help": {
@@ -238,7 +239,7 @@
       ]
     },
     "version": {
-      "desc": "Show SiopeChat, backend, webai-provider, and runtime versions",
+      "desc": "Afficher les versions de SiopeChat, du backend, de webai-provider et de l'environnement",
       "usage": [
         "/version"
       ]
@@ -869,7 +870,7 @@
       ]
     },
     "date-time": {
-      "desc": "Select or set timestamp display format (auto uses OS locale).",
+      "desc": "Choisir ou définir le format d'affichage date/heure (auto utilise la locale du système).",
       "args": "[auto|24h|12h|iso|dmy|mdy]",
       "usage": [
         "/date-time",
@@ -879,7 +880,7 @@
       ]
     },
     "backend-autostart": {
-      "desc": "Enable or disable automatic backend daemon start on system boot.",
+      "desc": "Activer ou désactiver le démarrage automatique du daemon backend au démarrage.",
       "args": "[on|off]",
       "usage": [
         "/backend-autostart",
@@ -888,7 +889,7 @@
       ]
     },
     "schedule": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Afficher ou masquer le panneau des planifications.",
       "args": "",
       "usage": [
         "/schedule",
@@ -896,35 +897,35 @@
       ]
     },
     "schedule-list": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Afficher ou masquer le panneau des planifications.",
       "args": "",
       "usage": [
         "/schedule-list"
       ]
     },
     "schedule-add": {
-      "desc": "Create a one-shot or recurring scheduled prompt.",
+      "desc": "Créer un prompt planifié ponctuel ou récurrent.",
       "args": "<title> -w:<when> -pr:<prompt> [-t:once|cron] [-a:] [-m:] [-c:] [-ms:skip|run_once]",
       "usage": [
         "/schedule-add \"Morning Summary\" -w:\"0 9 * * *\" -pr:\"Summarize today\""
       ]
     },
     "schedule-edit": {
-      "desc": "Edit an existing schedule by title or ID.",
+      "desc": "Modifier une planification existante par titre ou ID.",
       "args": "<title> [-w:<when>] [-pr:<prompt>] [-a:] [-m:] [-c:] [-ms:skip|run_once] [-n:on|off]",
       "usage": [
         "/schedule-edit \"Morning Summary\" -w:\"0 10 * * *\""
       ]
     },
     "schedule-delete": {
-      "desc": "Delete a schedule by title or ID.",
+      "desc": "Supprimer une planification par titre ou ID.",
       "args": "<title>",
       "usage": [
         "/schedule-delete \"Morning Summary\""
       ]
     },
     "schedule-missed": {
-      "desc": "Set global policy for missed schedules while the daemon was off.",
+      "desc": "Définir la règle globale pour les planifications manquées lorsque le daemon était arrêté.",
       "args": "[skip|run_once]",
       "usage": [
         "/schedule-missed",
@@ -932,7 +933,5 @@
         "/schedule-missed run_once"
       ]
     }
-  },
-  "model_switched_temporary": "Les modèles mode travail ne sont pas disponibles dans les discussions temporaires ; basculé vers {model}.",
-  "model_switched_project_only": "Les modèles mode travail ne sont pas disponibles dans les projets à mémoire dédiée ; basculé vers {model}."
+  }
 }

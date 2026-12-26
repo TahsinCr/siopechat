@@ -166,7 +166,6 @@
     "autostart_prompt_question": "SiopeChat backend hyzmaty ulgam açylanda awtomatik başlasynmy?",
     "toast_autostart_enabled": "Backend awtomatik başlatma işjeňleşdirildi.",
     "toast_autostart_kept_off": "Backend awtomatik başlatma öçürildi.",
-    "toast_schedule_created": "Meýilnama döredildi: {name}",
     "toast_schedule_updated": "Meýilnama täzelendi: {name}",
     "toast_schedule_deleted": "Meýilnama pozuldy: {name}",
     "toast_schedule_not_found": "Meýilnama tapylmady: {name}",
@@ -178,7 +177,7 @@
     "toast_backend_updated": "Backend täzelendi.",
     "flag_desc_np": "diňe taslamasyz söhbetler",
     "flag_desc_p": "taslama ady ýa-da ID boýunça süz",
-    "flag_desc_wp": "taslama söhbetlerini goş",
+    "flag_desc_wp": "üpjün edijä görä süz (chatgpt, gemini, claude, grok)",
     "flag_desc_a": "nyşana hasap (açar ýa-da bellik)",
     "flag_desc_lang": "dil kody (ýa-da auto)",
     "flag_desc_t": "meýilnama görnüşi (once, daily, weekdays, weekly, hourly, cron)",
@@ -219,7 +218,9 @@
     "schedule_label_prompt": "Prompt",
     "schedule_label_last_status": "Soňky ýagdaý",
     "schedule_close_hint": "Ýapmak üçin `/schedule` ýene işlediň ýa-da `Esc` basyň.",
-    "toast_schedule_error": "Meýilnama ýalňyşlygy: {error}"
+    "toast_schedule_error": "Meýilnama ýalňyşlygy: {error}",
+    "model_switched_temporary": "Iş režimi modelleri wagtlaýyn söhbetlerde elýeterli däl; {model} modeline geçildi.",
+    "model_switched_project_only": "Iş režimi modelleri diňe taslama ýatly taslamalarda elýeterli däl; {model} modeline geçildi."
   },
   "commands": {
     "help": {
@@ -228,7 +229,7 @@
       "usage": [
         "/help",
         "/help project-list",
-        "/help split"
+        "/help panel-split"
       ]
     },
     "news": {
@@ -238,7 +239,7 @@
       ]
     },
     "version": {
-      "desc": "Show SiopeChat, backend, webai-provider, and runtime versions",
+      "desc": "SiopeChat, backend, webai-provider we iş gurşawy wersiýalaryny görkez",
       "usage": [
         "/version"
       ]
@@ -869,7 +870,7 @@
       ]
     },
     "date-time": {
-      "desc": "Select or set timestamp display format (auto uses OS locale).",
+      "desc": "Sene/wagt görkeziş formatyny saýla ýa-da belle (auto ulgam dilini ulanýar).",
       "args": "[auto|24h|12h|iso|dmy|mdy]",
       "usage": [
         "/date-time",
@@ -879,7 +880,7 @@
       ]
     },
     "backend-autostart": {
-      "desc": "Enable or disable automatic backend daemon start on system boot.",
+      "desc": "Ulgam açylanda backend daemon-yň awtomatik başlamagyny aç ýa-da öçür.",
       "args": "[on|off]",
       "usage": [
         "/backend-autostart",
@@ -888,7 +889,7 @@
       ]
     },
     "schedule": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Meýilnamalar syn panelini aç/ýap.",
       "args": "",
       "usage": [
         "/schedule",
@@ -896,35 +897,35 @@
       ]
     },
     "schedule-list": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Meýilnamalar syn panelini aç/ýap.",
       "args": "",
       "usage": [
         "/schedule-list"
       ]
     },
     "schedule-add": {
-      "desc": "Create a one-shot or recurring scheduled prompt.",
+      "desc": "Bir gezeklik ýa-da gaýtalanýan meýilleşdirilen sorag döret.",
       "args": "<title> -w:<when> -pr:<prompt> [-t:once|cron] [-a:] [-m:] [-c:] [-ms:skip|run_once]",
       "usage": [
         "/schedule-add \"Morning Summary\" -w:\"0 9 * * *\" -pr:\"Summarize today\""
       ]
     },
     "schedule-edit": {
-      "desc": "Edit an existing schedule by title or ID.",
+      "desc": "Bar bolan meýilnamany ady ýa-da ID boýunça redaktirle.",
       "args": "<title> [-w:<when>] [-pr:<prompt>] [-a:] [-m:] [-c:] [-ms:skip|run_once] [-n:on|off]",
       "usage": [
         "/schedule-edit \"Morning Summary\" -w:\"0 10 * * *\""
       ]
     },
     "schedule-delete": {
-      "desc": "Delete a schedule by title or ID.",
+      "desc": "Meýilnamany ady ýa-da ID boýunça poz.",
       "args": "<title>",
       "usage": [
         "/schedule-delete \"Morning Summary\""
       ]
     },
     "schedule-missed": {
-      "desc": "Set global policy for missed schedules while the daemon was off.",
+      "desc": "Daemon öçük wagty sypdyrylan meýilnamalar üçin umumy düzgüni belle.",
       "args": "[skip|run_once]",
       "usage": [
         "/schedule-missed",
@@ -932,7 +933,5 @@
         "/schedule-missed run_once"
       ]
     }
-  },
-  "model_switched_temporary": "Iş režimi modelleri wagtlaýyn söhbetlerde elýeterli däl; {model} modeline geçildi.",
-  "model_switched_project_only": "Iş režimi modelleri diňe taslama ýatly taslamalarda elýeterli däl; {model} modeline geçildi."
+  }
 }

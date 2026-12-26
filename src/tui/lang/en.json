@@ -166,7 +166,6 @@
     "autostart_prompt_question": "Start SiopeChat backend service automatically on system boot?",
     "toast_autostart_enabled": "Backend autostart enabled.",
     "toast_autostart_kept_off": "Backend autostart disabled.",
-    "toast_schedule_created": "Schedule created: {name}",
     "toast_schedule_updated": "Schedule updated: {name}",
     "toast_schedule_deleted": "Schedule deleted: {name}",
     "toast_schedule_not_found": "Schedule not found: {name}",
@@ -178,7 +177,7 @@
     "toast_backend_updated": "Backend updated.",
     "flag_desc_np": "only chats without a project",
     "flag_desc_p": "filter by project name or ID",
-    "flag_desc_wp": "include project chats",
+    "flag_desc_wp": "filter by provider (chatgpt, gemini, claude, grok)",
     "flag_desc_a": "target account (key or label)",
     "flag_desc_lang": "language code (or auto)",
     "flag_desc_t": "schedule type (once, daily, weekdays, weekly, hourly, cron)",
@@ -219,7 +218,9 @@
     "schedule_label_prompt": "Prompt",
     "schedule_label_last_status": "Last status",
     "schedule_close_hint": "Run `/schedule` again or press `Esc` to close.",
-    "toast_schedule_error": "Schedule error: {error}"
+    "toast_schedule_error": "Schedule error: {error}",
+    "model_switched_temporary": "Work-mode models are unavailable in temporary chats; switched to {model}.",
+    "model_switched_project_only": "Work-mode models are unavailable in project-only memory projects; switched to {model}."
   },
   "commands": {
     "help": {
@@ -228,7 +229,7 @@
       "usage": [
         "/help",
         "/help project-list",
-        "/help split"
+        "/help panel-split"
       ]
     },
     "news": {
@@ -934,7 +935,5 @@
         "/schedule-missed run_once"
       ]
     }
-  },
-  "model_switched_temporary": "Work-mode models are unavailable in temporary chats; switched to {model}.",
-  "model_switched_project_only": "Work-mode models are unavailable in project-only memory projects; switched to {model}."
+  }
 }

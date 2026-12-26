@@ -166,7 +166,6 @@
     "autostart_prompt_question": "Käynnistetäänkö SiopeChat-taustapalvelu automaattisesti järjestelmän käynnistyessä?",
     "toast_autostart_enabled": "Taustapalvelun automaattikäynnistys käytössä.",
     "toast_autostart_kept_off": "Taustapalvelun automaattikäynnistys pois käytöstä.",
-    "toast_schedule_created": "Ajastus luotu: {name}",
     "toast_schedule_updated": "Ajastus päivitetty: {name}",
     "toast_schedule_deleted": "Ajastus poistettu: {name}",
     "toast_schedule_not_found": "Ajastusta ei löytynyt: {name}",
@@ -178,7 +177,7 @@
     "toast_backend_updated": "Backend päivitetty.",
     "flag_desc_np": "vain keskustelut ilman projektia",
     "flag_desc_p": "suodata projektin nimellä tai tunnuksella",
-    "flag_desc_wp": "sisällytä projektikeskustelut",
+    "flag_desc_wp": "suodata palveluntarjoajan mukaan (chatgpt, gemini, claude, grok)",
     "flag_desc_a": "kohdetili (avain tai nimi)",
     "flag_desc_lang": "kielikoodi (tai auto)",
     "flag_desc_t": "ajastustyyppi (once, daily, weekdays, weekly, hourly, cron)",
@@ -219,7 +218,9 @@
     "schedule_label_prompt": "Kehote",
     "schedule_label_last_status": "Viimeisin tila",
     "schedule_close_hint": "Sulje suorittamalla `/schedule` uudelleen tai painamalla `Esc`.",
-    "toast_schedule_error": "Ajastusvirhe: {error}"
+    "toast_schedule_error": "Ajastusvirhe: {error}",
+    "model_switched_temporary": "Työtilan mallit eivät ole käytettävissä väliaikaisissa keskusteluissa; vaihdettu malliin {model}.",
+    "model_switched_project_only": "Työtilan mallit eivät ole käytettävissä vain projektikohtaista muistia käyttävissä projekteissa; vaihdettu malliin {model}."
   },
   "commands": {
     "help": {
@@ -228,7 +229,7 @@
       "usage": [
         "/help",
         "/help project-list",
-        "/help split"
+        "/help panel-split"
       ]
     },
     "news": {
@@ -238,7 +239,7 @@
       ]
     },
     "version": {
-      "desc": "Show SiopeChat, backend, webai-provider, and runtime versions",
+      "desc": "Näytä SiopeChatin, taustapalvelun, webai-providerin ja ajonaikaiset versiot",
       "usage": [
         "/version"
       ]
@@ -869,7 +870,7 @@
       ]
     },
     "date-time": {
-      "desc": "Select or set timestamp display format (auto uses OS locale).",
+      "desc": "Valitse tai aseta aikaleiman muoto (auto käyttää käyttöjärjestelmän kieltä).",
       "args": "[auto|24h|12h|iso|dmy|mdy]",
       "usage": [
         "/date-time",
@@ -879,7 +880,7 @@
       ]
     },
     "backend-autostart": {
-      "desc": "Enable or disable automatic backend daemon start on system boot.",
+      "desc": "Ota käyttöön tai poista käytöstä taustapalvelun automaattinen käynnistys.",
       "args": "[on|off]",
       "usage": [
         "/backend-autostart",
@@ -888,7 +889,7 @@
       ]
     },
     "schedule": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Avaa tai sulje ajastusten yhteenvetopaneeli.",
       "args": "",
       "usage": [
         "/schedule",
@@ -896,35 +897,35 @@
       ]
     },
     "schedule-list": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Avaa tai sulje ajastusten yhteenvetopaneeli.",
       "args": "",
       "usage": [
         "/schedule-list"
       ]
     },
     "schedule-add": {
-      "desc": "Create a one-shot or recurring scheduled prompt.",
+      "desc": "Luo kertaluonteinen tai toistuva ajastettu kehote.",
       "args": "<title> -w:<when> -pr:<prompt> [-t:once|cron] [-a:] [-m:] [-c:] [-ms:skip|run_once]",
       "usage": [
         "/schedule-add \"Morning Summary\" -w:\"0 9 * * *\" -pr:\"Summarize today\""
       ]
     },
     "schedule-edit": {
-      "desc": "Edit an existing schedule by title or ID.",
+      "desc": "Muokkaa olemassa olevaa ajastusta otsikon tai tunnisteen perusteella.",
       "args": "<title> [-w:<when>] [-pr:<prompt>] [-a:] [-m:] [-c:] [-ms:skip|run_once] [-n:on|off]",
       "usage": [
         "/schedule-edit \"Morning Summary\" -w:\"0 10 * * *\""
       ]
     },
     "schedule-delete": {
-      "desc": "Delete a schedule by title or ID.",
+      "desc": "Poista ajastus otsikon tai tunnisteen perusteella.",
       "args": "<title>",
       "usage": [
         "/schedule-delete \"Morning Summary\""
       ]
     },
     "schedule-missed": {
-      "desc": "Set global policy for missed schedules while the daemon was off.",
+      "desc": "Aseta yleinen käytäntö väliin jääneille ajastuksille daemonin ollessa pois päältä.",
       "args": "[skip|run_once]",
       "usage": [
         "/schedule-missed",
@@ -932,7 +933,5 @@
         "/schedule-missed run_once"
       ]
     }
-  },
-  "model_switched_temporary": "Työtilan mallit eivät ole käytettävissä väliaikaisissa keskusteluissa; vaihdettu malliin {model}.",
-  "model_switched_project_only": "Työtilan mallit eivät ole käytettävissä vain projektikohtaista muistia käyttävissä projekteissa; vaihdettu malliin {model}."
+  }
 }

@@ -166,7 +166,6 @@
     "autostart_prompt_question": "Iniciar o serviço backend do SiopeChat automaticamente ao iniciar o sistema?",
     "toast_autostart_enabled": "Inicialização automática do backend ativada.",
     "toast_autostart_kept_off": "Inicialização automática do backend desativada.",
-    "toast_schedule_created": "Agendamento criado: {name}",
     "toast_schedule_updated": "Agendamento atualizado: {name}",
     "toast_schedule_deleted": "Agendamento excluído: {name}",
     "toast_schedule_not_found": "Agendamento não encontrado: {name}",
@@ -178,7 +177,7 @@
     "toast_backend_updated": "Backend atualizado.",
     "flag_desc_np": "apenas conversas sem projeto",
     "flag_desc_p": "filtrar por nome ou ID do projeto",
-    "flag_desc_wp": "incluir conversas de projetos",
+    "flag_desc_wp": "filtrar por provedor (chatgpt, gemini, claude, grok)",
     "flag_desc_a": "conta de destino (chave ou rótulo)",
     "flag_desc_lang": "código do idioma (ou auto)",
     "flag_desc_t": "tipo de agendamento (once, daily, weekdays, weekly, hourly, cron)",
@@ -219,7 +218,9 @@
     "schedule_label_prompt": "Prompt",
     "schedule_label_last_status": "Último status",
     "schedule_close_hint": "Execute `/schedule` novamente ou pressione `Esc` para fechar.",
-    "toast_schedule_error": "Erro de agendamento: {error}"
+    "toast_schedule_error": "Erro de agendamento: {error}",
+    "model_switched_temporary": "Modelos em modo trabalho não estão disponíveis em chats temporários; alterado para {model}.",
+    "model_switched_project_only": "Modelos em modo trabalho não estão disponíveis em projetos com memória apenas do projeto; alterado para {model}."
   },
   "commands": {
     "help": {
@@ -238,7 +239,7 @@
       ]
     },
     "version": {
-      "desc": "Show SiopeChat, backend, webai-provider, and runtime versions",
+      "desc": "Mostrar versões do SiopeChat, backend, webai-provider e runtime",
       "usage": [
         "/version"
       ]
@@ -869,7 +870,7 @@
       ]
     },
     "date-time": {
-      "desc": "Select or set timestamp display format (auto uses OS locale).",
+      "desc": "Selecionar ou definir o formato de data/hora (auto usa a localidade do sistema).",
       "args": "[auto|24h|12h|iso|dmy|mdy]",
       "usage": [
         "/date-time",
@@ -879,7 +880,7 @@
       ]
     },
     "backend-autostart": {
-      "desc": "Enable or disable automatic backend daemon start on system boot.",
+      "desc": "Ativar ou desativar a inicialização automática do daemon backend com o sistema.",
       "args": "[on|off]",
       "usage": [
         "/backend-autostart",
@@ -888,7 +889,7 @@
       ]
     },
     "schedule": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Alternar o painel de visão geral de agendamentos.",
       "args": "",
       "usage": [
         "/schedule",
@@ -896,35 +897,35 @@
       ]
     },
     "schedule-list": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Alternar o painel de visão geral de agendamentos.",
       "args": "",
       "usage": [
         "/schedule-list"
       ]
     },
     "schedule-add": {
-      "desc": "Create a one-shot or recurring scheduled prompt.",
+      "desc": "Criar um prompt agendado único ou recorrente.",
       "args": "<title> -w:<when> -pr:<prompt> [-t:once|cron] [-a:] [-m:] [-c:] [-ms:skip|run_once]",
       "usage": [
         "/schedule-add \"Morning Summary\" -w:\"0 9 * * *\" -pr:\"Summarize today\""
       ]
     },
     "schedule-edit": {
-      "desc": "Edit an existing schedule by title or ID.",
+      "desc": "Editar um agendamento existente por título ou ID.",
       "args": "<title> [-w:<when>] [-pr:<prompt>] [-a:] [-m:] [-c:] [-ms:skip|run_once] [-n:on|off]",
       "usage": [
         "/schedule-edit \"Morning Summary\" -w:\"0 10 * * *\""
       ]
     },
     "schedule-delete": {
-      "desc": "Delete a schedule by title or ID.",
+      "desc": "Excluir um agendamento por título ou ID.",
       "args": "<title>",
       "usage": [
         "/schedule-delete \"Morning Summary\""
       ]
     },
     "schedule-missed": {
-      "desc": "Set global policy for missed schedules while the daemon was off.",
+      "desc": "Definir a política global para agendamentos perdidos enquanto o daemon estava desligado.",
       "args": "[skip|run_once]",
       "usage": [
         "/schedule-missed",
@@ -932,7 +933,5 @@
         "/schedule-missed run_once"
       ]
     }
-  },
-  "model_switched_temporary": "Modelos em modo trabalho não estão disponíveis em chats temporários; alterado para {model}.",
-  "model_switched_project_only": "Modelos em modo trabalho não estão disponíveis em projetos com memória apenas do projeto; alterado para {model}."
+  }
 }

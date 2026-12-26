@@ -52,21 +52,41 @@ class CompletionCache:
     _tags: tuple[float, tuple[Any, ...]] | None = None
     _downloads: tuple[float, tuple[Any, ...]] | None = None
     _browser_profiles: tuple[BrowserProfileInfo, ...] | None = None
+    _all_chats_cache: dict[tuple[str | None, int], tuple[Any, ...]] = field(default_factory=dict)
+    _all_projects_cache: dict[str | None, tuple[Any, ...]] = field(default_factory=dict)
+    _project_chats_cache: dict[tuple[str, str], tuple[Any, ...]] = field(default_factory=dict)
+    _ranked_models_cache: dict[tuple[str, bool, bool], tuple[tuple[int, int, int, int, int, Any], ...]] = field(
+        default_factory=dict
+    )
 
     def _fresh(self, ts: float) -> bool:
         return (time.monotonic() - ts) < self.ttl
 
     def set_accounts(self, accounts: tuple[Any, ...] | list[Any]) -> None:
         self._accounts = tuple(accounts)
+        self._all_chats_cache.clear()
+        self._all_projects_cache.clear()
 
     def set_models(self, account_key: str, models: tuple[Any, ...] | list[Any]) -> None:
         self._models[account_key] = _normalize_gemini_models(models)
+        self._drop_ranked_models(account_key)
 
     def set_projects(self, account_key: str, projects: tuple[Any, ...] | list[Any]) -> None:
         self._projects[account_key] = tuple(projects)
+        self._all_projects_cache.clear()
 
     def set_chats(self, account_key: str, chats: tuple[Any, ...] | list[Any]) -> None:
         self._chats[account_key] = tuple(chats)
+        self._all_chats_cache.clear()
+        self._drop_project_chats(account_key)
+
+    def _drop_ranked_models(self, account_key: str) -> None:
+        for k in [k for k in self._ranked_models_cache if k[0] == account_key]:
+            del self._ranked_models_cache[k]
+
+    def _drop_project_chats(self, account_key: str) -> None:
+        for k in [k for k in self._project_chats_cache if k[0] == account_key]:
+            del self._project_chats_cache[k]
 
     def get_models_cached(self, account_key: str) -> tuple[Any, ...] | None:
         return self._models.get(account_key)
@@ -86,16 +106,26 @@ class CompletionCache:
             self._projects.clear()
             self._tags = None
             self._downloads = None
+            self._all_chats_cache.clear()
+            self._all_projects_cache.clear()
+            self._project_chats_cache.clear()
+            self._ranked_models_cache.clear()
             return
         for scope in scopes:
             if scope == "accounts":
                 self._accounts = None
+                self._all_chats_cache.clear()
+                self._all_projects_cache.clear()
             elif scope == "models":
                 self._models.clear()
+                self._ranked_models_cache.clear()
             elif scope == "chats":
                 self._chats.clear()
+                self._all_chats_cache.clear()
+                self._project_chats_cache.clear()
             elif scope == "projects":
                 self._projects.clear()
+                self._all_projects_cache.clear()
             elif scope == "tags":
                 self._tags = None
             elif scope == "downloads":
@@ -106,6 +136,8 @@ class CompletionCache:
             return self._accounts
         accs = tuple(await backend.accounts.list())
         self._accounts = accs
+        self._all_chats_cache.clear()
+        self._all_projects_cache.clear()
         return accs
 
     async def get_models(
@@ -123,9 +155,41 @@ class CompletionCache:
             )
             if models:
                 self._models[account_key] = models
+                self._drop_ranked_models(account_key)
             return models
         except Exception:
             return ()
+
+    def get_ranked_models(
+        self,
+        account_key: str,
+        models: tuple[Any, ...],
+        *,
+        temporary: bool = False,
+        project_only: bool = False,
+    ) -> tuple[tuple[int, int, int, int, int, Any], ...]:
+        """Return cached grouped+ranked model entries for `(account_key, temporary, project_only)`."""
+        if not models:
+            return ()
+        cache_key = (account_key, temporary, project_only)
+        if self._models.get(account_key) is models:
+            cached = self._ranked_models_cache.get(cache_key)
+            if cached is not None:
+                return cached
+        filtered = (
+            tuple(
+                m
+                for m in models
+                if (not temporary or getattr(m, "supports_temporary", True))
+                and (not project_only or getattr(m, "supports_project_only", True))
+            )
+            if (temporary or project_only)
+            else models
+        )
+        entries = _rank_models_entries(filtered)
+        if self._models.get(account_key) is models:
+            self._ranked_models_cache[cache_key] = entries
+        return entries
 
     async def get_chats(
         self, backend: Any, account_key: str, *, limit: int = 5000, prefer_cache: bool = True
@@ -139,6 +203,8 @@ class CompletionCache:
             page = await backend.chats.list(account_key, limit=max(5000, limit))
             items = tuple(page.items)
             self._chats[account_key] = items
+            self._all_chats_cache.clear()
+            self._drop_project_chats(account_key)
             return items[:limit]
         except Exception:
             return cached[:limit] if cached is not None else ()
@@ -152,6 +218,7 @@ class CompletionCache:
         try:
             items = tuple(await backend.projects.list(account_key, sync=False))
             self._projects[account_key] = items
+            self._all_projects_cache.clear()
             return items
         except Exception:
             return cached if cached is not None else ()
@@ -159,8 +226,16 @@ class CompletionCache:
     async def get_project_chats(
         self, backend: Any, account_key: str, project_id: str
     ) -> tuple[Any, ...]:
+        ckey = (account_key, project_id)
+        if account_key in self._chats:
+            cached = self._project_chats_cache.get(ckey)
+            if cached is not None:
+                return cached
         chats = await self.get_chats(backend, account_key, limit=5000, prefer_cache=True)
-        return tuple(c for c in chats if c.project_id == project_id)
+        res = tuple(c for c in chats if c.project_id == project_id)
+        if account_key in self._chats:
+            self._project_chats_cache[ckey] = res
+        return res
 
     async def _ordered_enabled_account_keys(
         self, backend: Any, prefer_account: str | None = None
@@ -177,11 +252,21 @@ class CompletionCache:
     async def get_all_projects(
         self, backend: Any, *, prefer_account: str | None = None
     ) -> tuple[Any, ...]:
+        if self._accounts is not None:
+            cached = self._all_projects_cache.get(prefer_account)
+            if cached is not None:
+                return cached
         keys = await self._ordered_enabled_account_keys(backend, prefer_account)
         if not keys:
             return ()
-        groups = await asyncio.gather(*(self.get_projects(backend, k) for k in keys))
-        return tuple(p for sub in groups for p in sub)
+        if all(k in self._projects for k in keys):
+            res = tuple(p for k in keys for p in self._projects[k])
+        else:
+            groups = await asyncio.gather(*(self.get_projects(backend, k) for k in keys))
+            res = tuple(p for sub in groups for p in sub)
+        if self._accounts is not None and all(k in self._projects for k in keys):
+            self._all_projects_cache[prefer_account] = res
+        return res
 
     async def get_all_chats(
         self,
@@ -190,15 +275,26 @@ class CompletionCache:
         limit_per_account: int = 5000,
         prefer_account: str | None = None,
     ) -> tuple[Any, ...]:
+        ckey = (prefer_account, limit_per_account)
+        if self._accounts is not None:
+            cached = self._all_chats_cache.get(ckey)
+            if cached is not None:
+                return cached
         keys = await self._ordered_enabled_account_keys(backend, prefer_account)
         if not keys:
             return ()
-        groups = await asyncio.gather(
-            *(self.get_chats(backend, k, limit=limit_per_account) for k in keys)
-        )
-        items = [c for sub in groups for c in sub]
+        if limit_per_account <= 5000 and all(k in self._chats for k in keys):
+            items = [c for k in keys for c in self._chats[k][:limit_per_account]]
+        else:
+            groups = await asyncio.gather(
+                *(self.get_chats(backend, k, limit=limit_per_account) for k in keys)
+            )
+            items = [c for sub in groups for c in sub]
         items.sort(key=lambda c: getattr(c, "updated_at", 0.0) or 0.0, reverse=True)
-        return tuple(items)
+        res = tuple(items)
+        if self._accounts is not None and all(k in self._chats for k in keys):
+            self._all_chats_cache[ckey] = res
+        return res
 
     async def get_tags(self, backend: Any) -> tuple[Any, ...]:
         if self._tags is not None and self._fresh(self._tags[0]):
@@ -497,10 +593,10 @@ def active_effort_id(model: Any, pane_model: str | None, pane_effort: str | None
     return getattr(model, "default_effort", None)
 
 
-def _rank_account_models(
-    models: tuple[Any, ...] | list[Any], acc_idx: int
-) -> list[tuple[tuple[Any, ...], Any]]:
-    """Assign global two-tier sort keys (`0` = latest generation, `1` = older) per account."""
+def _rank_models_entries(
+    models: tuple[Any, ...] | list[Any],
+) -> tuple[tuple[int, int, int, int, int, Any], ...]:
+    """Group chatmode variants and compute `(tier, mode_rank, -maj, -min, m_idx, model)` entries."""
     grouped = group_chatmode_models(models)
     max_by_group: dict[tuple[bool, str], tuple[int, int]] = {}
     max_chatmode: tuple[int, int] | None = None
@@ -523,10 +619,10 @@ def _rank_account_models(
             if prev is None or ver > prev:
                 max_by_group[gk] = ver
 
-    ranked: list[tuple[tuple[Any, ...], Any]] = []
+    ranked: list[tuple[int, int, int, int, int, Any]] = []
     for m_idx, m, is_wm, is_chatmode_gpt, ver, fam in parsed:
         if ver is None:
-            ranked.append(((0, acc_idx, 0, 0, 0, m_idx), m))
+            ranked.append((0, 0, 0, 0, m_idx, m))
             continue
         if is_chatmode_gpt:
             is_latest = ver == max_chatmode
@@ -535,24 +631,24 @@ def _rank_account_models(
             is_latest = ver == max_by_group[(is_wm, fam)]
             mode_rank = 0
         tier = 0 if is_latest else 1
-        ranked.append(((tier, acc_idx, mode_rank, -ver[0], -ver[1], m_idx), m))
-    return ranked
+        ranked.append((tier, mode_rank, -ver[0], -ver[1], m_idx, m))
+    ranked.sort(key=lambda item: item[:5])
+    return tuple(ranked)
 
 
 def sort_models_latest_first(models: tuple[Any, ...] | list[Any]) -> tuple[Any, ...]:
     """Group chatmode variants and sort models with latest versions before older ones."""
     if not models:
         return ()
-    ranked = _rank_account_models(models, 0)
-    ranked.sort(key=lambda item: item[0])
-    return tuple(m for _, m in ranked)
+    return tuple(entry[5] for entry in _rank_models_entries(models))
 
 
 async def eligible_models_for_pane(
     app: SiopeApp, pane: Any, *, prefer_cache: bool = False
 ) -> list[tuple[Any, Any]]:
     """Return `(AccountInfo, ModelInfo)` pairs globally sorted in two tiers (latest, then older)."""
-    accounts = await app.completion_cache.get_accounts(app.backend, prefer_cache=prefer_cache)
+    cache = app.completion_cache
+    accounts = await cache.get_accounts(app.backend, prefer_cache=prefer_cache)
     if not accounts:
         return []
     if pane.messages:
@@ -564,38 +660,43 @@ async def eligible_models_for_pane(
             eligible_accs = []
     else:
         eligible_accs = [a for a in accounts if a.enabled]
+    if not eligible_accs:
+        return []
 
     is_temp = bool(getattr(pane, "temporary", False))
     is_project_only = False
     proj_id = getattr(pane, "project_id", None)
     if proj_id and pane.account_key:
-        projects = await app.completion_cache.get_projects(
-            app.backend, pane.account_key, prefer_cache=True
-        )
+        projects = await cache.get_projects(app.backend, pane.account_key, prefer_cache=True)
         proj = next((p for p in projects if p.id == proj_id), None)
         if proj is not None:
             is_project_only = bool(getattr(proj, "project_only", False)) or (
                 getattr(proj, "memory_scope", None) in {"project_only", "project_v2"}
             )
 
-    results = await asyncio.gather(
-        *(
-            app.completion_cache.get_models(app.backend, acc.key, prefer_cache=prefer_cache)
-            for acc in eligible_accs
+    if prefer_cache and all(cache.get_models_cached(acc.key) is not None for acc in eligible_accs):
+        results: Any = [cache.get_models_cached(acc.key) or () for acc in eligible_accs]
+    else:
+        results = await asyncio.gather(
+            *(cache.get_models(app.backend, acc.key, prefer_cache=prefer_cache) for acc in eligible_accs)
         )
-    )
-    ranked_all: list[tuple[tuple[Any, ...], Any, Any]] = []
+
+    if len(eligible_accs) == 1:
+        acc = eligible_accs[0]
+        entries = cache.get_ranked_models(
+            acc.key, results[0], temporary=is_temp, project_only=is_project_only
+        )
+        return [(acc, entry[5]) for entry in entries]
+
+    ranked_all: list[tuple[int, int, int, int, int, int, Any, Any]] = []
     for acc_idx, (acc, models) in enumerate(zip(eligible_accs, results, strict=False)):
-        filtered = tuple(
-            m
-            for m in models
-            if (not is_temp or getattr(m, "supports_temporary", True))
-            and (not is_project_only or getattr(m, "supports_project_only", True))
+        entries = cache.get_ranked_models(
+            acc.key, models, temporary=is_temp, project_only=is_project_only
         )
-        for key, m in _rank_account_models(filtered, acc_idx):
-            ranked_all.append((key, acc, m))
-    ranked_all.sort(key=lambda item: item[0])
-    return [(acc, m) for _, acc, m in ranked_all]
+        for tier, mode_rank, neg_v0, neg_v1, m_idx, m in entries:
+            ranked_all.append((tier, acc_idx, mode_rank, neg_v0, neg_v1, m_idx, acc, m))
+    ranked_all.sort(key=lambda item: item[:6])
+    return [(acc, m) for _, _, _, _, _, _, acc, m in ranked_all]
 
 
 def format_model_title(model: Any, *, has_work_mode: bool = False) -> str:
@@ -623,12 +724,15 @@ def path_completions(prefix_str: str) -> list[tuple[str, str]]:
 
     try:
         with os.scandir(base_dir) as entries:
-            matches = (
-                (not entry.is_dir(), entry.name.lower(), entry.name)
-                for entry in entries
-                if (not entry.name.startswith(".") or name_prefix.startswith("."))
-                and entry.name.lower().startswith(name_prefix)
-            )
+            show_hidden = name_prefix.startswith(".")
+            matches = []
+            for entry in entries:
+                name = entry.name
+                if name.startswith(".") and not show_hidden:
+                    continue
+                low = name.lower()
+                if low.startswith(name_prefix):
+                    matches.append((not entry.is_dir(), low, name))
             ranked = nsmallest(12, matches, key=lambda item: item[:2])
     except OSError:
         return []
@@ -656,17 +760,26 @@ def filter_candidates(
     candidates: list[tuple[str, str, bool]],
     *,
     always_backtick: bool = False,
+    limit: int | None = None,
 ) -> list[PickerOption]:
-    return [
-        PickerOption(
-            id=val,
-            label=val,
-            detail=desc,
-            payload=ctx.payload(val, quote_if_spaces=quote_flag, always_backtick=always_backtick),
+    out: list[PickerOption] = []
+    q = ctx.q
+    for val, desc, quote_flag in candidates:
+        if q and q not in val.lower():
+            continue
+        out.append(
+            PickerOption(
+                id=val,
+                label=val,
+                detail=desc,
+                payload=ctx.payload(
+                    val, quote_if_spaces=quote_flag, always_backtick=always_backtick
+                ),
+            )
         )
-        for val, desc, quote_flag in candidates
-        if not ctx.q or ctx.q in val.lower()
-    ]
+        if limit is not None and len(out) >= limit:
+            break
+    return out
 
 
 async def path_picker(ctx: ArgCtx, *, title: str) -> PickerModel | None:

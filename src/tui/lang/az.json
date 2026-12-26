@@ -166,7 +166,6 @@
     "autostart_prompt_question": "SiopeChat arxa plan xidməti sistem açılışında avtomatik başlasın?",
     "toast_autostart_enabled": "Arxa plan avtomatik başlatma aktiv edildi.",
     "toast_autostart_kept_off": "Arxa plan avtomatik başlatma söndürüldü.",
-    "toast_schedule_created": "Zamanlayıcı yaradıldı: {name}",
     "toast_schedule_updated": "Zamanlayıcı yeniləndi: {name}",
     "toast_schedule_deleted": "Zamanlayıcı silindi: {name}",
     "toast_schedule_not_found": "Zamanlayıcı tapılmadı: {name}",
@@ -178,7 +177,7 @@
     "toast_backend_updated": "Backend yeniləndi.",
     "flag_desc_np": "yalnız layihəsi olmayan söhbətlər",
     "flag_desc_p": "layihə adı və ya ID ilə süzgəcdən keçir",
-    "flag_desc_wp": "layihə söhbətlərini daxil et",
+    "flag_desc_wp": "provayderə görə süzgəcdən keçir (chatgpt, gemini, claude, grok)",
     "flag_desc_a": "hədəf hesab (açar və ya etiket)",
     "flag_desc_lang": "dil kodu (və ya auto)",
     "flag_desc_t": "zamanlama növü (once, daily, weekdays, weekly, hourly, cron)",
@@ -219,7 +218,9 @@
     "schedule_label_prompt": "Prompt",
     "schedule_label_last_status": "Son vəziyyət",
     "schedule_close_hint": "Bağlamaq üçün `/schedule` əmrini yenidən işlədin və ya `Esc` basın.",
-    "toast_schedule_error": "Planlayıcı xətası: {error}"
+    "toast_schedule_error": "Planlayıcı xətası: {error}",
+    "model_switched_temporary": "İş rejimi modelləri müvəqqəti söhbətlərdə mövcud deyil; {model} modelinə keçildi.",
+    "model_switched_project_only": "İş rejimi modelləri yalnız layihə yaddaşlı layihələrdə mövcud deyil; {model} modelinə keçildi."
   },
   "commands": {
     "help": {
@@ -228,7 +229,7 @@
       "usage": [
         "/help",
         "/help project-list",
-        "/help split"
+        "/help panel-split"
       ]
     },
     "news": {
@@ -238,7 +239,7 @@
       ]
     },
     "version": {
-      "desc": "Show SiopeChat, backend, webai-provider, and runtime versions",
+      "desc": "SiopeChat, backend, webai-provider və işləmə mühiti versiyalarını göstər",
       "usage": [
         "/version"
       ]
@@ -869,7 +870,7 @@
       ]
     },
     "date-time": {
-      "desc": "Select or set timestamp display format (auto uses OS locale).",
+      "desc": "Tarix/saat göstərmə formatını seç və ya təyin et (auto sistem dilini istifadə edir).",
       "args": "[auto|24h|12h|iso|dmy|mdy]",
       "usage": [
         "/date-time",
@@ -879,7 +880,7 @@
       ]
     },
     "backend-autostart": {
-      "desc": "Enable or disable automatic backend daemon start on system boot.",
+      "desc": "Sistem açılışında backend daemon-un avtomatik başlamasını aç və ya söndür.",
       "args": "[on|off]",
       "usage": [
         "/backend-autostart",
@@ -888,7 +889,7 @@
       ]
     },
     "schedule": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Zamanlayıcı icmal panelini aç/bağla.",
       "args": "",
       "usage": [
         "/schedule",
@@ -896,35 +897,35 @@
       ]
     },
     "schedule-list": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Zamanlayıcı icmal panelini aç/bağla.",
       "args": "",
       "usage": [
         "/schedule-list"
       ]
     },
     "schedule-add": {
-      "desc": "Create a one-shot or recurring scheduled prompt.",
+      "desc": "Birdəfəlik və ya təkrarlanan zamanlanmış sorğu yarat.",
       "args": "<title> -w:<when> -pr:<prompt> [-t:once|cron] [-a:] [-m:] [-c:] [-ms:skip|run_once]",
       "usage": [
         "/schedule-add \"Morning Summary\" -w:\"0 9 * * *\" -pr:\"Summarize today\""
       ]
     },
     "schedule-edit": {
-      "desc": "Edit an existing schedule by title or ID.",
+      "desc": "Mövcud zamanlayıcını başlıq və ya ID ilə redaktə et.",
       "args": "<title> [-w:<when>] [-pr:<prompt>] [-a:] [-m:] [-c:] [-ms:skip|run_once] [-n:on|off]",
       "usage": [
         "/schedule-edit \"Morning Summary\" -w:\"0 10 * * *\""
       ]
     },
     "schedule-delete": {
-      "desc": "Delete a schedule by title or ID.",
+      "desc": "Zamanlayıcını başlıq və ya ID ilə sil.",
       "args": "<title>",
       "usage": [
         "/schedule-delete \"Morning Summary\""
       ]
     },
     "schedule-missed": {
-      "desc": "Set global policy for missed schedules while the daemon was off.",
+      "desc": "Daemon bağlı ikən buraxılan zamanlayıcılar üçün ümumi qaydanı təyin et.",
       "args": "[skip|run_once]",
       "usage": [
         "/schedule-missed",
@@ -932,7 +933,5 @@
         "/schedule-missed run_once"
       ]
     }
-  },
-  "model_switched_temporary": "İş rejimi modelləri müvəqqəti söhbətlərdə mövcud deyil; {model} modelinə keçildi.",
-  "model_switched_project_only": "İş rejimi modelləri yalnız layihə yaddaşlı layihələrdə mövcud deyil; {model} modelinə keçildi."
+  }
 }

@@ -10,8 +10,10 @@ import orjson
 
 # Regex matching one complete chained @tag atom (e.g. @project:`My Proj`@chat:`Demo`@contents)
 _SEGMENT_PATTERN = r'@(?:[A-Za-z0-9_]+)(?::(?:`[^`\n]+`|"[^"\n]+"|[^\s@]+))?'
+_SEGMENT_RE = re.compile(_SEGMENT_PATTERN)
 _TAG_CHAIN_RE = re.compile(rf"(?:{_SEGMENT_PATTERN})+")
 _URL_RE = re.compile(r"https?://[^\s<>\"]+")
+_BUILTIN_TAG_NAMES = frozenset({"chat", "project", "attach", "artifact", "sources"})
 
 BUILTIN_ROOT_TAGS: tuple[tuple[str, str], ...] = (
     ("chat", "Reference or filter chats (@chat:<query>)"),
@@ -49,14 +51,13 @@ def format_tag_value(value: str) -> str:
 def parse_tag_segments(raw: str) -> tuple[TagSegment, ...]:
     """Parse `@a:val@b:val2` chain into typed TagSegments."""
     segments: list[TagSegment] = []
-    for match in re.finditer(_SEGMENT_PATTERN, raw):
+    for match in _SEGMENT_RE.finditer(raw):
         token = match.group(0)[1:]  # strip leading @
         if ":" in token:
             kind, val = token.split(":", 1)
             val = val.strip()
             if len(val) >= 2 and (
-                (val.startswith("`") and val.endswith("`"))
-                or (val.startswith('"') and val.endswith('"'))
+                (val[0] == "`" and val[-1] == "`") or (val[0] == '"' and val[-1] == '"')
             ):
                 val = val[1:-1]
             segments.append(TagSegment(kind=kind.lower(), value=val))
@@ -138,6 +139,9 @@ async def expand_tags_for_send(
     if not atoms:
         return text
 
+    msg_cache: dict[str, tuple[Any, ...]] = {}
+    proj_cache: dict[str, tuple[Any, ...]] = {}
+    chat_list_cache: dict[tuple[str, str | None], tuple[Any, ...]] = {}
     out = text
     # Process right-to-left so earlier indices stay valid
     for atom in sorted(atoms, key=lambda a: a.start, reverse=True):
@@ -146,9 +150,26 @@ async def expand_tags_for_send(
             backend=backend,
             account_key=account_key,
             active_chat_id=active_chat_id,
+            msg_cache=msg_cache,
+            proj_cache=proj_cache,
+            chat_list_cache=chat_list_cache,
         )
         out = out[: atom.start] + replacement + out[atom.end :]
     return out
+
+
+async def _cached_messages(
+    backend: Any, chat_id: str, msg_cache: dict[str, tuple[Any, ...]]
+) -> tuple[Any, ...]:
+    cached = msg_cache.get(chat_id)
+    if cached is not None:
+        return cached
+    try:
+        msgs = tuple(await backend.chats.get_all_messages(chat_id))
+    except Exception:
+        msgs = ()
+    msg_cache[chat_id] = msgs
+    return msgs
 
 
 async def _resolve_atom_expansion(
@@ -157,29 +178,23 @@ async def _resolve_atom_expansion(
     backend: Any,
     account_key: str | None,
     active_chat_id: str | None,
+    msg_cache: dict[str, tuple[Any, ...]],
+    proj_cache: dict[str, tuple[Any, ...]],
+    chat_list_cache: dict[tuple[str, str | None], tuple[Any, ...]],
 ) -> str:
     segs = atom.segments
     if not segs:
         return atom.raw
 
     # Check user custom tag macro (@<custom_name>)
-    if (
-        len(segs) == 1
-        and segs[0].value is None
-        and segs[0].kind
-        not in {
-            "chat",
-            "project",
-            "attach",
-            "artifact",
-            "sources",
-        }
-    ):
+    if len(segs) == 1 and segs[0].value is None and segs[0].kind not in _BUILTIN_TAG_NAMES:
         try:
             tag = await backend.tags.get(segs[0].kind)
-            return tag.value
+            if tag is not None:
+                return tag.value
         except Exception:
-            return atom.raw
+            pass
+        return atom.raw
 
     project_name: str | None = None
     chat_title: str | None = None
@@ -207,9 +222,11 @@ async def _resolve_atom_expansion(
                 account_key=account_key,
                 chat_title=chat_title,
                 project_name=project_name,
+                proj_cache=proj_cache,
+                chat_list_cache=chat_list_cache,
             )
             if target_chat_id is not None:
-                msgs = await backend.chats.get_all_messages(target_chat_id)
+                msgs = await _cached_messages(backend, target_chat_id, msg_cache)
                 payload = [
                     {
                         "ordinal": m.ordinal,
@@ -230,7 +247,7 @@ async def _resolve_atom_expansion(
     # 3. @artifact:"file.py"[@name|size|hash]  (NO @attach!)
     if artifact_name is not None:
         if active_chat_id and field_mod in {"size", "hash"}:
-            msgs = await backend.chats.get_all_messages(active_chat_id)
+            msgs = await _cached_messages(backend, active_chat_id, msg_cache)
             for m in reversed(msgs):
                 for art in m.artifacts:
                     if art.name == artifact_name:
@@ -246,7 +263,7 @@ async def _resolve_atom_expansion(
 
     # 5. @sources
     if segs[0].kind == "sources" and active_chat_id:
-        msgs = await backend.chats.get_all_messages(active_chat_id)
+        msgs = await _cached_messages(backend, active_chat_id, msg_cache)
         urls: list[str] = []
         for m in msgs:
             for src in m.sources:
@@ -263,18 +280,36 @@ async def _find_chat_id(
     account_key: str | None,
     chat_title: str,
     project_name: str | None,
+    proj_cache: dict[str, tuple[Any, ...]],
+    chat_list_cache: dict[tuple[str, str | None], tuple[Any, ...]],
 ) -> str | None:
     if not account_key:
         return None
     proj_id: str | None = None
     if project_name is not None:
-        projects = await backend.projects.list(account_key)
+        projects = proj_cache.get(account_key)
+        if projects is None:
+            try:
+                projects = tuple(await backend.projects.list(account_key))
+            except Exception:
+                projects = ()
+            proj_cache[account_key] = projects
+        pn_low = project_name.lower()
         for p in projects:
-            if p.name.lower() == project_name.lower():
+            if p.name.lower() == pn_low:
                 proj_id = p.id
                 break
-    page = await backend.chats.list(account_key, project_id=proj_id, limit=5000)
-    for item in page.items:
-        if item.title.lower() == chat_title.lower():
+    list_key = (account_key, proj_id)
+    items = chat_list_cache.get(list_key)
+    if items is None:
+        try:
+            page = await backend.chats.list(account_key, project_id=proj_id, limit=5000)
+            items = tuple(page.items)
+        except Exception:
+            items = ()
+        chat_list_cache[list_key] = items
+    ct_low = chat_title.lower()
+    for item in items:
+        if item.title.lower() == ct_low:
             return item.id
     return None

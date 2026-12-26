@@ -166,7 +166,6 @@
     "autostart_prompt_question": "システム起動時に SiopeChat バックエンドサービスを自動起動しますか？",
     "toast_autostart_enabled": "バックエンドの自動起動を有効にしました。",
     "toast_autostart_kept_off": "バックエンドの自動起動を無効にしました。",
-    "toast_schedule_created": "スケジュールを作成しました: {name}",
     "toast_schedule_updated": "スケジュールを更新しました: {name}",
     "toast_schedule_deleted": "スケジュールを削除しました: {name}",
     "toast_schedule_not_found": "スケジュールが見つかりません: {name}",
@@ -178,7 +177,7 @@
     "toast_backend_updated": "バックエンドを更新しました。",
     "flag_desc_np": "プロジェクトなしのチャットのみ",
     "flag_desc_p": "プロジェクト名または ID で絞り込む",
-    "flag_desc_wp": "プロジェクトのチャットを含める",
+    "flag_desc_wp": "プロバイダーで絞り込み（chatgpt、gemini、claude、grok）",
     "flag_desc_a": "対象アカウント（キーまたはラベル）",
     "flag_desc_lang": "言語コード（または auto）",
     "flag_desc_t": "スケジュール種別（once, daily, weekdays, weekly, hourly, cron）",
@@ -219,7 +218,9 @@
     "schedule_label_prompt": "プロンプト",
     "schedule_label_last_status": "前回の状態",
     "schedule_close_hint": "閉じるには `/schedule` をもう一度実行するか `Esc` を押してください。",
-    "toast_schedule_error": "スケジュールエラー: {error}"
+    "toast_schedule_error": "スケジュールエラー: {error}",
+    "model_switched_temporary": "ワークモードのモデルは一時チャットでは利用できません。{model} に切り替えました。",
+    "model_switched_project_only": "ワークモードのモデルはプロジェクト専用メモリのプロジェクトでは利用できません。{model} に切り替えました。"
   },
   "commands": {
     "help": {
@@ -238,7 +239,7 @@
       ]
     },
     "version": {
-      "desc": "Show SiopeChat, backend, webai-provider, and runtime versions",
+      "desc": "SiopeChat、バックエンド、webai-provider、実行環境のバージョンを表示",
       "usage": [
         "/version"
       ]
@@ -869,7 +870,7 @@
       ]
     },
     "date-time": {
-      "desc": "Select or set timestamp display format (auto uses OS locale).",
+      "desc": "日時の表示形式を選択または設定（auto は OS のロケールを使用）。",
       "args": "[auto|24h|12h|iso|dmy|mdy]",
       "usage": [
         "/date-time",
@@ -879,7 +880,7 @@
       ]
     },
     "backend-autostart": {
-      "desc": "Enable or disable automatic backend daemon start on system boot.",
+      "desc": "システム起動時のバックエンドデーモン自動起動を有効または無効化。",
       "args": "[on|off]",
       "usage": [
         "/backend-autostart",
@@ -888,7 +889,7 @@
       ]
     },
     "schedule": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "スケジュール一覧パネルの表示を切り替え。",
       "args": "",
       "usage": [
         "/schedule",
@@ -896,35 +897,35 @@
       ]
     },
     "schedule-list": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "スケジュール一覧パネルの表示を切り替え。",
       "args": "",
       "usage": [
         "/schedule-list"
       ]
     },
     "schedule-add": {
-      "desc": "Create a one-shot or recurring scheduled prompt.",
+      "desc": "1回限りまたは繰り返しの予約プロンプトを作成。",
       "args": "<title> -w:<when> -pr:<prompt> [-t:once|cron] [-a:] [-m:] [-c:] [-ms:skip|run_once]",
       "usage": [
         "/schedule-add \"Morning Summary\" -w:\"0 9 * * *\" -pr:\"Summarize today\""
       ]
     },
     "schedule-edit": {
-      "desc": "Edit an existing schedule by title or ID.",
+      "desc": "タイトルまたは ID で既存のスケジュールを編集。",
       "args": "<title> [-w:<when>] [-pr:<prompt>] [-a:] [-m:] [-c:] [-ms:skip|run_once] [-n:on|off]",
       "usage": [
         "/schedule-edit \"Morning Summary\" -w:\"0 10 * * *\""
       ]
     },
     "schedule-delete": {
-      "desc": "Delete a schedule by title or ID.",
+      "desc": "タイトルまたは ID でスケジュールを削除。",
       "args": "<title>",
       "usage": [
         "/schedule-delete \"Morning Summary\""
       ]
     },
     "schedule-missed": {
-      "desc": "Set global policy for missed schedules while the daemon was off.",
+      "desc": "デーモン停止中に逃したスケジュールの既定ポリシーを設定。",
       "args": "[skip|run_once]",
       "usage": [
         "/schedule-missed",
@@ -932,7 +933,5 @@
         "/schedule-missed run_once"
       ]
     }
-  },
-  "model_switched_temporary": "ワークモードのモデルは一時チャットでは利用できません。{model} に切り替えました。",
-  "model_switched_project_only": "ワークモードのモデルはプロジェクト専用メモリのプロジェクトでは利用できません。{model} に切り替えました。"
+  }
 }

@@ -162,43 +162,42 @@
     "voice_file_usage": "用法：/voice-file <路径> [账号] [-lang:<语言代码>]",
     "voice_mic_error": "麦克风错误：{error}",
     "voice_error": "语音转写失败：{error}",
-    "schedule_card_title": "Schedules (/schedule)",
-    "autostart_prompt_question": "Start SiopeChat backend service automatically on system boot?",
-    "toast_autostart_enabled": "Backend autostart enabled.",
-    "toast_autostart_kept_off": "Backend autostart disabled.",
-    "toast_schedule_created": "Schedule created: {name}",
-    "toast_schedule_updated": "Schedule updated: {name}",
-    "toast_schedule_deleted": "Schedule deleted: {name}",
-    "toast_schedule_not_found": "Schedule not found: {name}",
+    "schedule_card_title": "定时任务 (/schedule)",
+    "autostart_prompt_question": "是否在系统启动时自动启动 SiopeChat 后台服务？",
+    "toast_autostart_enabled": "已启用后台开机自启。",
+    "toast_autostart_kept_off": "已关闭后台开机自启。",
+    "toast_schedule_updated": "已更新定时任务：{name}",
+    "toast_schedule_deleted": "已删除定时任务：{name}",
+    "toast_schedule_not_found": "未找到定时任务：{name}",
     "toast_schedule_missed_set": "默认错过任务策略：{value}",
-    "schedule_add_usage": "Usage: /schedule-add \"<title>\" <daily 03:00 | 30m | YYYY-MM-DD HH:MM> \"<prompt>\"",
-    "schedule_edit_usage": "Usage: /schedule-edit \"<title>\" [-t:daily] [-w:03:00] [-pr:\"...\"]",
-    "toast_datetime_set": "Date/time format: {fmt}",
-    "toast_backend_updating": "Backend updating, waiting…",
-    "toast_backend_updated": "Backend updated.",
-    "flag_desc_np": "only chats without a project",
-    "flag_desc_p": "filter by project name or ID",
-    "flag_desc_wp": "include project chats",
-    "flag_desc_a": "target account (key or label)",
-    "flag_desc_lang": "language code (or auto)",
-    "flag_desc_t": "schedule type (once, daily, weekdays, weekly, hourly, cron)",
-    "flag_desc_w": "when to run (local HH:MM, 30m/2h/1d, YYYY-MM-DD HH:MM, or cron)",
-    "flag_desc_pr": "prompt text to send",
+    "schedule_add_usage": "用法：/schedule-add \"<标题>\" <daily 03:00 | 30m | YYYY-MM-DD HH:MM> \"<提示词>\"",
+    "schedule_edit_usage": "用法：/schedule-edit \"<标题>\" [-t:daily] [-w:03:00] [-pr:\"...\"]",
+    "toast_datetime_set": "日期/时间格式：{fmt}",
+    "toast_backend_updating": "后台正在更新，请稍候…",
+    "toast_backend_updated": "后台已更新。",
+    "flag_desc_np": "仅显示不属于任何项目的聊天",
+    "flag_desc_p": "按项目名称或 ID 筛选",
+    "flag_desc_wp": "按提供商筛选（chatgpt、gemini、claude、grok）",
+    "flag_desc_a": "目标账号（键名或标签）",
+    "flag_desc_lang": "语言代码（或 auto）",
+    "flag_desc_t": "调度类型（once、daily、weekdays、weekly、hourly、cron）",
+    "flag_desc_w": "运行时间（本地 HH:MM、30m/2h/1d、YYYY-MM-DD HH:MM 或 cron）",
+    "flag_desc_pr": "要发送的提示词内容",
     "flag_desc_m": "model ID",
-    "flag_desc_e": "reasoning effort",
-    "flag_desc_c": "existing chat ID",
-    "flag_desc_ms": "missed-run policy (skip or run_once)",
-    "flag_desc_n": "desktop notification (on or off)",
-    "flag_choice_t_once": "run once at a specific time or duration",
-    "flag_choice_t_daily": "repeat every day at local HH:MM",
-    "flag_choice_t_weekdays": "repeat Mon-Fri at local HH:MM",
-    "flag_choice_t_weekly": "repeat every Monday at local HH:MM",
-    "flag_choice_t_hourly": "repeat every hour at minute HH:MM",
-    "flag_choice_t_cron": "custom 5-field cron expression (local time)",
-    "flag_choice_ms_skip": "skip missed runs while daemon was offline",
-    "flag_choice_ms_run_once": "run once on wake, then resume schedule",
-    "flag_choice_n_on": "send notification when triggered",
-    "flag_choice_n_off": "silent run without notification",
+    "flag_desc_e": "推理强度",
+    "flag_desc_c": "已有聊天 ID",
+    "flag_desc_ms": "错过运行的策略（skip 或 run_once）",
+    "flag_desc_n": "桌面通知（on 或 off）",
+    "flag_choice_t_once": "在指定时间或延时后运行一次",
+    "flag_choice_t_daily": "每天在本地 HH:MM 重复运行",
+    "flag_choice_t_weekdays": "周一至周五在本地 HH:MM 重复运行",
+    "flag_choice_t_weekly": "每周一在本地 HH:MM 重复运行",
+    "flag_choice_t_hourly": "每小时在指定分钟重复运行",
+    "flag_choice_t_cron": "自定义 5 字段 cron 表达式（本地时间）",
+    "flag_choice_ms_skip": "跳过后台离线期间错过的运行",
+    "flag_choice_ms_run_once": "恢复后补跑一次，然后继续按计划执行",
+    "flag_choice_n_on": "触发时发送通知",
+    "flag_choice_n_off": "静默运行，不发送通知",
     "flag_desc_nc": "新建持久对话（后续运行复用同一对话）",
     "flag_desc_tc": "每次运行使用临时对话",
     "toast_schedule_created_chat": "已创建定时任务：{name}（对话：{chat}）",
@@ -219,7 +218,9 @@
     "schedule_label_prompt": "提示词",
     "schedule_label_last_status": "上次状态",
     "schedule_close_hint": "再次运行 `/schedule` 或按 `Esc` 关闭。",
-    "toast_schedule_error": "定时任务错误：{error}"
+    "toast_schedule_error": "定时任务错误：{error}",
+    "model_switched_temporary": "工作模式模型在临时聊天中不可用，已切换为 {model}。",
+    "model_switched_project_only": "工作模式模型在仅限项目记忆的项目中不可用，已切换为 {model}。"
   },
   "commands": {
     "help": {
@@ -238,7 +239,7 @@
       ]
     },
     "version": {
-      "desc": "Show SiopeChat, backend, webai-provider, and runtime versions",
+      "desc": "显示 SiopeChat、后端、webai-provider 和运行时版本",
       "usage": [
         "/version"
       ]
@@ -870,7 +871,7 @@
       ]
     },
     "date-time": {
-      "desc": "Select or set timestamp display format (auto uses OS locale).",
+      "desc": "选择或设置时间戳显示格式（auto 使用系统区域设置）。",
       "args": "[auto|24h|12h|iso|dmy|mdy]",
       "usage": [
         "/date-time",
@@ -880,7 +881,7 @@
       ]
     },
     "backend-autostart": {
-      "desc": "Enable or disable automatic backend daemon start on system boot.",
+      "desc": "启用或禁用开机时自动启动后端守护进程。",
       "args": "[on|off]",
       "usage": [
         "/backend-autostart",
@@ -889,7 +890,7 @@
       ]
     },
     "schedule": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "切换定时任务概览面板。",
       "args": "",
       "usage": [
         "/schedule",
@@ -897,35 +898,35 @@
       ]
     },
     "schedule-list": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "切换定时任务概览面板。",
       "args": "",
       "usage": [
         "/schedule-list"
       ]
     },
     "schedule-add": {
-      "desc": "Create a one-shot or recurring scheduled prompt.",
+      "desc": "创建一次性或循环执行的定时提示词。",
       "args": "<title> -w:<when> -pr:<prompt> [-t:once|cron] [-a:] [-m:] [-c:] [-ms:skip|run_once]",
       "usage": [
         "/schedule-add \"Morning Summary\" -w:\"0 9 * * *\" -pr:\"Summarize today\""
       ]
     },
     "schedule-edit": {
-      "desc": "Edit an existing schedule by title or ID.",
+      "desc": "按标题或 ID 编辑现有定时任务。",
       "args": "<title> [-w:<when>] [-pr:<prompt>] [-a:] [-m:] [-c:] [-ms:skip|run_once] [-n:on|off]",
       "usage": [
         "/schedule-edit \"Morning Summary\" -w:\"0 10 * * *\""
       ]
     },
     "schedule-delete": {
-      "desc": "Delete a schedule by title or ID.",
+      "desc": "按标题或 ID 删除定时任务。",
       "args": "<title>",
       "usage": [
         "/schedule-delete \"Morning Summary\""
       ]
     },
     "schedule-missed": {
-      "desc": "Set global policy for missed schedules while the daemon was off.",
+      "desc": "设置后台关闭期间错过定时任务的全局策略。",
       "args": "[skip|run_once]",
       "usage": [
         "/schedule-missed",
@@ -933,7 +934,5 @@
         "/schedule-missed run_once"
       ]
     }
-  },
-  "model_switched_temporary": "工作模式模型在临时聊天中不可用，已切换为 {model}。",
-  "model_switched_project_only": "工作模式模型在仅限项目记忆的项目中不可用，已切换为 {model}。"
+  }
 }

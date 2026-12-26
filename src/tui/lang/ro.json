@@ -166,7 +166,6 @@
     "autostart_prompt_question": "Pornești automat serviciul backend SiopeChat la pornirea sistemului?",
     "toast_autostart_enabled": "Pornirea automată a backend-ului a fost activată.",
     "toast_autostart_kept_off": "Pornirea automată a backend-ului a fost dezactivată.",
-    "toast_schedule_created": "Programare creată: {name}",
     "toast_schedule_updated": "Programare actualizată: {name}",
     "toast_schedule_deleted": "Programare ștearsă: {name}",
     "toast_schedule_not_found": "Programarea nu a fost găsită: {name}",
@@ -178,7 +177,7 @@
     "toast_backend_updated": "Backend actualizat.",
     "flag_desc_np": "doar conversații fără proiect",
     "flag_desc_p": "filtrează după numele sau ID-ul proiectului",
-    "flag_desc_wp": "include conversațiile din proiecte",
+    "flag_desc_wp": "filtrează după furnizor (chatgpt, gemini, claude, grok)",
     "flag_desc_a": "cont țintă (cheie sau etichetă)",
     "flag_desc_lang": "cod limbă (sau auto)",
     "flag_desc_t": "tip programare (once, daily, weekdays, weekly, hourly, cron)",
@@ -219,7 +218,9 @@
     "schedule_label_prompt": "Prompt",
     "schedule_label_last_status": "Ultima stare",
     "schedule_close_hint": "Rulează `/schedule` din nou sau apasă `Esc` pentru a închide.",
-    "toast_schedule_error": "Eroare de programare: {error}"
+    "toast_schedule_error": "Eroare de programare: {error}",
+    "model_switched_temporary": "Modelele work-mode nu sunt disponibile în chaturile temporare; s-a comutat la {model}.",
+    "model_switched_project_only": "Modelele work-mode nu sunt disponibile în proiectele cu memorie doar pentru proiect; s-a comutat la {model}."
   },
   "commands": {
     "help": {
@@ -228,7 +229,7 @@
       "usage": [
         "/help",
         "/help project-list",
-        "/help split"
+        "/help panel-split"
       ]
     },
     "news": {
@@ -238,7 +239,7 @@
       ]
     },
     "version": {
-      "desc": "Show SiopeChat, backend, webai-provider, and runtime versions",
+      "desc": "Afișează versiunile SiopeChat, backend, webai-provider și runtime",
       "usage": [
         "/version"
       ]
@@ -869,7 +870,7 @@
       ]
     },
     "date-time": {
-      "desc": "Select or set timestamp display format (auto uses OS locale).",
+      "desc": "Selectează sau setează formatul datei/orei (auto folosește setările sistemului).",
       "args": "[auto|24h|12h|iso|dmy|mdy]",
       "usage": [
         "/date-time",
@@ -879,7 +880,7 @@
       ]
     },
     "backend-autostart": {
-      "desc": "Enable or disable automatic backend daemon start on system boot.",
+      "desc": "Activează sau dezactivează pornirea automată a daemonului backend la boot.",
       "args": "[on|off]",
       "usage": [
         "/backend-autostart",
@@ -888,7 +889,7 @@
       ]
     },
     "schedule": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Comută panoul de prezentare generală a programărilor.",
       "args": "",
       "usage": [
         "/schedule",
@@ -896,35 +897,35 @@
       ]
     },
     "schedule-list": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Comută panoul de prezentare generală a programărilor.",
       "args": "",
       "usage": [
         "/schedule-list"
       ]
     },
     "schedule-add": {
-      "desc": "Create a one-shot or recurring scheduled prompt.",
+      "desc": "Creează un prompt programat unic sau recurent.",
       "args": "<title> -w:<when> -pr:<prompt> [-t:once|cron] [-a:] [-m:] [-c:] [-ms:skip|run_once]",
       "usage": [
         "/schedule-add \"Morning Summary\" -w:\"0 9 * * *\" -pr:\"Summarize today\""
       ]
     },
     "schedule-edit": {
-      "desc": "Edit an existing schedule by title or ID.",
+      "desc": "Editează o programare existentă după titlu sau ID.",
       "args": "<title> [-w:<when>] [-pr:<prompt>] [-a:] [-m:] [-c:] [-ms:skip|run_once] [-n:on|off]",
       "usage": [
         "/schedule-edit \"Morning Summary\" -w:\"0 10 * * *\""
       ]
     },
     "schedule-delete": {
-      "desc": "Delete a schedule by title or ID.",
+      "desc": "Șterge o programare după titlu sau ID.",
       "args": "<title>",
       "usage": [
         "/schedule-delete \"Morning Summary\""
       ]
     },
     "schedule-missed": {
-      "desc": "Set global policy for missed schedules while the daemon was off.",
+      "desc": "Setează politica globală pentru programările ratate cât daemonul a fost oprit.",
       "args": "[skip|run_once]",
       "usage": [
         "/schedule-missed",
@@ -932,7 +933,5 @@
         "/schedule-missed run_once"
       ]
     }
-  },
-  "model_switched_temporary": "Modelele work-mode nu sunt disponibile în chaturile temporare; s-a comutat la {model}.",
-  "model_switched_project_only": "Modelele work-mode nu sunt disponibile în proiectele cu memorie doar pentru proiect; s-a comutat la {model}."
+  }
 }

@@ -13,6 +13,7 @@ from ..flags import (
 )
 from ._shared import (
     ensure_compatible_model_for_pane,
+    refresh_account_chats_cache,
     refresh_account_projects_cache,
     resolve_project,
 )
@@ -181,6 +182,7 @@ async def _h_project_chat_new(app: SiopeApp, pane: PaneState, _cmd: str, args: l
         app.notify_toast(f"Project not found: {args[0]}")
         return
     old_chat_id = pane.chat_id
+    pane.cancel_background_tasks()
     if old_chat_id and not app.streams.is_streaming(old_chat_id):
         app._spawn_bg(app.backend.chats.evict(old_chat_id))
     new_account: str | None = None
@@ -192,8 +194,15 @@ async def _h_project_chat_new(app: SiopeApp, pane: PaneState, _cmd: str, args: l
         acc = next((a for a in accounts if a.key == proj.account_key), None)
         new_account = proj.account_key
         new_provider = acc.provider if acc is not None else ""
-        new_model = None
-        new_effort = None
+        new_model = acc.default_model if acc is not None else None
+        new_effort = acc.default_effort if acc is not None else None
+        if new_model is None:
+            models = await app.completion_cache.get_models(
+                app.backend, proj.account_key, prefer_cache=True
+            )
+            if models:
+                new_model = models[0].id
+                new_effort = models[0].default_effort
     pane.reset_conversation(
         account_key=new_account,
         provider=new_provider,
@@ -230,8 +239,12 @@ async def _h_project_rename(app: SiopeApp, pane: PaneState, _cmd: str, args: lis
         app.notify_toast(f"Project not found: {args[0]}")
         return
     updated = await app.backend.projects.rename(proj.id, " ".join(args[1:]))
+    for p_state in app.workspace.panes.values():
+        if p_state.project_id == proj.id:
+            p_state.project_name = updated.name
     await refresh_account_projects_cache(app, pane.account_key)
     app.notify_toast(f"Renamed project to {updated.name}.")
+    app.sync_ui()
 
 
 async def _h_project_delete(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
@@ -244,8 +257,14 @@ async def _h_project_delete(app: SiopeApp, pane: PaneState, _cmd: str, args: lis
         app.notify_toast(f"Project not found: {target}")
         return
     await app.backend.projects.delete(proj.id)
+    for p_state in app.workspace.panes.values():
+        if p_state.project_id == proj.id:
+            p_state.project_id = None
+            p_state.project_name = None
     await refresh_account_projects_cache(app, pane.account_key)
+    await refresh_account_chats_cache(app, pane.account_key)
     app.notify_toast(f"Deleted project {proj.name}.")
+    app.sync_ui()
 
 
 async def _h_project_instructions(
@@ -288,6 +307,9 @@ async def _h_project_attach(app: SiopeApp, pane: PaneState, _cmd: str, args: lis
         app.notify_toast(f"Project not found: {args[0]}")
         return
     path = Path(" ".join(args[1:])).expanduser()
+    if not path.exists() or not path.is_file():
+        app.notify_toast(f"File not found: {path}")
+        return
     await app.backend.projects.add_attachment(proj.id, path, name=path.name)
     app.notify_toast(f"Attached {path.name} to {proj.name}.")
 

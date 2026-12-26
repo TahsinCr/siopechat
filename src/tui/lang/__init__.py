@@ -263,6 +263,8 @@ def _extract_lang_code(raw: str | None) -> str:
         "romanian": "ro",
         "hungarian": "hu",
         "finnish": "fi",
+        "azerbaijani": "az",
+        "turkmen": "tk",
     }.get(primary, primary)
 
 

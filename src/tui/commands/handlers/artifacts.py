@@ -30,7 +30,7 @@ async def _h_attach_remove(app: SiopeApp, pane: PaneState, _cmd: str, args: list
     if not args:
         app.notify_toast("Usage: /attach-remove <name>")
         return
-    target = args[0]
+    target = " ".join(args)
     before_len = len(pane.pending_attachments)
     pane.pending_attachments = [p for p in pane.pending_attachments if p.name != target]
     app.notify_toast(
@@ -116,9 +116,12 @@ async def _h_download_remove(app: SiopeApp, _pane: PaneState, _cmd: str, args: l
     if not args:
         app.notify_toast("Usage: /download-remove <id>")
         return
-    await app.backend.downloads.remove(args[0], delete_file=True)
+    deleted = await app.backend.downloads.remove(args[0], delete_file=True)
     app.completion_cache.invalidate("downloads")
-    app.notify_toast(f"Removed download {args[0]}.")
+    if deleted:
+        app.notify_toast(f"Removed download {args[0]}.")
+    else:
+        app.notify_toast(f"Download not found: {args[0]}.")
 
 
 ARTIFACT_HANDLERS = {

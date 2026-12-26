@@ -15,6 +15,7 @@ from ..completer import (
     resolve_model_effort,
     sort_models_latest_first,
 )
+from ..registry import TOOL_CAPABILITY_BY_NAME
 from ._shared import PROVIDERS, after_account_added, bind_pane_to_account, resolve_account_key
 
 if TYPE_CHECKING:
@@ -99,6 +100,9 @@ async def _h_account_delete(app: SiopeApp, _pane: PaneState, _cmd: str, args: li
     fallback = remaining[0] if remaining else None
     for p_state in app.workspace.panes.values():
         if p_state.account_key == target_key:
+            if p_state.streaming or app.streams.is_pane_streaming(p_state):
+                await app.cancel_active_stream(p_state)
+            p_state.cancel_background_tasks()
             p_state.reset_conversation(
                 account_key=fallback.key if fallback else None,
                 provider=fallback.provider if fallback else "",
@@ -158,25 +162,34 @@ _PROVIDER_LABELS: dict[str, str] = {
 
 def _format_browser_auth_error(app: SiopeApp, error: object) -> str | None:
     err_type = type(error).__name__
+    detail_code = str(getattr(error, "detail_code", None) or "").lower()
     text = str(error).lower()
-    if err_type == "ProfilePermissionError" or any(
-        token in text
-        for token in (
-            "profile file was denied",
-            "used by another process",
-            "profile_permission",
-            "permission denied",
+    if (
+        err_type == "ProfilePermissionError"
+        or detail_code in {"profile_permission", "profile_locked", "permission_denied"}
+        or any(
+            token in text
+            for token in (
+                "profile file was denied",
+                "used by another process",
+                "profile_permission",
+                "permission denied",
+            )
         )
     ):
         return app.lang.t("auth_profile_locked")
-    if err_type == "ProfileDecryptionError" or any(
-        token in text
-        for token in (
-            "could not decrypt",
-            "decrypt",
-            "dpapi",
-            "app-bound",
-            "keyring",
+    if (
+        err_type == "ProfileDecryptionError"
+        or detail_code in {"profile_decryption", "decryption_failed", "app_bound_encryption"}
+        or any(
+            token in text
+            for token in (
+                "could not decrypt",
+                "decrypt",
+                "dpapi",
+                "app-bound",
+                "keyring",
+            )
         )
     ):
         return app.lang.t("auth_v20_decrypt_failed")
@@ -207,11 +220,17 @@ async def _h_auth(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) ->
         browser_arg = args[2].strip().lower() if len(args) >= 3 else None
         if browser_arg in ("", "default", "auto"):
             browser_arg = None
+        profile_arg = " ".join(args[3:]).strip() or None if len(args) >= 4 else None
         app.notify_toast(
             app.lang.t("auth_login_opening", provider=_PROVIDER_LABELS.get(prov_arg, prov_arg))
         )
         try:
-            logged_in = await app.backend.accounts.auth_login(prov_arg, browser=browser_arg)
+            if profile_arg is not None:
+                logged_in = await app.backend.accounts.auth_login(
+                    prov_arg, browser=browser_arg, profile_id=profile_arg
+                )
+            else:
+                logged_in = await app.backend.accounts.auth_login(prov_arg, browser=browser_arg)
         except Exception as exc:
             guided = _format_browser_auth_error(app, exc)
             app.notify_toast(guided or app.lang.t("auth_failed", error=exc))
@@ -296,6 +315,15 @@ async def _h_auth(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) ->
     app.sync_ui()
 
 
+def _model_matches_query(model: object, q_model: str) -> bool:
+    if str(getattr(model, "id", "")).lower() == q_model:
+        return True
+    if str(getattr(model, "title", "")).lower() == q_model:
+        return True
+    members = getattr(model, "_member_ids", None)
+    return bool(members and any(str(mid).lower() == q_model for mid in members))
+
+
 async def _h_model(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
     if not args:
         await app.open_model_picker()
@@ -307,14 +335,10 @@ async def _h_model(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -
     q_model = args[0].strip().lower()
     q_effort = args[1].strip().lower() if len(args) >= 2 else None
     matched = next(
-        (
-            (a, m)
-            for a, m in pairs
-            if a.key == pane.account_key and (m.id.lower() == q_model or m.title.lower() == q_model)
-        ),
+        ((a, m) for a, m in pairs if a.key == pane.account_key and _model_matches_query(m, q_model)),
         None,
     ) or next(
-        ((a, m) for a, m in pairs if m.id.lower() == q_model or m.title.lower() == q_model),
+        ((a, m) for a, m in pairs if _model_matches_query(m, q_model)),
         None,
     )
     if matched is None:
@@ -338,6 +362,17 @@ async def _h_model(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -
             chosen_effort = eff_match
         else:
             chosen_effort = args[1]
+    elif getattr(target_m, "_member_ids", None) and str(target_m.id).lower() != q_model:
+        member_eff = next(
+            (
+                e.id
+                for e in target_m.efforts
+                if str(getattr(e, "target_model", "")).lower() == q_model
+            ),
+            None,
+        )
+        if member_eff is not None:
+            chosen_effort = member_eff
     if pane.account_key != acc.key:
         if pane.chat_id and not pane.messages:
             pane.chat_id = None
@@ -363,7 +398,22 @@ async def _h_effort(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) 
         )
         current = find_model_entry(models, pane.model)
         if current is not None:
-            real_model, real_effort = resolve_model_effort(current, args[0])
+            q_eff = args[0].strip().lower()
+            if current.efforts:
+                eff_match = next(
+                    (
+                        e.id
+                        for e in current.efforts
+                        if e.id.lower() == q_eff or e.name.lower() == q_eff
+                    ),
+                    None,
+                )
+                if eff_match is None:
+                    app.notify_toast(f"Invalid effort '{args[0]}' for {current.id}.")
+                    return
+                real_model, real_effort = resolve_model_effort(current, eff_match)
+            else:
+                real_model, real_effort = resolve_model_effort(current, args[0])
             pane.model = real_model
             pane.effort = real_effort
             await app.backend.accounts.set_preferences(
@@ -386,7 +436,16 @@ async def _h_tool(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) ->
     if choice in {"none", "off", "clear"}:
         pane.active_tool = None
         app.notify_toast("Cleared prompt tool.")
-    elif choice in {"web", "research", "image"}:
+    elif choice in TOOL_CAPABILITY_BY_NAME:
+        caps = app.capabilities_for(pane.account_key)
+        required_cap = TOOL_CAPABILITY_BY_NAME[choice]
+        if (
+            caps
+            and any(c in caps for c in TOOL_CAPABILITY_BY_NAME.values())
+            and required_cap not in caps
+        ):
+            app.notify_toast(f"Tool '{choice}' is not supported by the active account.")
+            return
         pane.active_tool = choice
         app.notify_toast(f"Active tool set to: {choice}")
     else:

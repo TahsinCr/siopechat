@@ -12,7 +12,7 @@ from ...shortcuts import EXTRA_BINDABLE_ACTIONS
 from ...theme import available_theme_names, theme_label
 from ...widgets.picker import PickerModel, PickerOption
 from ..flags import parse_flags_for_command
-from ..registry import available_commands
+from ..registry import TOOL_CAPABILITY_BY_NAME, available_commands
 from .core import (
     ArgCompleter,
     ArgCtx,
@@ -183,6 +183,11 @@ async def _complete_auth(ctx: ArgCtx) -> PickerModel | None:
             return ctx.make_picker("/auth login provider", _provider_options(ctx))
         if ctx.arg_index == 2:
             return ctx.make_picker("/auth login browser (optional)", await _browser_options(ctx))
+        if ctx.arg_index == 3:
+            browser = ctx.prefix_tokens[2] if len(ctx.prefix_tokens) > 2 else None
+            return ctx.make_picker(
+                "/auth login profile (optional)", await _profile_options(ctx, browser)
+            )
         return None
     if ctx.arg_index == 1:
         return ctx.make_picker("/auth browser (optional)", await _browser_options(ctx))
@@ -327,6 +332,37 @@ async def _complete_help(ctx: ArgCtx) -> PickerModel | None:
     return ctx.make_picker("/help options", filter_candidates(ctx, cands))
 
 
+async def _complete_tool(ctx: ArgCtx) -> PickerModel | None:
+    if ctx.arg_index != 0:
+        return None
+    caps = ctx.app.capabilities_for(ctx.pane.account_key)
+    has_tool_caps = bool(caps and any(c in caps for c in TOOL_CAPABILITY_BY_NAME.values()))
+    all_tools = (
+        ("none", "Disable tool"),
+        ("web", "Web search"),
+        ("research", "Deep research"),
+        ("image", "Image generation"),
+    )
+    items: list[PickerOption] = []
+    cur = ctx.pane.active_tool or "none"
+    for name, desc in all_tools:
+        req_cap = TOOL_CAPABILITY_BY_NAME.get(name)
+        if has_tool_caps and req_cap is not None and caps is not None and req_cap not in caps:
+            continue
+        if ctx.q and ctx.q not in name and ctx.q not in desc.lower():
+            continue
+        items.append(
+            PickerOption(
+                id=name,
+                label=name,
+                detail=desc,
+                active=(name == cur),
+                payload=ctx.payload(name),
+            )
+        )
+    return ctx.make_picker("/tool options", items)
+
+
 async def _complete_search(ctx: ArgCtx) -> PickerModel | None:
     if ctx.arg_index < 1:
         return None
@@ -334,10 +370,11 @@ async def _complete_search(ctx: ArgCtx) -> PickerModel | None:
         ("all", "Search everything", False),
         ("chats", "Chat titles", False),
         ("messages", "Message bodies", False),
+        ("projects", "Projects", False),
         ("artifacts", "AI artifacts", False),
         ("sources", "Web sources", False),
     ]
-    return ctx.make_picker("/search scope", filter_candidates(ctx, cands))
+    return ctx.make_picker("/search scope", filter_candidates(ctx, cands, limit=10))
 
 
 async def _complete_select(ctx: ArgCtx) -> PickerModel | None:
@@ -347,15 +384,15 @@ async def _complete_select(ctx: ArgCtx) -> PickerModel | None:
         (str(idx), " ".join((u_msg.text if u_msg else "").split())[:48] or f"Turn #{idx}", False)
         for idx, (u_msg, _ais) in enumerate(ctx.pane.turns())
     ]
-    return ctx.make_picker("/select turn", filter_candidates(ctx, cands))
+    return ctx.make_picker("/select turn", filter_candidates(ctx, cands, limit=10))
 
 
 async def _complete_pane_focus(ctx: ArgCtx) -> PickerModel | None:
-    max_arg = 1 if ctx.cmd == "panel-move" else 0
+    max_arg = 1 if ctx.cmd_name == "panel-move" else 0
     if ctx.arg_index > max_arg:
         return None
     cands = [(str(i), f"Pane #{i}", False) for i in range(len(ctx.app.workspace.pane_ids()))]
-    return ctx.make_picker(f"/{ctx.cmd} options", filter_candidates(ctx, cands))
+    return ctx.make_picker(f"/{ctx.cmd_name} options", filter_candidates(ctx, cands, limit=10))
 
 
 async def _complete_shortcut_edit(ctx: ArgCtx) -> PickerModel | None:
@@ -512,6 +549,7 @@ ACCOUNT_SYSTEM_COMPLETERS: dict[str, ArgCompleter] = {
     "auth": _complete_auth,
     "model": _complete_model,
     "effort": _complete_effort,
+    "tool": _complete_tool,
     "theme": _complete_theme,
     "lang": _complete_lang,
     "voice": _complete_voice,

@@ -166,7 +166,6 @@
     "autostart_prompt_question": "Mulai layanan backend SiopeChat secara otomatis saat sistem boot?",
     "toast_autostart_enabled": "Mulai otomatis backend diaktifkan.",
     "toast_autostart_kept_off": "Mulai otomatis backend dinonaktifkan.",
-    "toast_schedule_created": "Jadwal dibuat: {name}",
     "toast_schedule_updated": "Jadwal diperbarui: {name}",
     "toast_schedule_deleted": "Jadwal dihapus: {name}",
     "toast_schedule_not_found": "Jadwal tidak ditemukan: {name}",
@@ -178,7 +177,7 @@
     "toast_backend_updated": "Backend diperbarui.",
     "flag_desc_np": "hanya obrolan tanpa proyek",
     "flag_desc_p": "filter berdasarkan nama atau ID proyek",
-    "flag_desc_wp": "sertakan obrolan proyek",
+    "flag_desc_wp": "filter berdasarkan penyedia (chatgpt, gemini, claude, grok)",
     "flag_desc_a": "akun target (kunci atau label)",
     "flag_desc_lang": "kode bahasa (atau auto)",
     "flag_desc_t": "jenis jadwal (once, daily, weekdays, weekly, hourly, cron)",
@@ -219,7 +218,9 @@
     "schedule_label_prompt": "Prompt",
     "schedule_label_last_status": "Status terakhir",
     "schedule_close_hint": "Jalankan `/schedule` lagi atau tekan `Esc` untuk menutup.",
-    "toast_schedule_error": "Kesalahan jadwal: {error}"
+    "toast_schedule_error": "Kesalahan jadwal: {error}",
+    "model_switched_temporary": "Model mode kerja tidak tersedia di obrolan sementara; beralih ke {model}.",
+    "model_switched_project_only": "Model mode kerja tidak tersedia di proyek dengan memori khusus proyek; beralih ke {model}."
   },
   "commands": {
     "help": {
@@ -228,7 +229,7 @@
       "usage": [
         "/help",
         "/help project-list",
-        "/help split"
+        "/help panel-split"
       ]
     },
     "news": {
@@ -238,7 +239,7 @@
       ]
     },
     "version": {
-      "desc": "Show SiopeChat, backend, webai-provider, and runtime versions",
+      "desc": "Tampilkan versi SiopeChat, backend, webai-provider, dan runtime",
       "usage": [
         "/version"
       ]
@@ -869,7 +870,7 @@
       ]
     },
     "date-time": {
-      "desc": "Select or set timestamp display format (auto uses OS locale).",
+      "desc": "Pilih atau atur format tampilan tanggal/waktu (auto mengikuti lokal OS).",
       "args": "[auto|24h|12h|iso|dmy|mdy]",
       "usage": [
         "/date-time",
@@ -879,7 +880,7 @@
       ]
     },
     "backend-autostart": {
-      "desc": "Enable or disable automatic backend daemon start on system boot.",
+      "desc": "Aktifkan atau nonaktifkan mulai otomatis daemon backend saat sistem dinyalakan.",
       "args": "[on|off]",
       "usage": [
         "/backend-autostart",
@@ -888,7 +889,7 @@
       ]
     },
     "schedule": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Tampilkan atau sembunyikan panel ringkasan jadwal.",
       "args": "",
       "usage": [
         "/schedule",
@@ -896,35 +897,35 @@
       ]
     },
     "schedule-list": {
-      "desc": "Toggle the schedules overview panel.",
+      "desc": "Tampilkan atau sembunyikan panel ringkasan jadwal.",
       "args": "",
       "usage": [
         "/schedule-list"
       ]
     },
     "schedule-add": {
-      "desc": "Create a one-shot or recurring scheduled prompt.",
+      "desc": "Buat prompt terjadwal sekali jalan atau berulang.",
       "args": "<title> -w:<when> -pr:<prompt> [-t:once|cron] [-a:] [-m:] [-c:] [-ms:skip|run_once]",
       "usage": [
         "/schedule-add \"Morning Summary\" -w:\"0 9 * * *\" -pr:\"Summarize today\""
       ]
     },
     "schedule-edit": {
-      "desc": "Edit an existing schedule by title or ID.",
+      "desc": "Ubah jadwal yang ada berdasarkan judul atau ID.",
       "args": "<title> [-w:<when>] [-pr:<prompt>] [-a:] [-m:] [-c:] [-ms:skip|run_once] [-n:on|off]",
       "usage": [
         "/schedule-edit \"Morning Summary\" -w:\"0 10 * * *\""
       ]
     },
     "schedule-delete": {
-      "desc": "Delete a schedule by title or ID.",
+      "desc": "Hapus jadwal berdasarkan judul atau ID.",
       "args": "<title>",
       "usage": [
         "/schedule-delete \"Morning Summary\""
       ]
     },
     "schedule-missed": {
-      "desc": "Set global policy for missed schedules while the daemon was off.",
+      "desc": "Atur kebijakan global untuk jadwal yang terlewat saat daemon mati.",
       "args": "[skip|run_once]",
       "usage": [
         "/schedule-missed",
@@ -932,7 +933,5 @@
         "/schedule-missed run_once"
       ]
     }
-  },
-  "model_switched_temporary": "Model mode kerja tidak tersedia di obrolan sementara; beralih ke {model}.",
-  "model_switched_project_only": "Model mode kerja tidak tersedia di proyek dengan memori khusus proyek; beralih ke {model}."
+  }
 }
