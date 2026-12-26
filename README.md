@@ -93,6 +93,19 @@ Don't lock yourself into a single model when working through a tough problem. Sp
 
 ---
 
+### Background Schedules & Automated Prompts
+
+Run recurring briefs, digests, or one-shot reminders automatically in the background through the shared `siopechat-daemon`—even when no terminal window is open:
+
+![SiopeChat background schedules, live chat picker, and /schedule summary card](assets/schedules.gif)
+
+- **Friendly local-timezone syntax (`/schedule-add`):** Create one-shot or recurring jobs without memorizing UTC cron math. Pass natural positional timing such as `daily 09:00`, `weekdays 08:30`, `weekly 10:00`, `hourly 15`, relative durations (`30m`, `2h`, `1d`), `once 2026-12-30 09:00`, or standard 5-field cron expressions (for example `/schedule-add "Morning Brief" daily 09:00 "Summarize overnight alerts" -tc`).
+- **Flexible chat targets, accounts & live pickers:** Route scheduled runs into an existing conversation with the multi-account `-c:` chat picker, open a fresh persistent conversation each run with `-nc`, or keep output out of your archive with `-tc` (temporary chat). Pin a specific account, model, thinking effort, or desktop notification setting anytime via `-a:`, `-m:`, `-e:`, and `-n:on|off`.
+- **Inspect, edit & control offline catch-up (`/schedule`, `/schedule-edit`, `/schedule-delete`, `/schedule-missed`):** Open a live Markdown summary card with `/schedule` (`/schedule-list`), update schedules in place via `/schedule-edit`, remove them with `/schedule-delete`, and choose whether missed runs while offline are skipped or executed once via `/schedule-missed <skip|run_once>` (or per job with `-ms:`).
+- **Optional daemon boot autostart (`/backend-autostart`):** Enable `/backend-autostart on` so `siopechat-daemon` starts automatically on login and keeps your schedules running reliably across Linux, macOS, and Windows.
+
+---
+
 ### 9 Built-In Themes, 24 Languages & Custom Shortcuts
 
 Tailor SiopeChat to your terminal aesthetic and muscle memory in seconds:
