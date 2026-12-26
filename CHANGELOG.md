@@ -8,18 +8,25 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ## [Unreleased]
 
+### Added
+
+- Added `/search projects` (`SearchScope::Projects`), `/auth login` `profile_id` forwarding and completion, `/chat-move none` project unassignment, capability-aware `/tool` completion, `ACCOUNT_*` / `UPDATE_AVAILABLE` v2 broadcast event handling, and `research_progress` / `verification_begin` stream event handling.
+- Added 46 new regression, backend-v2 contract, 24-locale parity, and performance-budget tests across `tests/test_commands_v2_audit.py`, `tests/test_core_controllers_and_stream.py`, and `tests/test_render_perf.py`.
+
 ### Changed
 
 - Coalesce rapid full-text and thinking replacements during streaming. Keep the first and final updates visible.
-
 - Renamed the bottom-right status bar indicator label from `engine` to `daemon` (`src/tui/widgets/status_bar.py`, `tests/test_v2_features.py`).
 - Added `/schedule` to the welcome-screen quick-action hint rows (`src/tui/widgets/chat_renderer.py`, `tests/test_v2_features.py`).
+- Optimized UI rendering and streaming hot paths (`src/tui/markdown/`, `src/tui/widgets/`, `src/tui/theme.py`, `src/tui/mascot.py`): incremental top-level block caching and thread-local Markdown/Pygments caching (`7.2x`–`16.3x` faster streaming Markdown), bounded FIFO `_turn_cache`, zero-allocation message snapshots with `_messages_version`, precomputed `TurnMinimap`/`ChatBodyView` strip caches (`29.4x`–`34.7x` faster paint/scroll), `bisect`-based turn navigation, deduplicated `ComposerWidget` highlight rebuilds, and cached `Theme.build_tcss` (`6.9x`) with bounded `_THEME_CACHE`.
+- Optimized core audio, shortcut, and startup hot paths (`src/tui/audio/capture.py`, `src/tui/shortcuts.py`, `src/tui/app.py`, `src/bootstrap.py`, `src/tui/controllers/session.py`): `audioop` C fast-path with Python 3.13+ fallback (`analyze_pcm16_frame` `36.2x`, `resample_pcm16_mono` `22.6x`), cached `ShortcutManager`/`normalize_key` (`28.8x`), parallelized `restore_session_layout`, bounded `warmup_sounddevice` waits, and fewer redundant startup RPCs.
+- Optimized slash and `@` completion hot paths (`src/tui/commands/`): cached grouped/ranked `eligible_models_for_pane` (`17.7x`), early-exit `@chat:` completion (`9.1x`), faster `/model ` (`3.5x`) and `/chat-open` (`2.3x`) pickers, cached command/flag specs, and deduplicated `expand_tags_for_send` RPCs.
+- Removed dead code across TUI modules (`WorkspaceManager.swap_indices`, unused `effort_index:` branch in `ActionsController`, `ChatPaneView._frame_idx`, unused `InlinePicker` `hdr` allocation, unused `StatusBarWidget` `backend_version` signature, and orphan `toast_schedule_created` i18n key).
 
 ### Fixed
 
 - Use the saved user message for both forms of `/edit` and the assistant response for `/retry`. Restore the previous turn if the replacement fails.
 - Keep queued draft messages associated with their original conversation and show incomplete sync results when a service fails.
-
 - Handled `StreamUpdate` events with `kind` `"error"`, `"rate_limited"`, and `"account_paused"` in `StreamController._on_update` (`src/tui/controllers/stream.py`), clearing `pane.streaming` and showing a localized toast notification instead of silently stalling.
 - Added localized `toast_auth_expired` and `toast_stream_error` messages under `ui` across all 24 language packs (`src/tui/lang/*.json`), removed the hardcoded `"Stream error: ..."` fallback, and added regression test `test_stream_update_error_events_show_localized_toast_and_clear_streaming` (`tests/test_audit_regressions.py`).
 - Deduplicated `(ordinal, role)` entries in `StreamController.merge_completed_message` for temporary chats as well as persistent chats (`src/tui/controllers/stream.py`, covered by `test_temp_chat_merge_deduplicates_matching_ordinal_and_role` in `tests/test_audit_regressions.py`).
@@ -28,6 +35,12 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 - Localized all `/schedule` card strings (heading, default missed policy, empty state, state badges, field labels, temporary chat label, close hint, and error toast) across all 24 language packs (`src/tui/commands/handlers/schedule.py`, `src/tui/lang/*.json`), and translated `toast_schedule_missed_set` in `src/tui/lang/zh.json`.
 - Documented upstream Gemini web transport behavior (retained non-browser `StreamGenerate`/`batchexecute` path due to newer `BotGuard`/`WAA` browser verification, no headless browser/bypass, occasional slower persistent turns and `code=1097` cookie-rotation errors) across `README.md`, `README-TR.md`, and `README-RU.md`.
 - Refreshed `_accounts_cache` after `SessionController.run_background_sync()` completes (`src/tui/controllers/session.py`) so live provider capabilities replace any initial cold-start values once sessions are opened.
+- Fixed `format_tool_trace_line` argument order and `/research-start` → `/research start` toast in `StreamController`, cleaned orphan `pending_u_` draft messages on stream errors, and preserved queued draft chat bindings across navigation (`src/tui/controllers/stream.py`).
+- Fixed real backend v2 `ManagedAudioSession` compatibility (`RateLimitedError`, `AudioStreamEvent(kind="error")`, `finish()` returning `None` with bounded event-wait and `voice_empty` toast, concurrent `start()`/`cancel()` cleanup, PortAudio initial sample-rate/channel ordering before `stream.start()`, and non-blocking `executor.shutdown`).
+- Fixed persistence of theme, `show_thinking`, and shortcuts across restarts (`tui_config`), `_shutdown_runtime` self-cancellation, `load_chat_into_pane` rapid-switch generation races, concurrent `updater.py` cache writes (atomic `os.replace` off the event loop), grouped chatmode `step_effort`, and `ShortcutManager.clear` return semantics.
+- Fixed `/pane-focus` and `/panel-move` completion `AttributeError` (`ctx.cmd` → `ctx.cmd_name`), `FLAG_WEB_PROVIDER.long_name`, `/schedule` Markdown card rendering, `/schedule-edit` kind and `_parse_when("once")` UTC RFC3339 conversion, `/attach-remove` with spaces in filenames, and active stream/task cancellation on `/chat-new`, `/chat-temp`, `/chat-delete`, and `/account-delete`.
+- Fixed CJK/emoji wrapping and truncation overflow, stale CSS/style caches on `ChatBodyView`/`TurnMinimap`, same-length message refresh detection in `RightSidebar`, and `NaN`/`±inf` guards in `sparkline` and `datetime_fmt`.
+- Moved misplaced top-level `model_switched_temporary` and `model_switched_project_only` keys under `ui` across all 24 locale packs (`src/tui/lang/*.json`), translated 35 missing UI keys in `zh.json` and 9 v2 command descriptions across all non-English locales, and added `"azerbaijani"`/`"turkmen"` locale extraction aliases.
 
 ## [2.5.3] - 2026-12-20
 
