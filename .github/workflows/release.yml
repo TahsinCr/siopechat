@@ -188,12 +188,7 @@ jobs:
           if not defined SIOPECHAT_INSTALL_METHOD set "SIOPECHAT_INSTALL_METHOD=msi"
           if exist "%LOCALAPPDATA%\SiopeChat\updates\pending.json" (
               powershell -NoProfile -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\SiopeChat\updates\apply_update.ps1"
-              if exist "%~dp0..\runtime\python.exe" (
-                  "%~dp0..\runtime\python.exe" -m bootstrap %*
-              ) else (
-                  echo [SiopeChat] runtime\python.exe is missing. Check %LOCALAPPDATA%\SiopeChat\updates\msi-update.log
-                  exit /b 1
-              )
+              "%~dp0..\runtime\python.exe" -m bootstrap %*
           ) else (
               "%~dp0..\runtime\python.exe" -m bootstrap %*
           )
