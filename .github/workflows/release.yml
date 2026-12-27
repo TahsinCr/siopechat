@@ -167,6 +167,22 @@ jobs:
           New-Item -ItemType Directory -Force -Path $sitePackages | Out-Null
           $wheel = (Get-ChildItem -Path "dist\*.whl" | Select-Object -First 1).FullName
           uv pip install --python "$runtime\python.exe" --target $sitePackages --no-compile $wheel
+          # uv pip install --target places wheel data/scripts (siopechat-daemon.exe) under $sitePackages\bin or Scripts.
+          # Relocate siopechat-daemon.exe alongside siopechat_backend so find_daemon_binary() always finds it directly.
+          $daemonDst = Join-Path $sitePackages "siopechat_backend\siopechat-daemon.exe"
+          if (-not (Test-Path -LiteralPath $daemonDst)) {
+            $daemonSrc = Get-ChildItem -Path $sitePackages -Recurse -File -Filter "siopechat-daemon.exe" | Select-Object -First 1
+            if (-not $daemonSrc) {
+              throw "siopechat-daemon.exe was not found in staged site-packages!"
+            }
+            Move-Item -LiteralPath $daemonSrc.FullName -Destination $daemonDst -Force
+          }
+          foreach ($extraDir in @("bin", "Scripts")) {
+            $d = Join-Path $sitePackages $extraDir
+            if (Test-Path -LiteralPath $d) {
+              Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue
+            }
+          }
           # Compile site-packages to legacy sourceless .pyc next to each module, dropping .py and __pycache__.
           & "$runtime\python.exe" -m compileall -b -f -q $sitePackages
           Get-ChildItem -Path $sitePackages -Recurse -Directory -Filter "__pycache__" |
@@ -179,9 +195,35 @@ jobs:
           }
           Get-ChildItem -Path $sitePackages -Recurse -Include "*.pdb" -File |
             Remove-Item -Force -ErrorAction SilentlyContinue
-          # Smoke-test sourceless embeddable runtime end-to-end.
+          # Smoke-test sourceless embeddable runtime AND real daemon spawn over Windows Named Pipe.
           & "$runtime\python.exe" -m bootstrap --help
-          & "$runtime\python.exe" -c "import bootstrap, tui.app, tui.markdown, tui.commands, tui.mascot, tui.updater, siopechat_backend, textual, rich, pygments, orjson, sounddevice, ssl, sqlite3, ctypes, urllib.request; from pygments.lexers import get_lexer_by_name; assert get_lexer_by_name('python').name == 'Python'; assert tui.mascot.load_mascot_asset().frame_count > 0; assert 'msiexec.exe' in tui.updater._load_msi_apply_script(); from tui.lang import available_locales; assert len(available_locales()) >= 24; from tui.theme import available_theme_names; assert len(available_theme_names()) >= 9; print('EMBED_OK')"
+          $stageProbe = @'
+          import asyncio, pathlib, tempfile
+          import bootstrap, tui.app, tui.markdown, tui.commands, tui.mascot, tui.updater
+          import siopechat_backend, textual, rich, pygments, orjson, sounddevice, ssl, sqlite3, ctypes, urllib.request
+          from pygments.lexers import get_lexer_by_name
+          from siopechat_backend._daemon_bin import find_daemon_binary
+          from tui.lang import available_locales
+          from tui.theme import available_theme_names
+
+          db = find_daemon_binary()
+          assert pathlib.Path(db).is_file(), f"missing daemon: {db}"
+          assert get_lexer_by_name("python").name == "Python"
+          assert tui.mascot.load_mascot_asset().frame_count > 0
+          assert "msiexec.exe" in tui.updater._load_msi_apply_script()
+          assert len(available_locales()) >= 24
+          assert len(available_theme_names()) >= 9
+
+          async def _probe():
+              tmp = tempfile.mkdtemp(prefix="sc-stage-")
+              async with siopechat_backend.SiopeBackend.open(tmp, mock=True, retry_timeout_seconds=10.0) as b:
+                  await b.accounts.list()
+
+          asyncio.run(_probe())
+          print("EMBED_OK", db)
+          '@
+          & "$runtime\python.exe" -c $stageProbe
+          Get-Process -Name 'siopechat-daemon' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force -Path "$stage\bin" | Out-Null
           $cmd = @"
           @echo off
@@ -227,6 +269,24 @@ jobs:
           $newMsi = "$PWD\msi-out\siopechat-$($env:PKG_VERSION)-win-x64.msi"
           $newSha = (Get-FileHash -LiteralPath $newMsi -Algorithm SHA256).Hash.ToLowerInvariant()
 
+          $installedProbe = @'
+          import asyncio, pathlib, sys, tempfile
+          assert sys.version_info[:2] == (3, 13), sys.version
+          import bootstrap, tui.app, tui.mascot, tui.updater, siopechat_backend
+          from siopechat_backend._daemon_bin import find_daemon_binary
+
+          db = find_daemon_binary()
+          assert pathlib.Path(db).is_file(), f"missing daemon: {db}"
+
+          async def _probe():
+              tmp = tempfile.mkdtemp(prefix="sc-msi-")
+              async with siopechat_backend.SiopeBackend.open(tmp, mock=True, retry_timeout_seconds=10.0) as b:
+                  await b.accounts.list()
+
+          asyncio.run(_probe())
+          print("OK", sys.version, db)
+          '@
+
           function Assert-InstalledRuntime($label) {
             if (-not (Test-Path -LiteralPath $pyExe)) {
               throw "runtime\python.exe is missing after $label!"
@@ -235,10 +295,12 @@ jobs:
             if ($LASTEXITCODE -ne 0) {
               throw "siopechat.cmd --help failed after ${label}: $LASTEXITCODE"
             }
-            & $pyExe -c "import sys; assert sys.version_info[:2] == (3, 13), sys.version; import bootstrap, tui.app, tui.mascot, tui.updater, siopechat_backend; print('OK', sys.version)"
+            & $pyExe -c $installedProbe
             if ($LASTEXITCODE -ne 0) {
-              throw "Python 3.13 runtime verification failed after ${label}: $LASTEXITCODE"
+              throw "Python 3.13 + daemon verification failed after ${label}: $LASTEXITCODE"
             }
+            Get-Process -Name 'siopechat-daemon' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Milliseconds 300
           }
 
           # 1) Fresh install -> verify -> uninstall

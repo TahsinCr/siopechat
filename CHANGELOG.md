@@ -6,6 +6,17 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 Release versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html);
 Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.2-beta`).
 
+## [2.6.4] - 2026-12-27
+
+### Fixed
+
+- Relocate `siopechat-daemon.exe` from `--target` `bin/`/`Scripts/` into `runtime\Lib\site-packages\siopechat_backend\siopechat-daemon.exe` in `.github/workflows/release.yml` so `find_daemon_binary()` always resolves the bundled daemon inside the Windows MSI instead of failing with `FileNotFoundError: [WinError 2]` on startup.
+- Extend Windows MSI staging and install/upgrade smoke tests to assert `find_daemon_binary()` points to an existing file and actually spawn and query `siopechat-daemon.exe --mock` over a Windows Named Pipe before releasing.
+
+### Changed
+
+- Bump packaging manifests (`siopechat.rb`, `PKGBUILD`, `winget.yaml`) to `2.6.4` (SHA256 checksums will be refreshed once `v2.6.4` publishes).
+
 ## [2.6.3] - 2026-12-27
 
 ### Changed
