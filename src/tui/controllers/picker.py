@@ -580,12 +580,19 @@ class PickerController:
         app = self.app
         pane = app.workspace.focused
         pairs = await eligible_models_for_pane(app, pane, prefer_cache=True)
-        if not pairs:
-            pairs = await eligible_models_for_pane(app, pane, prefer_cache=False)
-            if not pairs:
+        cached_accs = {a.key for a, _ in pairs}
+        accounts = await app.completion_cache.get_accounts(app.backend, prefer_cache=True)
+        target_keys = (
+            {pane.account_key}
+            if (pane.messages and pane.account_key)
+            else {a.key for a in accounts if a.enabled}
+        )
+        if not pairs or (target_keys - cached_accs):
+            fresh_pairs = await eligible_models_for_pane(app, pane, prefer_cache=False)
+            if not fresh_pairs:
                 app.notify_toast("Add or enable an account first (/auth or /account-add).")
                 return
-            app.picker.show_model(self._build_model_picker_model(pane, pairs))
+            app.picker.show_model(self._build_model_picker_model(pane, fresh_pairs))
             return
         model = self._build_model_picker_model(pane, pairs)
         shown_sig = tuple((o.id, o.label, o.detail, o.active) for o in model.items)
