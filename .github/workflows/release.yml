@@ -144,11 +144,11 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           $stage = "$PWD\stage"
           $runtime = "$stage\runtime"
-          $embedZip = "$PWD\python-3.12.10-embed-amd64.zip"
-          $expectedSha = "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3"
+          $embedZip = "$PWD\python-3.13.17-embed-amd64.zip"
+          $expectedSha = "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38"
           New-Item -ItemType Directory -Force -Path $runtime | Out-Null
           Invoke-WebRequest `
-            -Uri "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip" `
+            -Uri "https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip" `
             -OutFile $embedZip
           $actualSha = (Get-FileHash -LiteralPath $embedZip -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actualSha -ne $expectedSha) {
@@ -157,12 +157,12 @@ jobs:
           Expand-Archive -LiteralPath $embedZip -DestinationPath $runtime -Force
           Remove-Item -LiteralPath $embedZip -Force
           $pth = @"
-          python312.zip
+          python313.zip
           .
           Lib\site-packages
           import site
           "@
-          Set-Content -Path "$runtime\python312._pth" -Value $pth -Encoding Ascii
+          Set-Content -Path "$runtime\python313._pth" -Value $pth -Encoding Ascii
           $sitePackages = "$runtime\Lib\site-packages"
           New-Item -ItemType Directory -Force -Path $sitePackages | Out-Null
           $wheel = (Get-ChildItem -Path "dist\*.whl" | Select-Object -First 1).FullName
@@ -181,14 +181,19 @@ jobs:
             Remove-Item -Force -ErrorAction SilentlyContinue
           # Smoke-test sourceless embeddable runtime end-to-end.
           & "$runtime\python.exe" -m bootstrap --help
-          & "$runtime\python.exe" -c "import bootstrap, tui.app, tui.markdown, tui.commands, siopechat_backend, textual, rich, pygments, orjson, sounddevice, ssl, sqlite3, ctypes, urllib.request; from pygments.lexers import get_lexer_by_name; assert get_lexer_by_name('python').name == 'Python'; from tui.lang import available_locales; assert len(available_locales()) >= 24; from tui.theme import available_theme_names; assert len(available_theme_names()) >= 9; print('EMBED_OK')"
+          & "$runtime\python.exe" -c "import bootstrap, tui.app, tui.markdown, tui.commands, tui.mascot, tui.updater, siopechat_backend, textual, rich, pygments, orjson, sounddevice, ssl, sqlite3, ctypes, urllib.request; from pygments.lexers import get_lexer_by_name; assert get_lexer_by_name('python').name == 'Python'; assert tui.mascot.load_mascot_asset().frame_count > 0; assert 'msiexec.exe' in tui.updater._load_msi_apply_script(); from tui.lang import available_locales; assert len(available_locales()) >= 24; from tui.theme import available_theme_names; assert len(available_theme_names()) >= 9; print('EMBED_OK')"
           New-Item -ItemType Directory -Force -Path "$stage\bin" | Out-Null
           $cmd = @"
           @echo off
           if not defined SIOPECHAT_INSTALL_METHOD set "SIOPECHAT_INSTALL_METHOD=msi"
           if exist "%LOCALAPPDATA%\SiopeChat\updates\pending.json" (
               powershell -NoProfile -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\SiopeChat\updates\apply_update.ps1"
-              "%~dp0..\runtime\python.exe" -m bootstrap %*
+              if exist "%~dp0..\runtime\python.exe" (
+                  "%~dp0..\runtime\python.exe" -m bootstrap %*
+              ) else (
+                  echo [SiopeChat] runtime\python.exe is missing. Check %LOCALAPPDATA%\SiopeChat\updates\msi-update.log
+                  exit /b 1
+              )
           ) else (
               "%~dp0..\runtime\python.exe" -m bootstrap %*
           )
@@ -208,11 +213,89 @@ jobs:
           $msiVer = ($env:PKG_VERSION -replace '[^0-9.].*$', '')
           if ($msiVer -notmatch '^\d+\.\d+\.\d+$') { $msiVer = "2.0.0" }
           New-Item -ItemType Directory -Force -Path "msi-out" | Out-Null
+          $outMsi = "$PWD\msi-out\siopechat-$($env:PKG_VERSION)-win-x64.msi"
           wix build siopechat.wxs `
             -arch x64 `
             -d Version=$msiVer `
             -d StageDir="$PWD\stage" `
-            -o "msi-out\siopechat-$($env:PKG_VERSION)-win-x64.msi"
+            -o $outMsi
+
+      - name: Smoke-test MSI fresh install, v2.6.1 upgrade, and v2.6.2 self-update
+        shell: pwsh
+        env:
+          PKG_VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $installRoot = Join-Path $env:LOCALAPPDATA "Programs\SiopeChat"
+          $pyExe = Join-Path $installRoot "runtime\python.exe"
+          $cmdExe = Join-Path $installRoot "bin\siopechat.cmd"
+          $newMsi = "$PWD\msi-out\siopechat-$($env:PKG_VERSION)-win-x64.msi"
+          $newSha = (Get-FileHash -LiteralPath $newMsi -Algorithm SHA256).Hash.ToLowerInvariant()
+
+          function Assert-InstalledRuntime($label) {
+            if (-not (Test-Path -LiteralPath $pyExe)) {
+              throw "runtime\python.exe is missing after $label!"
+            }
+            & $cmdExe --help | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+              throw "siopechat.cmd --help failed after $label: $LASTEXITCODE"
+            }
+            & $pyExe -c "import sys; assert sys.version_info[:2] == (3, 13), sys.version; import bootstrap, tui.app, tui.mascot, tui.updater, siopechat_backend; print('OK', sys.version)"
+            if ($LASTEXITCODE -ne 0) {
+              throw "Python 3.13 runtime verification failed after $label: $LASTEXITCODE"
+            }
+          }
+
+          # 1) Fresh install -> verify -> uninstall
+          $pFresh = Start-Process msiexec.exe -ArgumentList @('/i', "`"$newMsi`"", '/qn', '/norestart', '/l*v', "`"$PWD\msi-fresh.log`"") -Wait -PassThru -NoNewWindow
+          if ($pFresh.ExitCode -ne 0) { Get-Content "$PWD\msi-fresh.log" -Tail 80; throw "Fresh MSI install failed: $($pFresh.ExitCode)" }
+          Assert-InstalledRuntime "fresh install"
+          $pUnFresh = Start-Process msiexec.exe -ArgumentList @('/x', "`"$newMsi`"", '/qn', '/norestart') -Wait -PassThru -NoNewWindow
+          if ($pUnFresh.ExitCode -ne 0) { throw "Fresh MSI uninstall failed: $($pUnFresh.ExitCode)" }
+
+          # 2) v2.6.1 (CPython 3.12.16) -> new MSI (Python 3.13.17) MajorUpgrade
+          $v261Msi = "$PWD\siopechat-2.6.1-win-x64.msi"
+          Invoke-WebRequest -Uri "https://github.com/TahsinCr/siopechat/releases/download/v2.6.1/siopechat-2.6.1-win-x64.msi" -OutFile $v261Msi
+          $p261 = Start-Process msiexec.exe -ArgumentList @('/i', "`"$v261Msi`"", '/qn', '/norestart', '/l*v', "`"$PWD\msi-v261.log`"") -Wait -PassThru -NoNewWindow
+          if ($p261.ExitCode -ne 0) { throw "v2.6.1 baseline MSI install failed: $($p261.ExitCode)" }
+          $pUp1 = Start-Process msiexec.exe -ArgumentList @('/i', "`"$newMsi`"", '/qn', '/norestart', '/l*v', "`"$PWD\msi-up261.log`"") -Wait -PassThru -NoNewWindow
+          if ($pUp1.ExitCode -ne 0 -and $pUp1.ExitCode -ne 3010) { Get-Content "$PWD\msi-up261.log" -Tail 80; throw "MSI upgrade from v2.6.1 failed: $($pUp1.ExitCode)" }
+          if (-not (Test-Path -LiteralPath $pyExe)) {
+            Get-Content "$PWD\msi-up261.log" | Select-String -Pattern "python\.exe|Won't overwrite|Error|RemoveExisting" | Select-Object -Last 60
+          }
+          Assert-InstalledRuntime "upgrade from v2.6.1"
+          Start-Process msiexec.exe -ArgumentList @('/x', "`"$newMsi`"", '/qn', '/norestart') -Wait -PassThru -NoNewWindow | Out-Null
+
+          # 3) v2.6.2 (embeddable 3.12.10) -> new MSI via real pending.json + apply_update.ps1 + siopechat.cmd self-update
+          $v262Msi = "$PWD\siopechat-2.6.2-win-x64.msi"
+          Invoke-WebRequest -Uri "https://github.com/TahsinCr/siopechat/releases/download/v2.6.2/siopechat-2.6.2-win-x64.msi" -OutFile $v262Msi
+          $p262 = Start-Process msiexec.exe -ArgumentList @('/i', "`"$v262Msi`"", '/qn', '/norestart', '/l*v', "`"$PWD\msi-v262.log`"") -Wait -PassThru -NoNewWindow
+          if ($p262.ExitCode -ne 0) { throw "v2.6.2 baseline MSI install failed: $($p262.ExitCode)" }
+          $updatesDir = Join-Path $env:LOCALAPPDATA "SiopeChat\updates"
+          New-Item -ItemType Directory -Force -Path $updatesDir | Out-Null
+          Copy-Item -LiteralPath "src\tui\apply_msi_update.ps1" -Destination (Join-Path $updatesDir "apply_update.ps1") -Force
+          $stagedMsi = Join-Path $updatesDir (Split-Path -Leaf $newMsi)
+          Copy-Item -LiteralPath $newMsi -Destination $stagedMsi -Force
+          @{
+            version = $env:PKG_VERSION
+            msi_path = $stagedMsi
+            sha256 = $newSha
+            install_dir = $installRoot
+          } | ConvertTo-Json | Set-Content -Path (Join-Path $updatesDir "pending.json") -Encoding UTF8
+          & $cmdExe --help | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            $uLog = Join-Path $updatesDir "msi-update.log"
+            if (Test-Path -LiteralPath $uLog) { Get-Content $uLog -Tail 80 }
+            throw "Self-update via siopechat.cmd failed: $LASTEXITCODE"
+          }
+          if (Test-Path -LiteralPath (Join-Path $updatesDir "pending.json")) {
+            throw "pending.json was not cleared after self-update!"
+          }
+          Assert-InstalledRuntime "self-update from v2.6.2"
+          $pUnFinal = Start-Process msiexec.exe -ArgumentList @('/x', "`"$newMsi`"", '/qn', '/norestart') -Wait -PassThru -NoNewWindow
+          if ($pUnFinal.ExitCode -ne 0) { throw "Final MSI uninstall failed: $($pUnFinal.ExitCode)" }
+          Remove-Item -LiteralPath $v261Msi, $v262Msi -Force -ErrorAction SilentlyContinue
+          Write-Host "ALL_MSI_SCENARIOS_OK"
 
       - name: Upload Windows MSI
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

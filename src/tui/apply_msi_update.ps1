@@ -52,8 +52,8 @@ try {
     }
 
     Write-Host '[SiopeChat] Applying update silently...'
-    $args = @('/i', "`"$msiPath`"", '/qn', '/norestart', '/l*v', "`"$logPath`"")
-    $proc = Start-Process -FilePath 'msiexec.exe' -ArgumentList $args -Wait -PassThru -NoNewWindow
+    $msiArgs = @('/i', "`"$msiPath`"", '/qn', '/norestart', '/l*v', "`"$logPath`"")
+    $proc = Start-Process -FilePath 'msiexec.exe' -ArgumentList $msiArgs -Wait -PassThru -NoNewWindow
     $rc = $proc.ExitCode
     if ($rc -ne 0 -and $rc -ne 3010) {
         throw "Windows Installer exited with code $rc. Log: $logPath"

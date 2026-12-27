@@ -6,6 +6,20 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 Release versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html);
 Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.2-beta`).
 
+## [2.6.3] - 2026-12-27
+
+### Changed
+
+- Upgrade the Windows x64 MSI embeddable runtime from Python 3.12.10 to Python 3.13.17 (`python-3.13.17-embed-amd64.zip`, SHA256-verified, `python313._pth`) so `python.exe` has a strictly higher PE file version than both v2.6.1 (CPython 3.12.16) and v2.6.2 (Python 3.12.10).
+- Set explicit `Schedule="afterInstallValidate"` on `<MajorUpgrade>` in `siopechat.wxs`.
+- Add end-to-end Windows MSI smoke tests in `.github/workflows/release.yml` covering fresh install, `v2.6.1` `MajorUpgrade`, `v2.6.2` self-update via `pending.json` + `apply_update.ps1` + `siopechat.cmd`, and sourceless `.pyc` resource checks (`mascot.bin`, `apply_msi_update.ps1`).
+- Bump packaging manifests (`siopechat.rb`, `PKGBUILD`, `winget.yaml`) to `2.6.3` (SHA256 checksums will be refreshed once `v2.6.3` publishes).
+
+### Fixed
+
+- Prevent `runtime\python.exe` from going missing after upgrading from v2.6.1 (3.12.16) to embeddable MSI builds (avoiding Windows Installer file-version downgrade with shared Component GUIDs) and print a clear `msi-update.log` diagnostic in `siopechat.cmd` if `runtime\python.exe` is ever absent after an update.
+- Rename `$args` to `$msiArgs` in `src/tui/apply_msi_update.ps1` to avoid shadowing PowerShell's automatic `$args` variable.
+
 ## [2.6.2] - 2026-12-27
 
 ### Added
