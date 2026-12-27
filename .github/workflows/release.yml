@@ -238,11 +238,11 @@ jobs:
             }
             & $cmdExe --help | Out-Null
             if ($LASTEXITCODE -ne 0) {
-              throw "siopechat.cmd --help failed after $label: $LASTEXITCODE"
+              throw "siopechat.cmd --help failed after ${label}: $LASTEXITCODE"
             }
             & $pyExe -c "import sys; assert sys.version_info[:2] == (3, 13), sys.version; import bootstrap, tui.app, tui.mascot, tui.updater, siopechat_backend; print('OK', sys.version)"
             if ($LASTEXITCODE -ne 0) {
-              throw "Python 3.13 runtime verification failed after $label: $LASTEXITCODE"
+              throw "Python 3.13 runtime verification failed after ${label}: $LASTEXITCODE"
             }
           }
 
