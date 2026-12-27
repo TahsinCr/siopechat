@@ -222,7 +222,8 @@
     "model_switched_temporary": "Arbetslägesmodeller är inte tillgängliga i tillfälliga chattar; bytte till {model}.",
     "model_switched_project_only": "Arbetslägesmodeller är inte tillgängliga i projekt med endast projektminne; bytte till {model}.",
     "toast_schedule_enabled": "Schema aktiverat: {name}",
-    "toast_schedule_disabled": "Schema pausat: {name}"
+    "toast_schedule_disabled": "Schema pausat: {name}",
+    "auth_browser_not_found": "Ingen webbläsare baserad på Chromium som stöds hittades. Installera Chrome, Edge eller Brave, eller ange WP_BROWSER_BIN till körbar sökväg."
   },
   "commands": {
     "help": {

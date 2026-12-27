@@ -222,7 +222,8 @@
     "model_switched_temporary": "ワークモードのモデルは一時チャットでは利用できません。{model} に切り替えました。",
     "model_switched_project_only": "ワークモードのモデルはプロジェクト専用メモリのプロジェクトでは利用できません。{model} に切り替えました。",
     "toast_schedule_enabled": "スケジュールを有効化しました: {name}",
-    "toast_schedule_disabled": "スケジュールを一時停止しました: {name}"
+    "toast_schedule_disabled": "スケジュールを一時停止しました: {name}",
+    "auth_browser_not_found": "対応する Chromium ブラウザーが見つかりません。Chrome、Edge、または Brave をインストールするか、WP_BROWSER_BIN に実行ファイルのパスを設定して再試行してください。"
   },
   "commands": {
     "help": {

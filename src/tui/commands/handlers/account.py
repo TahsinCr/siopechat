@@ -193,6 +193,18 @@ def _format_browser_auth_error(app: SiopeApp, error: object) -> str | None:
         )
     ):
         return app.lang.t("auth_v20_decrypt_failed")
+    if (
+        err_type == "ProfileDependencyError"
+        or detail_code in {"profile_dependency", "browser_not_found"}
+        or any(
+            token in text
+            for token in (
+                "no supported chromium browser",
+                "wp_browser_bin",
+            )
+        )
+    ):
+        return app.lang.t("auth_browser_not_found")
     return None
 
 

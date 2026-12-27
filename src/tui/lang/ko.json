@@ -222,7 +222,8 @@
     "model_switched_temporary": "워크 모드 모델은 임시 채팅에서 사용할 수 없어 {model}(으)로 전환했습니다.",
     "model_switched_project_only": "워크 모드 모델은 프로젝트 전용 메모리 프로젝트에서 사용할 수 없어 {model}(으)로 전환했습니다.",
     "toast_schedule_enabled": "예약이 활성화되었습니다: {name}",
-    "toast_schedule_disabled": "예약이 일시 중지되었습니다: {name}"
+    "toast_schedule_disabled": "예약이 일시 중지되었습니다: {name}",
+    "auth_browser_not_found": "지원되는 Chromium 브라우저를 찾을 수 없습니다. Chrome, Edge 또는 Brave를 설치하거나 WP_BROWSER_BIN 환경 변수에 브라우저 실행 파일 경로를 설정한 후 다시 시도하세요."
   },
   "commands": {
     "help": {

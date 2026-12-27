@@ -222,7 +222,8 @@
     "model_switched_temporary": "İş rejimi modelləri müvəqqəti söhbətlərdə mövcud deyil; {model} modelinə keçildi.",
     "model_switched_project_only": "İş rejimi modelləri yalnız layihə yaddaşlı layihələrdə mövcud deyil; {model} modelinə keçildi.",
     "toast_schedule_enabled": "Planlaşdırıcı aktivləşdirildi: {name}",
-    "toast_schedule_disabled": "Planlaşdırıcı dayandırıldı: {name}"
+    "toast_schedule_disabled": "Planlaşdırıcı dayandırıldı: {name}",
+    "auth_browser_not_found": "Dəstəklənən Chromium brauzeri tapılmadı. Chrome, Edge və ya Brave quraşdırın, yaxud WP_BROWSER_BIN dəyişənini brauzerin icra faylına təyin edib yenidən cəhd edin."
   },
   "commands": {
     "help": {

@@ -222,7 +222,8 @@
     "model_switched_temporary": "Les modèles mode travail ne sont pas disponibles dans les discussions temporaires ; basculé vers {model}.",
     "model_switched_project_only": "Les modèles mode travail ne sont pas disponibles dans les projets à mémoire dédiée ; basculé vers {model}.",
     "toast_schedule_enabled": "Planification activée : {name}",
-    "toast_schedule_disabled": "Planification mise en pause : {name}"
+    "toast_schedule_disabled": "Planification mise en pause : {name}",
+    "auth_browser_not_found": "Aucun navigateur Chromium pris en charge n’a été trouvé. Installez Chrome, Edge ou Brave, ou définissez WP_BROWSER_BIN sur le chemin de l’exécutable."
   },
   "commands": {
     "help": {

@@ -222,7 +222,8 @@
     "model_switched_temporary": "Iş režimi modelleri wagtlaýyn söhbetlerde elýeterli däl; {model} modeline geçildi.",
     "model_switched_project_only": "Iş režimi modelleri diňe taslama ýatly taslamalarda elýeterli däl; {model} modeline geçildi.",
     "toast_schedule_enabled": "Meýilnama işjeňleşdirildi: {name}",
-    "toast_schedule_disabled": "Meýilnama wagtlaýyn duruzyldy: {name}"
+    "toast_schedule_disabled": "Meýilnama wagtlaýyn duruzyldy: {name}",
+    "auth_browser_not_found": "Goldanýan Chromium brauzeri tapylmady. Chrome, Edge ýa-da Brave guruň ýa-da WP_BROWSER_BIN üýtgeýänini brauzeriň ýoluna belläp täzeden synanyşyň."
   },
   "commands": {
     "help": {

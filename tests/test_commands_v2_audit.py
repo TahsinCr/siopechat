@@ -297,6 +297,88 @@ class CommandsV2ContractAndCapabilityTests(unittest.IsolatedAsyncioTestCase):
         auth_login.assert_awaited_once_with("chatgpt", browser="chrome")
 
     async def test_profile_error_detail_code_maps_to_localized_guidance(self) -> None:
+        from tui.commands.handlers.account import _format_browser_auth_error
+
+        app, _ = _make_stub_app()
+        err_dep = SimpleNamespace(detail_code="profile_dependency")
+        self.assertEqual(
+            _format_browser_auth_error(app, err_dep),
+            app.lang.t("auth_browser_not_found"),
+        )
+        self.assertEqual(
+            _format_browser_auth_error(
+                app,
+                "No supported Chromium browser executable found (set WP_BROWSER_BIN to override)",
+            ),
+            app.lang.t("auth_browser_not_found"),
+        )
+
+    def test_stage_msi_update_verifies_sha256_and_writes_pending_manifest(self) -> None:
+        import hashlib
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        from tui.updater import stage_msi_update_sync
+
+        payload = b"MZ-fake-msi-payload-for-sha256-verification"
+        good_sha = hashlib.sha256(payload).hexdigest()
+
+        class _FakeResp:
+            def __init__(self, data: bytes) -> None:
+                self._buf = data
+                self._pos = 0
+
+            def geturl(self) -> str:
+                return "https://objects.githubusercontent.com/siopechat-2.6.1-win-x64.msi"
+
+            def read(self, n: int = -1) -> bytes:
+                if self._pos >= len(self._buf):
+                    return b""
+                chunk = self._buf[self._pos : self._pos + n] if n > 0 else self._buf[self._pos :]
+                self._pos += len(chunk)
+                return chunk
+
+            def __enter__(self) -> _FakeResp:
+                return self
+
+            def __exit__(self, *_args: object) -> bool:
+                return False
+
+        with tempfile.TemporaryDirectory() as tmp:
+            upd_dir = Path(tmp) / "updates"
+            asset = (
+                "siopechat-2.6.1-win-x64.msi",
+                "https://github.com/TahsinCr/siopechat/releases/download/v2.6.1/siopechat-2.6.1-win-x64.msi",
+                good_sha,
+            )
+            with patch("tui.updater.urllib.request.urlopen", return_value=_FakeResp(payload)):
+                staged = stage_msi_update_sync(
+                    "2.6.1",
+                    updates_dir=upd_dir,
+                    install_dir=r"C:\Users\Test\AppData\Local\Programs\SiopeChat",
+                    asset_info=asset,
+                )
+            self.assertTrue(staged.is_file())
+            self.assertEqual(staged.read_bytes(), payload)
+            self.assertTrue((upd_dir / "apply_update.ps1").is_file())
+            pending = json.loads((upd_dir / "pending.json").read_text(encoding="utf-8"))
+            self.assertEqual(pending["version"], "2.6.1")
+            self.assertEqual(pending["sha256"], good_sha)
+            self.assertEqual(pending["msi_path"], str(staged))
+
+            # Mismatched SHA256 must raise and leave zero staged update files
+            bad_dir = Path(tmp) / "bad_updates"
+            bad_asset = (asset[0], asset[1], "0" * 64)
+            with patch("tui.updater.urllib.request.urlopen", return_value=_FakeResp(payload)):
+                with self.assertRaisesRegex(ValueError, "SHA256 mismatch"):
+                    stage_msi_update_sync("2.6.1", updates_dir=bad_dir, asset_info=bad_asset)
+            self.assertFalse((bad_dir / "pending.json").exists())
+            self.assertFalse((bad_dir / asset[0]).exists())
+            self.assertEqual(list(bad_dir.glob("*.tmp")), [])
+
+    async def test_profile_error_detail_code_maps_to_localized_guidance_legacy(self) -> None:
         perm_err = ProfileError("db locked", detail_code="profile_permission")
         dec_err = ProfileError("v20 failed", detail_code="profile_decryption")
         verify_mock = AsyncMock(side_effect=[perm_err, dec_err])

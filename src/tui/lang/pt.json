@@ -222,7 +222,8 @@
     "model_switched_temporary": "Modelos em modo trabalho não estão disponíveis em chats temporários; alterado para {model}.",
     "model_switched_project_only": "Modelos em modo trabalho não estão disponíveis em projetos com memória apenas do projeto; alterado para {model}.",
     "toast_schedule_enabled": "Agendamento ativado: {name}",
-    "toast_schedule_disabled": "Agendamento pausado: {name}"
+    "toast_schedule_disabled": "Agendamento pausado: {name}",
+    "auth_browser_not_found": "Nenhum navegador Chromium compatível foi encontrado. Instale Chrome, Edge ou Brave, ou defina WP_BROWSER_BIN com o caminho do executável e tente novamente."
   },
   "commands": {
     "help": {

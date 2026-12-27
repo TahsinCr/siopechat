@@ -6,6 +6,19 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 Release versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html);
 Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.2-beta`).
 
+## [2.6.1] - 2026-12-27
+
+### Added
+
+- Support staged self-updates for the per-user Windows MSI installer via `/update` (`src/tui/updater.py`, `src/tui/commands/handlers/system.py`): downloads the release MSI from GitHub Releases into `%LOCALAPPDATA%\SiopeChat\updates`, verifies its official SHA256 digest before staging, and writes `pending.json` and `apply_update.ps1` so restarting `siopechat` installs silently (`msiexec /qn /norestart`) with clean console output before launching the new version.
+- Add localized `auth_browser_not_found` guidance across all 24 languages for missing Chromium executables (`WP_BROWSER_BIN` / `ProfileDependencyError`).
+
+### Changed
+
+- Upgrade `siopechat-backend` dependency to `>=2.0.2,<3` (pulling in `webai-provider 3.3.1` with Windows Chromium discovery, shared cookie DB snapshotting, UTF-8/UTF-16 path handling, and dynamic loopback CDP port fixes) and rebuild the Windows x64 MSI against it.
+- Prune unused Python runtime directories (`tcl`, `include`, `libs`, `Doc`, `Tools`, `Scripts`, `Lib/test`, `Lib/tkinter`, `Lib/idlelib`, `Lib/turtledemo`, `Lib/ensurepip`, `Lib/venv`, `Lib/lib2to3`, `Lib/pydoc_data`) and debug/Tk binaries (`*.pdb`, `tcl*.dll`, `tk*.dll`, `_tkinter.pyd`) and enable `CompressionLevel="high"` in `siopechat.wxs` and `.github/workflows/release.yml` to reduce MSI file count, download size, and installation time.
+- Bump packaging manifests (`siopechat.rb`, `PKGBUILD`, `winget.yaml`) to `2.6.1` (SHA256 checksums will be refreshed once `v2.6.1` publishes).
+
 ## [2.6.0] - 2026-12-26
 
 ### Added

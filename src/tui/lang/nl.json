@@ -222,7 +222,8 @@
     "model_switched_temporary": "Work-mode-modellen zijn niet beschikbaar in tijdelijke chats; overgeschakeld naar {model}.",
     "model_switched_project_only": "Work-mode-modellen zijn niet beschikbaar in projecten met alleen projectgeheugen; overgeschakeld naar {model}.",
     "toast_schedule_enabled": "Planning ingeschakeld: {name}",
-    "toast_schedule_disabled": "Planning gepauzeerd: {name}"
+    "toast_schedule_disabled": "Planning gepauzeerd: {name}",
+    "auth_browser_not_found": "Geen ondersteunde Chromium-browser gevonden. Installeer Chrome, Edge of Brave of stel WP_BROWSER_BIN in op het pad van het browserbestand."
   },
   "commands": {
     "help": {

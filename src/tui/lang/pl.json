@@ -222,7 +222,8 @@
     "model_switched_temporary": "Modele trybu pracy są niedostępne w czatach tymczasowych; przełączono na {model}.",
     "model_switched_project_only": "Modele trybu pracy są niedostępne w projektach z pamięcią tylko projektu; przełączono na {model}.",
     "toast_schedule_enabled": "Harmonogram włączony: {name}",
-    "toast_schedule_disabled": "Harmonogram wstrzymany: {name}"
+    "toast_schedule_disabled": "Harmonogram wstrzymany: {name}",
+    "auth_browser_not_found": "Nie znaleziono obsługiwanej przeglądarki Chromium. Zainstaluj Chrome, Edge lub Brave albo ustaw zmienną WP_BROWSER_BIN na ścieżkę pliku wykonywalnego."
   },
   "commands": {
     "help": {

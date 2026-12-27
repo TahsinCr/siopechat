@@ -222,7 +222,8 @@
     "model_switched_temporary": "Work-Mode-Modelle sind in temporären Chats nicht verfügbar; gewechselt zu {model}.",
     "model_switched_project_only": "Work-Mode-Modelle sind in Projekten mit nur projektbezogenem Speicher nicht verfügbar; gewechselt zu {model}.",
     "toast_schedule_enabled": "Zeitplan aktiviert: {name}",
-    "toast_schedule_disabled": "Zeitplan pausiert: {name}"
+    "toast_schedule_disabled": "Zeitplan pausiert: {name}",
+    "auth_browser_not_found": "Kein unterstützter Chromium-Browser gefunden. Installiere Chrome, Edge oder Brave oder setze WP_BROWSER_BIN auf den Pfad der ausführbaren Browserdatei."
   },
   "commands": {
     "help": {

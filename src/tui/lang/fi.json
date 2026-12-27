@@ -222,7 +222,8 @@
     "model_switched_temporary": "Työtilan mallit eivät ole käytettävissä väliaikaisissa keskusteluissa; vaihdettu malliin {model}.",
     "model_switched_project_only": "Työtilan mallit eivät ole käytettävissä vain projektikohtaista muistia käyttävissä projekteissa; vaihdettu malliin {model}.",
     "toast_schedule_enabled": "Ajastus otettu käyttöön: {name}",
-    "toast_schedule_disabled": "Ajastus keskeytetty: {name}"
+    "toast_schedule_disabled": "Ajastus keskeytetty: {name}",
+    "auth_browser_not_found": "Tuettua Chromium-selainta ei löytynyt. Asenna Chrome, Edge tai Brave tai aseta WP_BROWSER_BIN selaimen suoritettavan tiedoston polkuun."
   },
   "commands": {
     "help": {

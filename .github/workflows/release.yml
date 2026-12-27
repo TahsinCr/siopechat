@@ -150,14 +150,37 @@ jobs:
           $pyRoot = $pyExe.DirectoryName
           Copy-Item -Path "$pyRoot\*" -Destination $runtime -Recurse -Force
           Remove-Item -Recurse -Force "$stage\py"
+          # Prune unused stdlib/dev files to shrink MSI and speed up Windows Installer dramatically.
+          $pruneDirs = @(
+            "tcl", "include", "libs", "Doc", "Tools", "Scripts",
+            "Lib\test", "Lib\tests", "Lib\tkinter", "Lib\idlelib",
+            "Lib\turtledemo", "Lib\ensurepip", "Lib\venv", "Lib\lib2to3",
+            "Lib\pydoc_data"
+          )
+          foreach ($rel in $pruneDirs) {
+            $p = Join-Path $runtime $rel
+            if (Test-Path -LiteralPath $p) {
+              Remove-Item -LiteralPath $p -Recurse -Force
+            }
+          }
+          Get-ChildItem -Path $runtime -Recurse -Include "*.pdb","tcl*.dll","tk*.dll","_tkinter.pyd" -File |
+            Remove-Item -Force -ErrorAction SilentlyContinue
           $wheel = (Get-ChildItem -Path "dist\*.whl" | Select-Object -First 1).FullName
           uv pip install --break-system-packages --python "$runtime\python.exe" $wheel
+          Get-ChildItem -Path "$runtime\Lib\site-packages" -Recurse -Include "*.pdb" -File |
+            Remove-Item -Force -ErrorAction SilentlyContinue
           & "$runtime\python.exe" -m bootstrap --help
+          & "$runtime\python.exe" -c "import textual, siopechat_backend, sounddevice, orjson, ssl, sqlite3, ctypes, urllib.request"
           New-Item -ItemType Directory -Force -Path "$stage\bin" | Out-Null
           $cmd = @"
           @echo off
-          if not defined SIOPECHAT_INSTALL_METHOD set SIOPECHAT_INSTALL_METHOD=msi
-          "%~dp0..\runtime\python.exe" -m bootstrap %*
+          if not defined SIOPECHAT_INSTALL_METHOD set "SIOPECHAT_INSTALL_METHOD=msi"
+          if exist "%LOCALAPPDATA%\SiopeChat\updates\pending.json" (
+              powershell -NoProfile -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\SiopeChat\updates\apply_update.ps1"
+              "%~dp0..\runtime\python.exe" -m bootstrap %*
+          ) else (
+              "%~dp0..\runtime\python.exe" -m bootstrap %*
+          )
           "@
           Set-Content -Path "$stage\bin\siopechat.cmd" -Value $cmd -Encoding Ascii
 

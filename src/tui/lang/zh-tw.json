@@ -222,7 +222,8 @@
     "model_switched_temporary": "工作模式模型在暫時對話中無法使用，已切換為 {model}。",
     "model_switched_project_only": "工作模式模型在僅限專案記憶的專案中無法使用，已切換為 {model}。",
     "toast_schedule_enabled": "已啟用排程：{name}",
-    "toast_schedule_disabled": "已暫停排程：{name}"
+    "toast_schedule_disabled": "已暫停排程：{name}",
+    "auth_browser_not_found": "找不到支援的 Chromium 瀏覽器。請安裝 Chrome、Edge 或 Brave，或將 WP_BROWSER_BIN 設為瀏覽器執行檔路徑後再試一次。"
   },
   "commands": {
     "help": {

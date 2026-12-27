@@ -222,7 +222,8 @@
     "model_switched_temporary": "Model mode kerja tidak tersedia di obrolan sementara; beralih ke {model}.",
     "model_switched_project_only": "Model mode kerja tidak tersedia di proyek dengan memori khusus proyek; beralih ke {model}.",
     "toast_schedule_enabled": "Jadwal diaktifkan: {name}",
-    "toast_schedule_disabled": "Jadwal dijeda: {name}"
+    "toast_schedule_disabled": "Jadwal dijeda: {name}",
+    "auth_browser_not_found": "Browser Chromium yang didukung tidak ditemukan. Instal Chrome, Edge, atau Brave, atau atur WP_BROWSER_BIN ke jalur file eksekusi browser lalu coba lagi."
   },
   "commands": {
     "help": {

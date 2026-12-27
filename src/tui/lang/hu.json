@@ -222,7 +222,8 @@
     "model_switched_temporary": "A munkamód-modellek nem érhetők el ideiglenes csevegésekben; átváltva erre: {model}.",
     "model_switched_project_only": "A munkamód-modellek nem érhetők el csak projektmemóriát használó projektekben; átváltva erre: {model}.",
     "toast_schedule_enabled": "Ütemezés engedélyezve: {name}",
-    "toast_schedule_disabled": "Ütemezés szüneteltetve: {name}"
+    "toast_schedule_disabled": "Ütemezés szüneteltetve: {name}",
+    "auth_browser_not_found": "Nem található támogatott Chromium-böngésző. Telepítsd a Chrome, Edge vagy Brave böngészőt, vagy állítsd be a WP_BROWSER_BIN változót a futtatható fájl elérési útjára."
   },
   "commands": {
     "help": {

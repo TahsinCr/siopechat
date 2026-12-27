@@ -222,7 +222,8 @@
     "model_switched_temporary": "Модели work-mode недоступны во временных чатах; переключено на {model}.",
     "model_switched_project_only": "Модели work-mode недоступны в проектах без общей памяти; переключено на {model}.",
     "toast_schedule_enabled": "Расписание включено: {name}",
-    "toast_schedule_disabled": "Расписание приостановлено: {name}"
+    "toast_schedule_disabled": "Расписание приостановлено: {name}",
+    "auth_browser_not_found": "Поддерживаемый браузер на базе Chromium не найден. Установите Chrome, Edge или Brave либо укажите путь к исполняемому файлу в WP_BROWSER_BIN и повторите попытку."
   },
   "commands": {
     "help": {

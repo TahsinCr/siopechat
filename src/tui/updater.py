@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import os
 import re
+import sys
 import tempfile
 import threading
 import time
@@ -23,8 +25,14 @@ from siopechat_backend import UpdateInfo
 
 _CACHE_TTL_SECONDS = 24.0 * 3600.0
 _TIMEOUT_SECONDS = 5.0
+_MSI_DOWNLOAD_TIMEOUT_SECONDS = 180.0
+_MSI_MAX_BYTES = 250 * 1024 * 1024
+_GITHUB_RELEASE_API_TMPL = (
+    "https://api.github.com/repos/TahsinCr/siopechat/releases/tags/v{version}"
+)
 _CACHE_IO_LOCK = threading.Lock()
 _SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:[-+._]([0-9A-Za-z.-]+))?$")
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _UPGRADE_COMMANDS: dict[str, str] = {
     "homebrew": "brew upgrade {pkg}",
     "uv_tool": "uv tool upgrade {pkg}",
@@ -33,6 +41,201 @@ _UPGRADE_COMMANDS: dict[str, str] = {
     "aur": "yay -Syu {pkg}",
     "winget": "winget upgrade {pkg}",
 }
+
+_MSI_APPLY_PS1 = r"""$ErrorActionPreference = 'Stop'
+$updatesDir = Join-Path $env:LOCALAPPDATA 'SiopeChat\updates'
+$pendingPath = Join-Path $updatesDir 'pending.json'
+if (-not (Test-Path -LiteralPath $pendingPath)) { exit 0 }
+
+$logPath = Join-Path $updatesDir 'msi-update.log'
+$msiPath = $null
+try {
+    $pending = Get-Content -LiteralPath $pendingPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $version = [string]$pending.version
+    $msiPath = [string]$pending.msi_path
+    $expectedSha = ([string]$pending.sha256).ToLowerInvariant()
+    $installDir = [string]$pending.install_dir
+
+    if (-not $msiPath -or -not (Test-Path -LiteralPath $msiPath)) {
+        throw 'Staged installer file is missing.'
+    }
+    if (-not $expectedSha -or $expectedSha.Length -ne 64) {
+        throw 'Missing or invalid SHA256 checksum.'
+    }
+
+    Write-Host "[SiopeChat] Installing update v$version..."
+    $actualSha = (Get-FileHash -LiteralPath $msiPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualSha -ne $expectedSha) {
+        throw "SHA256 mismatch (expected $expectedSha, got $actualSha)."
+    }
+
+    if ($installDir) {
+        $normRoot = [IO.Path]::GetFullPath($installDir).TrimEnd('\') + '\'
+        $procs = Get-Process -Name 'siopechat-daemon' -ErrorAction SilentlyContinue | Where-Object {
+            try {
+                $_.Path -and $_.Path.StartsWith($normRoot, [System.StringComparison]::OrdinalIgnoreCase)
+            } catch {
+                $false
+            }
+        }
+        if ($procs) {
+            Write-Host '[SiopeChat] Stopping background daemon...'
+            $procs | Stop-Process -ErrorAction SilentlyContinue
+            $deadline = (Get-Date).AddSeconds(5)
+            while ((Get-Date) -lt $deadline) {
+                $alive = $procs | Where-Object { -not $_.HasExited }
+                if (-not $alive) { break }
+                Start-Sleep -Milliseconds 150
+            }
+            $alive = $procs | Where-Object { -not $_.HasExited }
+            if ($alive) {
+                $alive | Stop-Process -Force -ErrorAction SilentlyContinue
+                Start-Sleep -Milliseconds 300
+            }
+        }
+    }
+
+    Write-Host '[SiopeChat] Applying update silently...'
+    $args = @('/i', "`"$msiPath`"", '/qn', '/norestart', '/l*v', "`"$logPath`"")
+    $proc = Start-Process -FilePath 'msiexec.exe' -ArgumentList $args -Wait -PassThru -NoNewWindow
+    $rc = $proc.ExitCode
+    if ($rc -ne 0 -and $rc -ne 3010) {
+        throw "Windows Installer exited with code $rc. Log: $logPath"
+    }
+    Write-Host "[SiopeChat] Update v$version installed. Starting SiopeChat..."
+} catch {
+    Write-Host "[SiopeChat] Update failed: $($_.Exception.Message)" -ForegroundColor Red
+} finally {
+    Remove-Item -LiteralPath $pendingPath -Force -ErrorAction SilentlyContinue
+    if ($msiPath -and (Test-Path -LiteralPath $msiPath)) {
+        Remove-Item -LiteralPath $msiPath -Force -ErrorAction SilentlyContinue
+    }
+}
+"""
+
+
+def is_msi_install(install_method: str | None = None) -> bool:
+    """Return True when running from the per-user Windows MSI installer."""
+    if (install_method or "").strip().lower() == "msi":
+        return True
+    return os.environ.get("SIOPECHAT_INSTALL_METHOD", "").strip().lower() == "msi"
+
+
+def default_msi_updates_dir() -> Path:
+    """Return `%LOCALAPPDATA%\\SiopeChat\\updates` (outside the MSI install folder)."""
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        return Path(local) / "SiopeChat" / "updates"
+    return Path.home() / "AppData" / "Local" / "SiopeChat" / "updates"
+
+
+def _infer_msi_install_dir() -> str:
+    """Infer `<install_root>` from `<install_root>\\runtime\\python.exe`."""
+    exe = Path(sys.executable)
+    if exe.parent.name.lower() == "runtime":
+        return str(exe.parent.parent)
+    return str(exe.parent)
+
+
+def _fetch_msi_asset_info(version: str) -> tuple[str, str, str]:
+    """Return `(filename, download_url, sha256_hex)` for the release Windows x64 MSI."""
+    clean_ver = version.strip().lstrip("v")
+    if not _SEMVER_RE.match(clean_ver):
+        raise ValueError(f"Invalid release version: {version}")
+    expected_name = f"siopechat-{clean_ver}-win-x64.msi"
+    api_url = _GITHUB_RELEASE_API_TMPL.format(version=clean_ver)
+    req = urllib.request.Request(
+        api_url,
+        headers={
+            "User-Agent": "siopechat-tui-updater/1",
+            "Accept": "application/vnd.github+json",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=15.0) as resp:
+        payload = json.loads(resp.read().decode("utf-8"))
+    assets = payload.get("assets") if isinstance(payload, dict) else None
+    if not isinstance(assets, list):
+        raise ValueError("GitHub release metadata missing assets list")
+    for asset in assets:
+        if not isinstance(asset, dict):
+            continue
+        if str(asset.get("name") or "") != expected_name:
+            continue
+        url = str(asset.get("browser_download_url") or "").strip()
+        if not url.startswith("https://github.com/TahsinCr/siopechat/releases/download/"):
+            raise ValueError(f"Unexpected MSI download URL: {url}")
+        digest = str(asset.get("digest") or "").strip().lower()
+        if not digest.startswith("sha256:"):
+            raise ValueError(f"Release asset {expected_name} is missing a SHA256 digest")
+        sha_hex = digest.split(":", 1)[1].strip()
+        if not _SHA256_RE.match(sha_hex):
+            raise ValueError(f"Release asset {expected_name} has an invalid SHA256 digest")
+        return expected_name, url, sha_hex
+    raise ValueError(f"Windows MSI asset not found for release v{clean_ver}")
+
+
+def stage_msi_update_sync(
+    version: str,
+    *,
+    updates_dir: Path | None = None,
+    install_dir: str | None = None,
+    asset_info: tuple[str, str, str] | None = None,
+) -> Path:
+    """Download, SHA256-verify, and stage the Windows MSI to install on next launch."""
+    clean_ver = version.strip().lstrip("v")
+    filename, download_url, expected_sha = asset_info or _fetch_msi_asset_info(clean_ver)
+    target_dir = updates_dir or default_msi_updates_dir()
+    target_dir.mkdir(parents=True, exist_ok=True)
+    final_msi = target_dir / filename
+    fd, tmp_name = tempfile.mkstemp(prefix=".siopechat-msi.", suffix=".tmp", dir=str(target_dir))
+    hasher = hashlib.sha256()
+    total = 0
+    try:
+        req = urllib.request.Request(
+            download_url, headers={"User-Agent": "siopechat-tui-updater/1"}
+        )
+        with urllib.request.urlopen(req, timeout=_MSI_DOWNLOAD_TIMEOUT_SECONDS) as resp:
+            if not resp.geturl().startswith("https://"):
+                raise ValueError("Refusing non-HTTPS MSI download redirect")
+            with os.fdopen(fd, "wb") as fh:
+                while chunk := resp.read(65536):
+                    total += len(chunk)
+                    if total > _MSI_MAX_BYTES:
+                        raise ValueError("MSI download exceeded maximum allowed size")
+                    hasher.update(chunk)
+                    fh.write(chunk)
+        actual_sha = hasher.hexdigest().lower()
+        if actual_sha != expected_sha.lower():
+            raise ValueError(f"MSI SHA256 mismatch (expected {expected_sha}, got {actual_sha})")
+        os.replace(tmp_name, final_msi)
+    except Exception:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp_name)
+        raise
+
+    apply_script = target_dir / "apply_update.ps1"
+    apply_script.write_text(_MSI_APPLY_PS1, encoding="utf-8")
+
+    pending_payload = json.dumps(
+        {
+            "version": clean_ver,
+            "msi_path": str(final_msi),
+            "sha256": expected_sha.lower(),
+            "install_dir": install_dir or _infer_msi_install_dir(),
+        },
+        indent=2,
+    ).encode("utf-8")
+    pending_path = target_dir / "pending.json"
+    p_fd, p_tmp = tempfile.mkstemp(prefix=".pending.", suffix=".tmp", dir=str(target_dir))
+    try:
+        with os.fdopen(p_fd, "wb") as fh:
+            fh.write(pending_payload)
+        os.replace(p_tmp, pending_path)
+    except Exception:
+        with contextlib.suppress(OSError):
+            os.unlink(p_tmp)
+        raise
+    return final_msi
 
 
 def is_newer_version(latest: str | None, current: str | None) -> bool:
@@ -113,14 +316,15 @@ async def check_package_update(
     cache_path: Path | None = None,
 ) -> UpdateInfo:
     """Check `package_name` for updates using daemon install metadata + client-side PyPI fetch."""
-    install_method = "unknown"
+    install_method = "msi" if is_msi_install() else "unknown"
     daemon_info: UpdateInfo | None = None
     with contextlib.suppress(Exception):
         daemon_info = await backend.updater.check_update(
             package_name, current_version=current_version, force=force
         )
     if daemon_info is not None:
-        install_method = str(getattr(daemon_info, "install_method", None) or "unknown")
+        raw_method = str(getattr(daemon_info, "install_method", None) or "unknown")
+        install_method = "msi" if is_msi_install(raw_method) else raw_method
         # Respect live/mocked results when caller provides a real answer or explicit error.
         if (
             getattr(daemon_info, "update_available", False)

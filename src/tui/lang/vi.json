@@ -222,7 +222,8 @@
     "model_switched_temporary": "Mô hình chế độ làm việc không khả dụng trong cuộc trò chuyện tạm thời; đã chuyển sang {model}.",
     "model_switched_project_only": "Mô hình chế độ làm việc không khả dụng trong dự án chỉ dùng bộ nhớ dự án; đã chuyển sang {model}.",
     "toast_schedule_enabled": "Đã bật lịch chạy: {name}",
-    "toast_schedule_disabled": "Đã tạm dừng lịch chạy: {name}"
+    "toast_schedule_disabled": "Đã tạm dừng lịch chạy: {name}",
+    "auth_browser_not_found": "Không tìm thấy trình duyệt Chromium được hỗ trợ. Hãy cài Chrome, Edge hoặc Brave, hoặc đặt WP_BROWSER_BIN thành đường dẫn tệp thực thi của trình duyệt."
   },
   "commands": {
     "help": {

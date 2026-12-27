@@ -222,7 +222,8 @@
     "model_switched_temporary": "Work-mode models are unavailable in temporary chats; switched to {model}.",
     "model_switched_project_only": "Work-mode models are unavailable in project-only memory projects; switched to {model}.",
     "toast_schedule_enabled": "Schedule enabled: {name}",
-    "toast_schedule_disabled": "Schedule disabled: {name}"
+    "toast_schedule_disabled": "Schedule disabled: {name}",
+    "auth_browser_not_found": "No supported Chromium browser was found. Install Chrome, Edge, or Brave, or set WP_BROWSER_BIN to the browser executable path and try again."
   },
   "commands": {
     "help": {

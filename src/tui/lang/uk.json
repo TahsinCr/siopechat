@@ -222,7 +222,8 @@
     "model_switched_temporary": "Моделі work-mode недоступні в тимчасових чатах; перемкнуто на {model}.",
     "model_switched_project_only": "Моделі work-mode недоступні в проєктах без спільної пам’яті; перемкнуто на {model}.",
     "toast_schedule_enabled": "Розклад увімкнено: {name}",
-    "toast_schedule_disabled": "Розклад призупинено: {name}"
+    "toast_schedule_disabled": "Розклад призупинено: {name}",
+    "auth_browser_not_found": "Не знайдено підтримуваного браузера Chromium. Встановіть Chrome, Edge або Brave або вкажіть шлях до виконуваного файлу в WP_BROWSER_BIN."
   },
   "commands": {
     "help": {

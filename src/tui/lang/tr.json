@@ -222,7 +222,8 @@
     "model_switched_temporary": "Work-mode modelleri geçici sohbetlerde kullanılamıyor; {model} modeline geçildi.",
     "model_switched_project_only": "Work-mode modelleri bellek paylaşımsız projelerde kullanılamıyor; {model} modeline geçildi.",
     "toast_schedule_enabled": "Zamanlayıcı etkinleştirildi: {name}",
-    "toast_schedule_disabled": "Zamanlayıcı duraklatıldı: {name}"
+    "toast_schedule_disabled": "Zamanlayıcı duraklatıldı: {name}",
+    "auth_browser_not_found": "Desteklenen bir Chromium tarayıcısı bulunamadı. Chrome, Edge veya Brave yükleyin ya da WP_BROWSER_BIN ortam değişkenini tarayıcı yoluna ayarlayıp tekrar deneyin."
   },
   "commands": {
     "help": {

@@ -22,7 +22,7 @@ from ...shortcuts import (
 )
 from ...state import EphemeralCard, PaneState
 from ...theme import available_theme_names
-from ...updater import check_package_update
+from ...updater import check_package_update, is_msi_install, stage_msi_update_sync
 from ..registry import COMMAND_BY_NAME, parent_commands
 from ._shared import resolve_account_key
 
@@ -428,6 +428,23 @@ async def _h_update(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str])
             app.notify_toast(app.lang.t("update_up_to_date", version=info.current_version))
             return
 
+        latest = info.latest_version or info.current_version
+        if is_msi_install(info.install_method) and sys.platform == "win32":
+            app.notify_toast(
+                app.lang.t("update_in_progress", version=latest, method="msi"),
+                ttl=185.0,
+            )
+            try:
+                await asyncio.to_thread(stage_msi_update_sync, latest)
+            except Exception as exc:
+                detail = str(exc) or type(exc).__name__
+                app.notify_toast(app.lang.t("update_failed", error=detail), ttl=6.0)
+                return
+            app.available_update_version = None
+            app.sync_ui()
+            app.notify_toast(app.lang.t("update_success", version=latest), ttl=8.0)
+            return
+
         release_url = info.release_url or "https://github.com/TahsinCr/siopechat/releases/latest"
         if not app.backend.updater.can_self_upgrade(info.install_method):
             app.notify_toast(
@@ -446,7 +463,6 @@ async def _h_update(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str])
             app.sync_ui()
             return
 
-        latest = info.latest_version or info.current_version
         argv = _build_upgrade_argv(info.install_method)
         app.notify_toast(
             app.lang.t("update_in_progress", version=latest, method=info.install_method),

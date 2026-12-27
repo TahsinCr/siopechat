@@ -222,7 +222,8 @@
     "model_switched_temporary": "I modelli in modalità lavoro non sono disponibili nelle chat temporanee; passato a {model}.",
     "model_switched_project_only": "I modelli in modalità lavoro non sono disponibili nei progetti con memoria solo progetto; passato a {model}.",
     "toast_schedule_enabled": "Pianificazione attivata: {name}",
-    "toast_schedule_disabled": "Pianificazione in pausa: {name}"
+    "toast_schedule_disabled": "Pianificazione in pausa: {name}",
+    "auth_browser_not_found": "Nessun browser Chromium supportato trovato. Installa Chrome, Edge o Brave oppure imposta WP_BROWSER_BIN sul percorso dell’eseguibile e riprova."
   },
   "commands": {
     "help": {

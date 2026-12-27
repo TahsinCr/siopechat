@@ -222,7 +222,8 @@
     "model_switched_temporary": "工作模式模型在临时聊天中不可用，已切换为 {model}。",
     "model_switched_project_only": "工作模式模型在仅限项目记忆的项目中不可用，已切换为 {model}。",
     "toast_schedule_enabled": "已启用定时任务：{name}",
-    "toast_schedule_disabled": "已暂停定时任务：{name}"
+    "toast_schedule_disabled": "已暂停定时任务：{name}",
+    "auth_browser_not_found": "未找到受支持的 Chromium 浏览器。请安装 Chrome、Edge 或 Brave，或将 WP_BROWSER_BIN 设置为浏览器可执行文件路径后重试。"
   },
   "commands": {
     "help": {

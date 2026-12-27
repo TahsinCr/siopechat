@@ -222,7 +222,8 @@
     "model_switched_temporary": "Modely pracovního režimu nejsou v dočasných chatech dostupné; přepnuto na {model}.",
     "model_switched_project_only": "Modely pracovního režimu nejsou v projektech s pamětí pouze pro projekt dostupné; přepnuto na {model}.",
     "toast_schedule_enabled": "Plán povolen: {name}",
-    "toast_schedule_disabled": "Plán pozastaven: {name}"
+    "toast_schedule_disabled": "Plán pozastaven: {name}",
+    "auth_browser_not_found": "Nebyl nalezen žádný podporovaný prohlížeč Chromium. Nainstalujte Chrome, Edge nebo Brave nebo nastavte proměnnou WP_BROWSER_BIN na cestu ke spustitelnému souboru."
   },
   "commands": {
     "help": {

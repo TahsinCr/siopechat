@@ -222,7 +222,8 @@
     "model_switched_temporary": "Modelele work-mode nu sunt disponibile în chaturile temporare; s-a comutat la {model}.",
     "model_switched_project_only": "Modelele work-mode nu sunt disponibile în proiectele cu memorie doar pentru proiect; s-a comutat la {model}.",
     "toast_schedule_enabled": "Programare activată: {name}",
-    "toast_schedule_disabled": "Programare pusă pe pauză: {name}"
+    "toast_schedule_disabled": "Programare pusă pe pauză: {name}",
+    "auth_browser_not_found": "Nu a fost găsit niciun browser Chromium acceptat. Instalează Chrome, Edge sau Brave sau setează WP_BROWSER_BIN la calea executabilului."
   },
   "commands": {
     "help": {
