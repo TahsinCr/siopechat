@@ -77,7 +77,7 @@ async def _show_project_details_card(app: SiopeApp, pane: PaneState, proj: Any) 
     if mem_scope:
         lines.append(f"- **{t('project_label_memory_scope')}:** `{mem_scope}`")
     if getattr(fresh_proj, "project_only", False):
-        lines.append(f"- **{t('project_label_project_only')}:** `{t('confirm_yes')}`")
+        lines.append(f"- **{t('project_label_project_only')}:** `{t('yes')}`")
     instructions = (getattr(fresh_proj, "instructions", "") or "").strip()
     lines.extend(
         [

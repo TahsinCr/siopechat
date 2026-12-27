@@ -248,7 +248,9 @@
     "toast_chat_sync_started": "Işjeň söhbet arka fonda sinhronlanýar…",
     "toast_chat_sync_updated": "Söhbet sinhronlamasy tamamlandy (täzelendi).",
     "toast_chat_sync_up_to_date": "Söhbet sinhronlamasy tamamlandy (täze).",
-    "toast_chat_sync_failed": "Söhbet sinhronlamasy başarmady: {error}"
+    "toast_chat_sync_failed": "Söhbet sinhronlamasy başarmady: {error}",
+    "yes": "Hawa",
+    "no": "Ýok"
   },
   "commands": {
     "help": {

@@ -248,7 +248,9 @@
     "toast_chat_sync_started": "Synkroniserar aktiv chatt i bakgrunden…",
     "toast_chat_sync_updated": "Chattsynkronisering klar (uppdaterad).",
     "toast_chat_sync_up_to_date": "Chattsynkronisering klar (aktuell).",
-    "toast_chat_sync_failed": "Chattsynkronisering misslyckades: {error}"
+    "toast_chat_sync_failed": "Chattsynkronisering misslyckades: {error}",
+    "yes": "Ja",
+    "no": "Nej"
   },
   "commands": {
     "help": {

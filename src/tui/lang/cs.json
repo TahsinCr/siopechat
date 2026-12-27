@@ -248,7 +248,9 @@
     "toast_chat_sync_started": "Synchronizace aktivního chatu na pozadí…",
     "toast_chat_sync_updated": "Synchronizace chatu dokončena (aktualizováno).",
     "toast_chat_sync_up_to_date": "Synchronizace chatu dokončena (aktuální).",
-    "toast_chat_sync_failed": "Synchronizace chatu selhala: {error}"
+    "toast_chat_sync_failed": "Synchronizace chatu selhala: {error}",
+    "yes": "Ano",
+    "no": "Ne"
   },
   "commands": {
     "help": {

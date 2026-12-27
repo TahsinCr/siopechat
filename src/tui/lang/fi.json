@@ -248,7 +248,9 @@
     "toast_chat_sync_started": "Synkronoidaan aktiivista keskustelua taustalla…",
     "toast_chat_sync_updated": "Keskustelun synkronointi valmis (päivitetty).",
     "toast_chat_sync_up_to_date": "Keskustelun synkronointi valmis (ajan tasalla).",
-    "toast_chat_sync_failed": "Keskustelun synkronointi epäonnistui: {error}"
+    "toast_chat_sync_failed": "Keskustelun synkronointi epäonnistui: {error}",
+    "yes": "Kyllä",
+    "no": "Ei"
   },
   "commands": {
     "help": {

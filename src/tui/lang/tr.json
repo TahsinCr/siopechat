@@ -248,7 +248,9 @@
     "toast_chat_sync_started": "Aktif sohbet arka planda eşitleniyor…",
     "toast_chat_sync_updated": "Sohbet eşitlemesi tamamlandı (güncellendi).",
     "toast_chat_sync_up_to_date": "Sohbet eşitlemesi tamamlandı (güncel).",
-    "toast_chat_sync_failed": "Sohbet eşitlemesi başarısız: {error}"
+    "toast_chat_sync_failed": "Sohbet eşitlemesi başarısız: {error}",
+    "yes": "Evet",
+    "no": "Hayır"
   },
   "commands": {
     "help": {

@@ -190,8 +190,8 @@ async def confirm_and_run_deletes(
 
     app.pickers.open_confirm_picker(
         question=question,
-        yes_label=app.lang.t("confirm_yes"),
-        no_label=app.lang.t("confirm_no"),
+        yes_label=app.lang.t("yes"),
+        no_label=app.lang.t("no"),
         on_yes=_execute,
         on_no=lambda: app.notify_toast(app.lang.t("toast_delete_cancelled")),
     )

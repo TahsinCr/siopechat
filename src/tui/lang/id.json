@@ -248,7 +248,9 @@
     "toast_chat_sync_started": "Menyinkronkan obrolan aktif di latar belakang…",
     "toast_chat_sync_updated": "Sinkronisasi obrolan selesai (diperbarui).",
     "toast_chat_sync_up_to_date": "Sinkronisasi obrolan selesai (sudah terbaru).",
-    "toast_chat_sync_failed": "Sinkronisasi obrolan gagal: {error}"
+    "toast_chat_sync_failed": "Sinkronisasi obrolan gagal: {error}",
+    "yes": "Ya",
+    "no": "Tidak"
   },
   "commands": {
     "help": {

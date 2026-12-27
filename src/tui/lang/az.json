@@ -248,7 +248,9 @@
     "toast_chat_sync_started": "Aktiv söhbət arxa planda sinxronlaşdırılır…",
     "toast_chat_sync_updated": "Söhbət sinxronlaşdırılması bitdi (yeniləndi).",
     "toast_chat_sync_up_to_date": "Söhbət sinxronlaşdırılması bitdi (aktualdır).",
-    "toast_chat_sync_failed": "Söhbət sinxronlaşdırılması alınmadı: {error}"
+    "toast_chat_sync_failed": "Söhbət sinxronlaşdırılması alınmadı: {error}",
+    "yes": "Bəli",
+    "no": "Xeyr"
   },
   "commands": {
     "help": {

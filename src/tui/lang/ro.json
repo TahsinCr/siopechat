@@ -248,7 +248,9 @@
     "toast_chat_sync_started": "Se sincronizează conversația activă în fundal…",
     "toast_chat_sync_updated": "Sincronizare finalizată (actualizat).",
     "toast_chat_sync_up_to_date": "Sincronizare finalizată (la zi).",
-    "toast_chat_sync_failed": "Sincronizare eșuată: {error}"
+    "toast_chat_sync_failed": "Sincronizare eșuată: {error}",
+    "yes": "Da",
+    "no": "Nu"
   },
   "commands": {
     "help": {

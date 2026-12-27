@@ -344,16 +344,21 @@ class PickerController:
         no_label: str = "No",
     ) -> None:
         app = self.app
+
+        def _accept(opt: PickerOption) -> Any:
+            app.picker.show_model(None)
+            return on_yes() if opt.payload == "yes" else on_no()
+
         app.picker.show_model(
             PickerModel(
                 mode="confirm",
                 title=question,
                 question=question,
                 items=[
-                    PickerOption(id="yes", label=yes_label, payload="yes"),
-                    PickerOption(id="no", label=no_label, payload="no"),
+                    PickerOption(id="yes", label=yes_label, kind="yes", payload="yes"),
+                    PickerOption(id="no", label=no_label, kind="no", payload="no"),
                 ],
-                on_accept=lambda opt: on_yes() if opt.payload == "yes" else on_no(),
+                on_accept=_accept,
             )
         )
 
@@ -548,36 +553,55 @@ class PickerController:
         self._refresh_shortcut_capture_picker()
         return True
 
+    def _build_model_picker_model(self, pane: Any, pairs: list[tuple[Any, Any]]) -> PickerModel:
+        multi_acc = len({a.key for a, _ in pairs}) > 1
+        wm_accounts = {a.key for a, m in pairs if getattr(m, "work_mode", False)}
+        return PickerModel(
+            mode="model",
+            title="Select Model" if not pane.messages else f"Select Model ({pane.provider})",
+            items=[
+                PickerOption(
+                    id=f"{acc.key}:{m.id}",
+                    label=format_model_title(m, has_work_mode=acc.key in wm_accounts),
+                    detail=f"{m.id} · {acc.label or acc.provider}" if multi_acc else m.id,
+                    provider=m.provider,
+                    active=(
+                        acc.key == pane.account_key
+                        and (m.id == pane.model or pane.model in getattr(m, "_member_ids", ()))
+                    ),
+                    payload=(acc, m),
+                )
+                for acc, m in pairs
+            ],
+            on_accept=self._apply_model_option,
+        )
+
     async def open_model_picker(self) -> None:
         app = self.app
         pane = app.workspace.focused
-        pairs = await eligible_models_for_pane(app, pane, prefer_cache=False)
+        pairs = await eligible_models_for_pane(app, pane, prefer_cache=True)
         if not pairs:
-            app.notify_toast("Add or enable an account first (/auth or /account-add).")
+            pairs = await eligible_models_for_pane(app, pane, prefer_cache=False)
+            if not pairs:
+                app.notify_toast("Add or enable an account first (/auth or /account-add).")
+                return
+            app.picker.show_model(self._build_model_picker_model(pane, pairs))
             return
-        multi_acc = len({a.key for a, _ in pairs}) > 1
-        wm_accounts = {a.key for a, m in pairs if getattr(m, "work_mode", False)}
-        app.picker.show_model(
-            PickerModel(
-                mode="model",
-                title="Select Model" if not pane.messages else f"Select Model ({pane.provider})",
-                items=[
-                    PickerOption(
-                        id=f"{acc.key}:{m.id}",
-                        label=format_model_title(m, has_work_mode=acc.key in wm_accounts),
-                        detail=f"{m.id} · {acc.label or acc.provider}" if multi_acc else m.id,
-                        provider=m.provider,
-                        active=(
-                            acc.key == pane.account_key
-                            and (m.id == pane.model or pane.model in getattr(m, "_member_ids", ()))
-                        ),
-                        payload=(acc, m),
-                    )
-                    for acc, m in pairs
-                ],
-                on_accept=self._apply_model_option,
-            )
-        )
+        model = self._build_model_picker_model(pane, pairs)
+        shown_sig = tuple((o.id, o.label, o.detail, o.active) for o in model.items)
+        app.picker.show_model(model)
+
+        async def _refresh() -> None:
+            with contextlib.suppress(Exception):
+                fresh = await eligible_models_for_pane(app, pane, prefer_cache=False)
+                if not fresh or app.picker.model is not model or app.workspace.focused is not pane:
+                    return
+                updated = self._build_model_picker_model(pane, fresh)
+                fresh_sig = tuple((o.id, o.label, o.detail, o.active) for o in updated.items)
+                if fresh_sig != shown_sig:
+                    app.picker.show_model(updated)
+
+        app._spawn_bg(_refresh())
 
     async def _apply_model_option(self, opt: PickerOption) -> None:
         app = self.app

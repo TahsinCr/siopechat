@@ -248,7 +248,9 @@
     "toast_chat_sync_started": "アクティブなチャットをバックグラウンドで同期中…",
     "toast_chat_sync_updated": "チャット同期が完了しました（更新あり）。",
     "toast_chat_sync_up_to_date": "チャット同期が完了しました（最新）。",
-    "toast_chat_sync_failed": "チャット同期に失敗しました: {error}"
+    "toast_chat_sync_failed": "チャット同期に失敗しました: {error}",
+    "yes": "はい",
+    "no": "いいえ"
   },
   "commands": {
     "help": {

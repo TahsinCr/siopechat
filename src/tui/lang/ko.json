@@ -248,7 +248,9 @@
     "toast_chat_sync_started": "백그라운드에서 활성 채팅을 동기화 중…",
     "toast_chat_sync_updated": "채팅 동기화 완료 (업데이트됨).",
     "toast_chat_sync_up_to_date": "채팅 동기화 완료 (최신 상태).",
-    "toast_chat_sync_failed": "채팅 동기화 실패: {error}"
+    "toast_chat_sync_failed": "채팅 동기화 실패: {error}",
+    "yes": "예",
+    "no": "아니요"
   },
   "commands": {
     "help": {

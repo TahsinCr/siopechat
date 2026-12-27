@@ -20,7 +20,14 @@ try {
     }
 
     Write-Host "[SiopeChat] Installing update v$version..."
-    $actualSha = (Get-FileHash -LiteralPath $msiPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $fs = [System.IO.File]::OpenRead($msiPath)
+    try {
+        $actualSha = ([System.BitConverter]::ToString($sha.ComputeHash($fs))).Replace('-', '').ToLowerInvariant()
+    } finally {
+        $fs.Dispose()
+        $sha.Dispose()
+    }
     if ($actualSha -ne $expectedSha) {
         throw "SHA256 mismatch (expected $expectedSha, got $actualSha)."
     }

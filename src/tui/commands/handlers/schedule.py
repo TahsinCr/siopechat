@@ -202,8 +202,8 @@ async def _maybe_prompt_autostart(app: SiopeApp) -> None:
         return
     app.pickers.open_confirm_picker(
         question=app.lang.t("autostart_prompt_question"),
-        yes_label=app.lang.t("confirm_yes"),
-        no_label=app.lang.t("confirm_no"),
+        yes_label=app.lang.t("yes"),
+        no_label=app.lang.t("no"),
         on_yes=lambda: _apply_autostart_choice(app, True),
         on_no=lambda: _apply_autostart_choice(app, False),
     )

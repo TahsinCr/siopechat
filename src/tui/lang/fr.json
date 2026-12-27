@@ -248,7 +248,9 @@
     "toast_chat_sync_started": "Synchronisation de la discussion active en arrière-plan…",
     "toast_chat_sync_updated": "Synchronisation terminée (mise à jour).",
     "toast_chat_sync_up_to_date": "Synchronisation terminée (à jour).",
-    "toast_chat_sync_failed": "Échec de la synchronisation : {error}"
+    "toast_chat_sync_failed": "Échec de la synchronisation : {error}",
+    "yes": "Oui",
+    "no": "Non"
   },
   "commands": {
     "help": {

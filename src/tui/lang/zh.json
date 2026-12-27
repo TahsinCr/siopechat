@@ -248,7 +248,9 @@
     "toast_chat_sync_started": "正在后台同步当前对话…",
     "toast_chat_sync_updated": "对话同步完成（已更新）。",
     "toast_chat_sync_up_to_date": "对话同步完成（已是最新）。",
-    "toast_chat_sync_failed": "对话同步失败：{error}"
+    "toast_chat_sync_failed": "对话同步失败：{error}",
+    "yes": "是",
+    "no": "否"
   },
   "commands": {
     "help": {

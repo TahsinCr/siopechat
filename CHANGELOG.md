@@ -15,10 +15,17 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 - Add end-to-end Windows MSI smoke tests in `.github/workflows/release.yml` covering fresh install, `v2.6.1` `MajorUpgrade`, `v2.6.2` self-update via `pending.json` + `apply_update.ps1` + `siopechat.cmd`, and sourceless `.pyc` resource checks (`mascot.bin`, `apply_msi_update.ps1`).
 - Bump packaging manifests (`siopechat.rb`, `PKGBUILD`, `winget.yaml`) to `2.6.3` (SHA256 checksums will be refreshed once `v2.6.3` publishes).
 
+### Added
+
+- Add generic localized `yes` and `no` UI strings across all 24 language packs (`src/tui/lang/*.json`) so delete, autostart, and project-detail prompts do not reuse URL-opening confirmation labels.
+
 ### Fixed
 
+- Close `open_confirm_picker` immediately upon pressing `Enter` before invoking `on_yes`/`on_no`, and mark options with `kind="yes"`/`kind="no"` (`src/tui/controllers/picker.py`).
+- Use `t("yes")` / `t("no")` instead of URL-specific `confirm_yes` / `confirm_no` (`"Yes — open URL"` / `"Evet — bağlantıyı aç"`) in multi-delete confirmations (`src/tui/commands/handlers/_shared.py`), `/backend-autostart` confirmations (`src/tui/commands/handlers/schedule.py`), and `/project-details` (`src/tui/commands/handlers/project.py`).
+- Open the model picker (`Ctrl+N`) instantaneously from cache (`prefer_cache=True`) and refresh changed entries silently in the background instead of blocking on remote catalog RPCs (`src/tui/controllers/picker.py`).
 - Prevent `runtime\python.exe` from going missing after upgrading from v2.6.1 (3.12.16) to embeddable MSI builds (avoiding Windows Installer file-version downgrade with shared Component GUIDs) and print a clear `msi-update.log` diagnostic in `siopechat.cmd` if `runtime\python.exe` is ever absent after an update.
-- Rename `$args` to `$msiArgs` in `src/tui/apply_msi_update.ps1` to avoid shadowing PowerShell's automatic `$args` variable.
+- Replace `Get-FileHash` with .NET `System.Security.Cryptography.SHA256` and rename `$args` to `$msiArgs` in `src/tui/apply_msi_update.ps1` so Windows PowerShell 5.1 succeeds even when launched from PowerShell 7 (`PSModulePath` mismatch) and does not shadow the automatic `$args` variable.
 
 ## [2.6.2] - 2026-12-27
 

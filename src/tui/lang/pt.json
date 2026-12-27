@@ -248,7 +248,9 @@
     "toast_chat_sync_started": "Sincronizando o chat ativo em segundo plano…",
     "toast_chat_sync_updated": "Sincronização do chat concluída (atualizado).",
     "toast_chat_sync_up_to_date": "Sincronização do chat concluída (em dia).",
-    "toast_chat_sync_failed": "Falha ao sincronizar o chat: {error}"
+    "toast_chat_sync_failed": "Falha ao sincronizar o chat: {error}",
+    "yes": "Sim",
+    "no": "Não"
   },
   "commands": {
     "help": {

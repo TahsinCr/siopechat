@@ -248,7 +248,9 @@
     "toast_chat_sync_started": "Aktív csevegés szinkronizálása a háttérben…",
     "toast_chat_sync_updated": "Csevegésszinkron kész (frissítve).",
     "toast_chat_sync_up_to_date": "Csevegésszinkron kész (naprakész).",
-    "toast_chat_sync_failed": "Csevegésszinkron sikertelen: {error}"
+    "toast_chat_sync_failed": "Csevegésszinkron sikertelen: {error}",
+    "yes": "Igen",
+    "no": "Nem"
   },
   "commands": {
     "help": {

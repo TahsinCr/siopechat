@@ -1090,6 +1090,9 @@ class UxPolishFeaturesTests(unittest.IsolatedAsyncioTestCase):
         toasts.clear()
         await execute_command(app, '/chat-delete "Alpha" "Beta"')
         self.assertEqual(len(confirms), 1)
+        self.assertEqual(confirms[0]["yes_label"], app.lang.t("yes"))
+        self.assertEqual(confirms[0]["no_label"], app.lang.t("no"))
+        self.assertNotIn("url", str(confirms[0]["yes_label"]).lower())
         self.assertIn("2", str(confirms[0]["question"]))
         await confirms.pop()["on_yes"]()  # type: ignore[misc]
         self.assertEqual(deleted_chats, ["c1", "c2"])
@@ -1296,6 +1299,67 @@ class UxPolishFeaturesTests(unittest.IsolatedAsyncioTestCase):
             desc = lang.cmd("sidebar").desc.lower()
             self.assertNotIn("animated", desc, f"{loc}: sidebar desc still mentions animated")
             self.assertNotIn("animasyonlu", desc, f"{loc}: sidebar desc still mentions animasyonlu")
+
+    async def test_confirm_picker_closes_on_enter_and_model_picker_uses_cache_first(self) -> None:
+        from tui.controllers.picker import PickerController
+
+        acc = AccountInfo(
+            key="chatgpt:a1",
+            provider="chatgpt",
+            label="Work",
+            enabled=True,
+            capabilities=_V2_CAPS_BY_PROVIDER["chatgpt"],
+        )
+        m1 = ModelInfo(
+            id="gpt-6-2-instant",
+            title="GPT-6.2 Instant",
+            provider="chatgpt",
+            default_effort="instant",
+            efforts=(EffortOption("instant", "Instant", 0),),
+            rank=1,
+        )
+        app, _ = _make_stub_app(accounts=(acc,), models_by_acc={acc.key: (m1,)})
+        shown: list[object] = []
+
+        def _show_model(model: object) -> None:
+            app.picker.model = model
+            shown.append(model)
+
+        app.picker = SimpleNamespace(model=None, show_model=_show_model)
+        ctrl = PickerController(app)
+
+        called: list[str] = []
+        ctrl.open_confirm_picker(
+            question="Delete 2 items?",
+            yes_label=app.lang.t("yes"),
+            no_label=app.lang.t("no"),
+            on_yes=lambda: called.append("yes"),
+            on_no=lambda: called.append("no"),
+        )
+        self.assertIsNotNone(app.picker.model)
+        confirm_model = app.picker.model
+        assert confirm_model is not None
+        self.assertEqual(confirm_model.items[0].kind, "yes")
+        self.assertEqual(confirm_model.items[1].kind, "no")
+        confirm_model.on_accept(confirm_model.items[0])
+        self.assertIsNone(app.picker.model)
+        self.assertEqual(called, ["yes"])
+
+        prefer_flags: list[bool] = []
+
+        async def _fake_eligible(_app: object, _pane: object, *, prefer_cache: bool = True):
+            prefer_flags.append(prefer_cache)
+            return [(acc, m1)]
+
+        bg_coros: list[object] = []
+        app._spawn_bg = lambda c: bg_coros.append(c)
+        with patch("tui.controllers.picker.eligible_models_for_pane", _fake_eligible):
+            await ctrl.open_model_picker()
+        self.assertEqual(prefer_flags, [True])
+        self.assertIsNotNone(app.picker.model)
+        for c in bg_coros:
+            if hasattr(c, "close"):
+                c.close()
 
 
 if __name__ == "__main__":

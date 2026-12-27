@@ -248,7 +248,9 @@
     "toast_chat_sync_started": "Đang đồng bộ cuộc trò chuyện ở chế độ nền…",
     "toast_chat_sync_updated": "Đồng bộ hoàn tất (đã cập nhật).",
     "toast_chat_sync_up_to_date": "Đồng bộ hoàn tất (đã mới nhất).",
-    "toast_chat_sync_failed": "Đồng bộ thất bại: {error}"
+    "toast_chat_sync_failed": "Đồng bộ thất bại: {error}",
+    "yes": "Có",
+    "no": "Không"
   },
   "commands": {
     "help": {

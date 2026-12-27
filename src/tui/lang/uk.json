@@ -248,7 +248,9 @@
     "toast_chat_sync_started": "Синхронізація активного чату у фоні…",
     "toast_chat_sync_updated": "Синхронізацію чату завершено (оновлено).",
     "toast_chat_sync_up_to_date": "Синхронізацію чату завершено (актуально).",
-    "toast_chat_sync_failed": "Помилка синхронізації чату: {error}"
+    "toast_chat_sync_failed": "Помилка синхронізації чату: {error}",
+    "yes": "Так",
+    "no": "Ні"
   },
   "commands": {
     "help": {
