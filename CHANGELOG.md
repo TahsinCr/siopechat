@@ -6,6 +6,14 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 Release versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html);
 Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.2-beta`).
 
+## [2.6.6] - 2026-12-27
+
+### Fixed
+
+- Upgrade `siopechat-backend` dependency to `>=2.0.4,<3` (bundling `webai-provider 3.3.2`), fixing `/auth login` hanging indefinitely after completing sign-in when a provider uses chunked session cookies (such as ChatGPT's `__Secure-next-auth.session-token.0`/`.1` or Claude's chunked `sessionKey`) or alternative cookie names (`__Secure-authjs.session-token`, Grok's `sso-rw`), plus post-login companion cookie settling, `--remote-allow-origins=*`, `Network.getAllCookies` fallback, graceful CDP `Browser.close`, and in-place credential refresh on `DuplicateSession`.
+- Assert `siopechat_backend.__version__ >= 2.0.4` during Windows MSI staging and install/upgrade smoke tests in `.github/workflows/release.yml`.
+- Bump packaging manifests (`siopechat.rb`, `PKGBUILD`, `winget.yaml`) to `2.6.6` (SHA256 checksums will be refreshed once `v2.6.6` publishes).
+
 ## [2.6.5] - 2026-12-27
 
 ### Changed
