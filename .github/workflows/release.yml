@@ -282,12 +282,22 @@ jobs:
             sha256 = $newSha
             install_dir = $installRoot
           } | ConvertTo-Json | Set-Content -Path (Join-Path $updatesDir "pending.json") -Encoding UTF8
+          $PSNativeCommandUseErrorActionPreference = $false
           $selfOut = & $cmdExe --help 2>&1
           $selfRc = $LASTEXITCODE
+          $PSNativeCommandUseErrorActionPreference = $true
           $selfOut | ForEach-Object { Write-Host $_ }
+          Write-Host "self-update exit code: $selfRc, pyExe exists: $(Test-Path -LiteralPath $pyExe)"
           $uLog = Join-Path $updatesDir "msi-update.log"
           if ($selfRc -ne 0) {
-            if (Test-Path -LiteralPath $uLog) { Get-Content $uLog -Tail 80 }
+            if (Test-Path -LiteralPath $uLog) {
+              Write-Host "--- msi-update.log tail ---"
+              Get-Content $uLog -Tail 100
+            }
+            if (Test-Path -LiteralPath (Join-Path $installRoot "runtime")) {
+              Write-Host "--- runtime contents ---"
+              Get-ChildItem -Path (Join-Path $installRoot "runtime") | Select-Object -ExpandProperty Name
+            }
             throw "Self-update via siopechat.cmd failed: $selfRc"
           }
           if (Test-Path -LiteralPath (Join-Path $updatesDir "pending.json")) {
