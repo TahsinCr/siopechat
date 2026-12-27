@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
+import importlib.resources
 import json
 import os
 import re
@@ -42,76 +43,13 @@ _UPGRADE_COMMANDS: dict[str, str] = {
     "winget": "winget upgrade {pkg}",
 }
 
-_MSI_APPLY_PS1 = r"""$ErrorActionPreference = 'Stop'
-$updatesDir = Join-Path $env:LOCALAPPDATA 'SiopeChat\updates'
-$pendingPath = Join-Path $updatesDir 'pending.json'
-if (-not (Test-Path -LiteralPath $pendingPath)) { exit 0 }
 
-$logPath = Join-Path $updatesDir 'msi-update.log'
-$msiPath = $null
-try {
-    $pending = Get-Content -LiteralPath $pendingPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    $version = [string]$pending.version
-    $msiPath = [string]$pending.msi_path
-    $expectedSha = ([string]$pending.sha256).ToLowerInvariant()
-    $installDir = [string]$pending.install_dir
-
-    if (-not $msiPath -or -not (Test-Path -LiteralPath $msiPath)) {
-        throw 'Staged installer file is missing.'
-    }
-    if (-not $expectedSha -or $expectedSha.Length -ne 64) {
-        throw 'Missing or invalid SHA256 checksum.'
-    }
-
-    Write-Host "[SiopeChat] Installing update v$version..."
-    $actualSha = (Get-FileHash -LiteralPath $msiPath -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($actualSha -ne $expectedSha) {
-        throw "SHA256 mismatch (expected $expectedSha, got $actualSha)."
-    }
-
-    if ($installDir) {
-        $normRoot = [IO.Path]::GetFullPath($installDir).TrimEnd('\') + '\'
-        $procs = Get-Process -Name 'siopechat-daemon' -ErrorAction SilentlyContinue | Where-Object {
-            try {
-                $_.Path -and $_.Path.StartsWith($normRoot, [System.StringComparison]::OrdinalIgnoreCase)
-            } catch {
-                $false
-            }
-        }
-        if ($procs) {
-            Write-Host '[SiopeChat] Stopping background daemon...'
-            $procs | Stop-Process -ErrorAction SilentlyContinue
-            $deadline = (Get-Date).AddSeconds(5)
-            while ((Get-Date) -lt $deadline) {
-                $alive = $procs | Where-Object { -not $_.HasExited }
-                if (-not $alive) { break }
-                Start-Sleep -Milliseconds 150
-            }
-            $alive = $procs | Where-Object { -not $_.HasExited }
-            if ($alive) {
-                $alive | Stop-Process -Force -ErrorAction SilentlyContinue
-                Start-Sleep -Milliseconds 300
-            }
-        }
-    }
-
-    Write-Host '[SiopeChat] Applying update silently...'
-    $args = @('/i', "`"$msiPath`"", '/qn', '/norestart', '/l*v', "`"$logPath`"")
-    $proc = Start-Process -FilePath 'msiexec.exe' -ArgumentList $args -Wait -PassThru -NoNewWindow
-    $rc = $proc.ExitCode
-    if ($rc -ne 0 -and $rc -ne 3010) {
-        throw "Windows Installer exited with code $rc. Log: $logPath"
-    }
-    Write-Host "[SiopeChat] Update v$version installed. Starting SiopeChat..."
-} catch {
-    Write-Host "[SiopeChat] Update failed: $($_.Exception.Message)" -ForegroundColor Red
-} finally {
-    Remove-Item -LiteralPath $pendingPath -Force -ErrorAction SilentlyContinue
-    if ($msiPath -and (Test-Path -LiteralPath $msiPath)) {
-        Remove-Item -LiteralPath $msiPath -Force -ErrorAction SilentlyContinue
-    }
-}
-"""
+def _load_msi_apply_script() -> str:
+    return (
+        importlib.resources.files("tui")
+        .joinpath("apply_msi_update.ps1")
+        .read_text(encoding="utf-8")
+    )
 
 
 def is_msi_install(install_method: str | None = None) -> bool:
@@ -214,7 +152,7 @@ def stage_msi_update_sync(
         raise
 
     apply_script = target_dir / "apply_update.ps1"
-    apply_script.write_text(_MSI_APPLY_PS1, encoding="utf-8")
+    apply_script.write_text(_load_msi_apply_script(), encoding="utf-8")
 
     pending_payload = json.dumps(
         {

@@ -223,7 +223,32 @@
     "model_switched_project_only": "工作模式模型在僅限專案記憶的專案中無法使用，已切換為 {model}。",
     "toast_schedule_enabled": "已啟用排程：{name}",
     "toast_schedule_disabled": "已暫停排程：{name}",
-    "auth_browser_not_found": "找不到支援的 Chromium 瀏覽器。請安裝 Chrome、Edge 或 Brave，或將 WP_BROWSER_BIN 設為瀏覽器執行檔路徑後再試一次。"
+    "auth_browser_not_found": "找不到支援的 Chromium 瀏覽器。請安裝 Chrome、Edge 或 Brave，或將 WP_BROWSER_BIN 設為瀏覽器執行檔路徑後再試一次。",
+    "toast_delete_requires_quotes": "批次刪除時請為每項加上引號：/{cmd} \"項目 1\" \"項目 2\"",
+    "toast_delete_none_found": "找不到：{items}",
+    "toast_delete_summary": "已刪除 {deleted} 項。",
+    "toast_delete_summary_partial": "已刪除 {deleted} 項（{failed} 項找不到或失敗）。",
+    "toast_delete_cancelled": "已取消刪除。",
+    "delete_confirm_single": "確定刪除 {name}？",
+    "delete_confirm_multi": "確定刪除 {count} 項（{names}）？",
+    "delete_confirm_ambiguous": "找到 {count} 個相符項目（{names}），全部刪除？",
+    "project_details_title": "專案詳情",
+    "project_label_account": "帳號",
+    "project_label_memory_scope": "記憶範圍",
+    "project_label_project_only": "僅專案記憶",
+    "project_label_instructions": "指示",
+    "project_no_instructions": "（無）",
+    "project_label_files": "檔案",
+    "project_no_files": "（無檔案）",
+    "project_label_chats": "對話",
+    "project_no_chats": "（無對話）",
+    "project_none_available": "找不到專案。",
+    "toast_chat_sync_no_chat": "沒有可同步的目前對話。",
+    "toast_chat_sync_temp": "暫時對話無法同步。",
+    "toast_chat_sync_started": "正在背景同步目前對話…",
+    "toast_chat_sync_updated": "對話同步完成（已更新）。",
+    "toast_chat_sync_up_to_date": "對話同步完成（已是最新）。",
+    "toast_chat_sync_failed": "對話同步失敗：{error}"
   },
   "commands": {
     "help": {
@@ -728,7 +753,7 @@
       ]
     },
     "sidebar": {
-      "desc": "切換右側動畫資訊側邊欄顯示狀態",
+      "desc": "切換右側詳細資料側邊欄",
       "usage": [
         "/sidebar"
       ]
@@ -949,6 +974,14 @@
       "args": "<標題>",
       "usage": [
         "/schedule-disable \"Morning Summary\""
+      ]
+    },
+    "project-details": {
+      "desc": "顯示專案詳情（指示、檔案、對話與設定）。",
+      "args": "[project]",
+      "usage": [
+        "/project-details",
+        "/project-details \"Work\""
       ]
     }
   }

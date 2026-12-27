@@ -223,7 +223,32 @@
     "model_switched_project_only": "Modelos em modo trabalho não estão disponíveis em projetos com memória apenas do projeto; alterado para {model}.",
     "toast_schedule_enabled": "Agendamento ativado: {name}",
     "toast_schedule_disabled": "Agendamento pausado: {name}",
-    "auth_browser_not_found": "Nenhum navegador Chromium compatível foi encontrado. Instale Chrome, Edge ou Brave, ou defina WP_BROWSER_BIN com o caminho do executável e tente novamente."
+    "auth_browser_not_found": "Nenhum navegador Chromium compatível foi encontrado. Instale Chrome, Edge ou Brave, ou defina WP_BROWSER_BIN com o caminho do executável e tente novamente.",
+    "toast_delete_requires_quotes": "Coloque aspas em cada item ao excluir vários: /{cmd} \"Item 1\" \"Item 2\"",
+    "toast_delete_none_found": "Não encontrado: {items}",
+    "toast_delete_summary": "{deleted} item(ns) excluído(s).",
+    "toast_delete_summary_partial": "{deleted} item(ns) excluído(s) ({failed} falha ou não encontrado).",
+    "toast_delete_cancelled": "Exclusão cancelada.",
+    "delete_confirm_single": "Excluir {name}?",
+    "delete_confirm_multi": "Excluir {count} itens ({names})?",
+    "delete_confirm_ambiguous": "Encontrados {count} itens correspondentes ({names}). Excluir todos?",
+    "project_details_title": "Detalhes do projeto",
+    "project_label_account": "Conta",
+    "project_label_memory_scope": "Escopo de memória",
+    "project_label_project_only": "Somente memória do projeto",
+    "project_label_instructions": "Instruções",
+    "project_no_instructions": "(nenhuma)",
+    "project_label_files": "Arquivos",
+    "project_no_files": "(sem arquivos)",
+    "project_label_chats": "Chats",
+    "project_no_chats": "(sem chats)",
+    "project_none_available": "Nenhum projeto encontrado.",
+    "toast_chat_sync_no_chat": "Nenhum chat ativo para sincronizar.",
+    "toast_chat_sync_temp": "Chats temporários não podem ser sincronizados.",
+    "toast_chat_sync_started": "Sincronizando o chat ativo em segundo plano…",
+    "toast_chat_sync_updated": "Sincronização do chat concluída (atualizado).",
+    "toast_chat_sync_up_to_date": "Sincronização do chat concluída (em dia).",
+    "toast_chat_sync_failed": "Falha ao sincronizar o chat: {error}"
   },
   "commands": {
     "help": {
@@ -728,7 +753,7 @@
       ]
     },
     "sidebar": {
-      "desc": "Mostrar ou ocultar barra lateral direita",
+      "desc": "Alternar a barra lateral direita",
       "usage": [
         "/sidebar"
       ]
@@ -948,6 +973,14 @@
       "args": "<título>",
       "usage": [
         "/schedule-disable \"Morning Summary\""
+      ]
+    },
+    "project-details": {
+      "desc": "Mostra os detalhes do projeto (instruções, arquivos, chats e configurações).",
+      "args": "[project]",
+      "usage": [
+        "/project-details",
+        "/project-details \"Work\""
       ]
     }
   }

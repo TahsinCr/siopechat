@@ -223,7 +223,32 @@
     "model_switched_project_only": "Modely pracovního režimu nejsou v projektech s pamětí pouze pro projekt dostupné; přepnuto na {model}.",
     "toast_schedule_enabled": "Plán povolen: {name}",
     "toast_schedule_disabled": "Plán pozastaven: {name}",
-    "auth_browser_not_found": "Nebyl nalezen žádný podporovaný prohlížeč Chromium. Nainstalujte Chrome, Edge nebo Brave nebo nastavte proměnnou WP_BROWSER_BIN na cestu ke spustitelnému souboru."
+    "auth_browser_not_found": "Nebyl nalezen žádný podporovaný prohlížeč Chromium. Nainstalujte Chrome, Edge nebo Brave nebo nastavte proměnnou WP_BROWSER_BIN na cestu ke spustitelnému souboru.",
+    "toast_delete_requires_quotes": "Při hromadném mazání dejte každou položku do uvozovek: /{cmd} \"Položka 1\" \"Položka 2\"",
+    "toast_delete_none_found": "Nenalezeno: {items}",
+    "toast_delete_summary": "Smazáno položek: {deleted}.",
+    "toast_delete_summary_partial": "Smazáno: {deleted} (chyba nebo nenalezeno: {failed}).",
+    "toast_delete_cancelled": "Mazání zrušeno.",
+    "delete_confirm_single": "Smazat {name}?",
+    "delete_confirm_multi": "Smazat {count} položek ({names})?",
+    "delete_confirm_ambiguous": "Nalezeno {count} odpovídajících položek ({names}). Smazat všechny?",
+    "project_details_title": "Podrobnosti projektu",
+    "project_label_account": "Účet",
+    "project_label_memory_scope": "Rozsah paměti",
+    "project_label_project_only": "Pouze paměť projektu",
+    "project_label_instructions": "Instrukce",
+    "project_no_instructions": "(žádné)",
+    "project_label_files": "Soubory",
+    "project_no_files": "(žádné soubory)",
+    "project_label_chats": "Chaty",
+    "project_no_chats": "(žádné chaty)",
+    "project_none_available": "Žádné projekty nenalezeny.",
+    "toast_chat_sync_no_chat": "Žádný aktivní chat k synchronizaci.",
+    "toast_chat_sync_temp": "Dočasné chaty nelze synchronizovat.",
+    "toast_chat_sync_started": "Synchronizace aktivního chatu na pozadí…",
+    "toast_chat_sync_updated": "Synchronizace chatu dokončena (aktualizováno).",
+    "toast_chat_sync_up_to_date": "Synchronizace chatu dokončena (aktuální).",
+    "toast_chat_sync_failed": "Synchronizace chatu selhala: {error}"
   },
   "commands": {
     "help": {
@@ -728,7 +753,7 @@
       ]
     },
     "sidebar": {
-      "desc": "Skryje nebo zobrazí animovaný pravý panel detailů",
+      "desc": "Přepnout pravý postranní panel",
       "usage": [
         "/sidebar"
       ]
@@ -948,6 +973,14 @@
       "args": "<název>",
       "usage": [
         "/schedule-disable \"Morning Summary\""
+      ]
+    },
+    "project-details": {
+      "desc": "Zobrazit podrobnosti projektu (instrukce, soubory, chaty a nastavení).",
+      "args": "[project]",
+      "usage": [
+        "/project-details",
+        "/project-details \"Work\""
       ]
     }
   }

@@ -343,6 +343,7 @@ def _build_tcss_cached(
     accent_rgb: RGB,
     accent_bright_rgb: RGB,
     accent_dim_rgb: RGB,
+    warn_rgb: RGB,
 ) -> str:
     bg_base = rgb_hex(bg_base_rgb, "ansi_default")
     bg_picker = rgb_hex(bg_picker_rgb)
@@ -353,6 +354,7 @@ def _build_tcss_cached(
     accent = rgb_hex(accent_rgb)
     accent_bright = rgb_hex(accent_bright_rgb)
     accent_dim = rgb_hex(accent_dim_rgb)
+    warn = rgb_hex(warn_rgb)
 
     return f"""
 Screen {{
@@ -438,6 +440,24 @@ ChatPaneView.pane-bordered-top .pane-mini-hdr {{
 
 ChatPaneView.pane-bordered-top-focus .pane-mini-hdr {{
     border-top: solid {border_focus};
+}}
+
+ChatPaneView.pane-swap-source {{
+    border-left: heavy {warn};
+}}
+
+ChatPaneView.pane-swap-source .pane-mini-hdr {{
+    background: {bg_picker};
+    border-top: heavy {warn};
+}}
+
+ChatPaneView.pane-swap-target {{
+    border-left: heavy {accent_bright};
+}}
+
+ChatPaneView.pane-swap-target .pane-mini-hdr {{
+    background: {bg_picker};
+    border-top: heavy {accent_bright};
 }}
 
 RightSidebar {{
@@ -561,4 +581,5 @@ def build_tcss(theme: Theme) -> str:
         theme.accent,
         theme.accent_bright,
         theme.accent_dim,
+        theme.warn,
     )

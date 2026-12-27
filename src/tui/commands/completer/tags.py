@@ -11,7 +11,7 @@ from ..registry import COMMAND_BY_NAME, match_commands, quote_backtick
 from ..tags import BUILTIN_ROOT_TAGS, active_at_query, format_tag_value
 from .account_system import ACCOUNT_SYSTEM_COMPLETERS
 from .chat_project import CHAT_PROJECT_COMPLETERS
-from .core import ArgCompleter, ArgCtx, filter_candidates, split_arg_tail
+from .core import ArgCompleter, ArgCtx, filter_candidates, quote_double, split_arg_tail
 
 if TYPE_CHECKING:
     from ...app import SiopeApp
@@ -85,9 +85,10 @@ async def build_slash_picker(app: SiopeApp, text: str, cursor: int) -> PickerMod
     if cmd_name in {"schedule-add", "schedule-edit"}:
         if (sched_picker := await _complete_schedule_positional(ctx)) is not None:
             return sched_picker
-    if cmd_name in {"schedule-enable", "schedule-disable", "schedule-delete"} and arg_index == 0:
-        if (sched_picker := await _complete_schedule_target(ctx)) is not None:
-            return sched_picker
+    if cmd_name in {"schedule-enable", "schedule-disable", "schedule-delete"}:
+        if cmd_name == "schedule-delete" or arg_index == 0:
+            if (sched_picker := await _complete_schedule_target(ctx)) is not None:
+                return sched_picker
     if cmd_def is not None and cmd_def.fixed_args and arg_index == 0:
         cands = [(arg, "", False) for arg in cmd_def.fixed_args]
         return ctx.make_picker(f"/{cmd_name} options", filter_candidates(ctx, cands))
@@ -112,12 +113,24 @@ async def _complete_schedule_target(ctx: ArgCtx) -> PickerModel | None:
         pool = list(schedules)
     q_low = ctx.q.strip('"`')
     t = ctx.app.lang.t
+    is_delete = ctx.cmd_name == "schedule-delete"
+    already = {tok.strip("\"`'").lower() for tok in ctx.prefix_tokens} if is_delete else set()
+    name_counts: dict[str, int] = {}
+    if is_delete:
+        for s in pool:
+            nl = getattr(s, "name", "").lower()
+            name_counts[nl] = name_counts.get(nl, 0) + 1
+    prefix = ctx.before if not ctx.raw_q else ctx.before[: len(ctx.before) - len(ctx.raw_q)]
     items: list[PickerOption] = []
     for s in pool:
         name = getattr(s, "name", "")
+        sid = getattr(s, "id", name)
         if not name:
             continue
-        if q_low and q_low not in name.lower() and q_low not in getattr(s, "id", "").lower():
+        is_dup = is_delete and name_counts.get(name.lower(), 0) > 1
+        if is_delete and (sid.lower() in already or (not is_dup and name.lower() in already)):
+            continue
+        if q_low and q_low not in name.lower() and q_low not in sid.lower():
             continue
         state_badge = (
             t("schedule_state_active")
@@ -126,15 +139,25 @@ async def _complete_schedule_target(ctx: ArgCtx) -> PickerModel | None:
         )
         expr_part = f"{getattr(s, 'kind', '')} {getattr(s, 'expr', '')}".strip()
         detail = f"{state_badge} · {expr_part}" if expr_part else state_badge
+        if is_dup:
+            detail = f"{sid} · {detail}"
+        payload = (
+            f"{prefix}{quote_double(sid if is_dup else name)}"
+            if is_delete
+            else ctx.payload(quote_backtick(name))
+        )
         items.append(
             PickerOption(
-                id=getattr(s, "id", name),
+                id=sid,
                 label=name,
                 detail=detail,
-                payload=ctx.payload(quote_backtick(name)),
+                payload=payload,
             )
         )
-    return ctx.make_picker(f'/{ctx.cmd_name} "<title>"', items) if items else None
+    model = ctx.make_picker(f'/{ctx.cmd_name} "<title>"', items) if items else None
+    if model is not None and is_delete:
+        model.no_trailing_space = True
+    return model
 
 
 async def _complete_schedule_positional(ctx: ArgCtx) -> PickerModel | None:

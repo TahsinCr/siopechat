@@ -22,6 +22,7 @@ from .core import (
     find_model_entry,
     format_model_title,
     path_picker,
+    quote_double,
     sort_models_latest_first,
 )
 
@@ -125,6 +126,28 @@ async def _profile_options(ctx: ArgCtx, browser: str | None) -> list[PickerOptio
 
 
 async def _complete_account_name(ctx: ArgCtx) -> PickerModel | None:
+    if ctx.cmd_name == "account-delete":
+        accs = await ctx.app.completion_cache.get_accounts(ctx.app.backend)
+        already = {t.strip("\"`'").lower() for t in ctx.prefix_tokens}
+        prefix = ctx.before if not ctx.raw_q else ctx.before[: len(ctx.before) - len(ctx.raw_q)]
+        items = [
+            PickerOption(
+                id=a.key,
+                label=a.key,
+                detail=f"{a.label or a.provider} · {'enabled' if a.enabled else 'disabled'}",
+                provider=a.provider,
+                active=(a.key == ctx.pane.account_key),
+                payload=f"{prefix}{quote_double(a.key)}",
+            )
+            for a in accs
+            if a.key.lower() not in already
+            and (a.label or "").lower() not in already
+            and (not ctx.q or ctx.q in a.key.lower() or ctx.q in (a.label or "").lower())
+        ]
+        model = ctx.make_picker('/account-delete "<account>"', items)
+        if model is not None:
+            model.no_trailing_space = True
+        return model
     if ctx.arg_index == 0:
         accs = await ctx.app.completion_cache.get_accounts(ctx.app.backend)
         items = [
@@ -416,11 +439,23 @@ async def _complete_shortcut_edit(ctx: ArgCtx) -> PickerModel | None:
 
 
 async def _complete_tag_remove(ctx: ArgCtx) -> PickerModel | None:
-    if ctx.arg_index != 0:
-        return None
     tags = await ctx.app.completion_cache.get_tags(ctx.app.backend)
-    cands = [(t.name, t.value[:40], False) for t in tags]
-    return ctx.make_picker("/tag-remove options", filter_candidates(ctx, cands))
+    already = {t.strip("\"`'").lstrip("@").lower() for t in ctx.prefix_tokens}
+    prefix = ctx.before if not ctx.raw_q else ctx.before[: len(ctx.before) - len(ctx.raw_q)]
+    items = [
+        PickerOption(
+            id=t.name,
+            label=t.name,
+            detail=t.value[:40],
+            payload=f"{prefix}{quote_double(t.name)}",
+        )
+        for t in tags
+        if t.name.lower() not in already and (not ctx.q or ctx.q in t.name.lower())
+    ]
+    model = ctx.make_picker('/tag-remove "<name>"', items)
+    if model is not None:
+        model.no_trailing_space = True
+    return model
 
 
 async def _complete_voice_lang_values(ctx: ArgCtx, *, flag_prefix: str = "") -> list[PickerOption]:

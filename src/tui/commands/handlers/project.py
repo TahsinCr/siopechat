@@ -6,13 +6,16 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ...state import EphemeralCard, PaneState
+from ...widgets.picker import PickerModel, PickerOption
 from ..flags import (
     matches_account_filter,
     matches_provider_filter,
     parse_flags_for_command,
 )
 from ._shared import (
+    confirm_and_run_deletes,
     ensure_compatible_model_for_pane,
+    parse_multi_delete_queries,
     refresh_account_chats_cache,
     refresh_account_projects_cache,
     resolve_project,
@@ -51,15 +54,7 @@ async def _h_project_list(app: SiopeApp, pane: PaneState, _cmd: str, _args: list
     app.sync_ui()
 
 
-async def _h_project_info(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    if not args:
-        app.notify_toast("Usage: /project-info <project>")
-        return
-    target = " ".join(args)
-    proj = await resolve_project(app, pane.account_key, target, all_accounts=True)
-    if proj is None:
-        app.notify_toast(f"Project not found: {target}")
-        return
+async def _show_project_details_card(app: SiopeApp, pane: PaneState, proj: Any) -> None:
     try:
         fresh_proj = await app.backend.projects.get(proj.id)
     except Exception:
@@ -71,29 +66,89 @@ async def _h_project_info(app: SiopeApp, pane: PaneState, _cmd: str, args: list[
     proj_chats = await app.completion_cache.get_project_chats(
         app.backend, fresh_proj.account_key, fresh_proj.id
     )
+    t = app.lang.t
     lines = [
         f"## `{fresh_proj.name}`",
         "",
         f"- **ID:** `{fresh_proj.id}`",
-        f"- **Instructions:** {fresh_proj.instructions or '_(none)_'}",
-        "",
-        "### Files",
+        f"- **{t('project_label_account')}:** `{fresh_proj.account_key}`",
     ]
+    mem_scope = getattr(fresh_proj, "memory_scope", None)
+    if mem_scope:
+        lines.append(f"- **{t('project_label_memory_scope')}:** `{mem_scope}`")
+    if getattr(fresh_proj, "project_only", False):
+        lines.append(f"- **{t('project_label_project_only')}:** `{t('confirm_yes')}`")
+    instructions = (getattr(fresh_proj, "instructions", "") or "").strip()
+    lines.extend(
+        [
+            "",
+            f"### {t('project_label_instructions')}",
+            instructions if instructions else f"_{t('project_no_instructions')}_",
+            "",
+            f"### {t('project_label_files')} ({len(atts)})",
+        ]
+    )
     if atts:
         for a in atts:
             lines.append(f"- `{a.name}` (`{a.id}` · {a.size_bytes} B)")
     else:
-        lines.append("- _(no files)_")
-    lines.extend(["", "### Chats"])
+        lines.append(f"_{t('project_no_files')}_")
+    lines.extend(["", f"### {t('project_label_chats')} ({len(proj_chats)})"])
     if proj_chats:
         for c in proj_chats:
             lines.append(f"- `{c.title}` (`{c.id}`)")
     else:
-        lines.append("- _(no chats)_")
+        lines.append(f"_{t('project_no_chats')}_")
     pane.ephemeral_card = EphemeralCard(
-        title=f"Project: {fresh_proj.name}", body="\n".join(lines), kind="help"
+        title=f"{t('project_details_title')}: {fresh_proj.name}",
+        body="\n".join(lines),
+        kind="help",
     )
     app.sync_ui()
+
+
+async def _open_project_details_picker(app: SiopeApp, pane: PaneState) -> None:
+    projects = await app.completion_cache.get_all_projects(
+        app.backend, prefer_account=pane.account_key
+    )
+    if not projects:
+        app.notify_toast(app.lang.t("project_none_available"))
+        return
+    multi_acc = len({p.account_key for p in projects}) > 1
+    items = [
+        PickerOption(
+            id=p.id,
+            label=p.name,
+            detail=f"{p.account_key} · {p.id}" if multi_acc else p.id,
+            payload=p,
+        )
+        for p in projects
+    ]
+    app.picker.show_model(
+        PickerModel(
+            mode="project_select",
+            title=app.lang.t("project_details_title"),
+            items=items,
+            on_accept=lambda opt: app._spawn_bg(_show_project_details_card(app, pane, opt.payload)),
+        )
+    )
+
+
+async def _h_project_info(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
+    if not args:
+        if pane.project_id:
+            proj = await resolve_project(app, pane.account_key, pane.project_id, all_accounts=True)
+            if proj is not None:
+                await _show_project_details_card(app, pane, proj)
+                return
+        await _open_project_details_picker(app, pane)
+        return
+    target = " ".join(args)
+    proj = await resolve_project(app, pane.account_key, target, all_accounts=True)
+    if proj is None:
+        app.notify_toast(f"Project not found: {target}")
+        return
+    await _show_project_details_card(app, pane, proj)
 
 
 async def _h_project_chat_list(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
@@ -247,24 +302,60 @@ async def _h_project_rename(app: SiopeApp, pane: PaneState, _cmd: str, args: lis
     app.sync_ui()
 
 
-async def _h_project_delete(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    if not pane.account_key or not args:
-        app.notify_toast("Usage: /project-delete <project>")
+async def _h_project_delete(app: SiopeApp, pane: PaneState, cmd: str, args: list[str]) -> None:
+    if not args:
+        app.notify_toast('Usage: /project-delete "<project>" ["<project2>" ...]')
         return
-    target = " ".join(args)
-    proj = await resolve_project(app, pane.account_key, target)
-    if proj is None:
-        app.notify_toast(f"Project not found: {target}")
+    queries = parse_multi_delete_queries(app, cmd, args)
+    if not queries:
         return
-    await app.backend.projects.delete(proj.id)
-    for p_state in app.workspace.panes.values():
-        if p_state.project_id == proj.id:
-            p_state.project_id = None
-            p_state.project_name = None
-    await refresh_account_projects_cache(app, pane.account_key)
-    await refresh_account_chats_cache(app, pane.account_key)
-    app.notify_toast(f"Deleted project {proj.name}.")
-    app.sync_ui()
+    projects = await app.completion_cache.get_all_projects(
+        app.backend, prefer_account=pane.account_key
+    )
+    seen_ids: set[str] = set()
+    targets: list[Any] = []
+    not_found: list[str] = []
+    ambiguous = False
+    for q in queries:
+        exact = [p for p in projects if p.id == q]
+        matches = exact or [p for p in projects if (p.name or "").lower() == q.lower()]
+        if not matches:
+            not_found.append(q)
+            continue
+        if len(matches) > 1:
+            ambiguous = True
+        for proj in matches:
+            if proj.id not in seen_ids:
+                seen_ids.add(proj.id)
+                targets.append(proj)
+
+    affected_accounts: set[str] = set()
+
+    async def _delete_one(proj: Any) -> bool:
+        await app.backend.projects.delete(proj.id)
+        affected_accounts.add(proj.account_key)
+        for p_state in app.workspace.panes.values():
+            if p_state.project_id == proj.id:
+                p_state.project_id = None
+                p_state.project_name = None
+        return True
+
+    async def _on_done(_deleted: int, _failed: list[str]) -> None:
+        for ak in affected_accounts:
+            await refresh_account_projects_cache(app, ak)
+            await refresh_account_chats_cache(app, ak)
+        app.sync_ui()
+
+    await confirm_and_run_deletes(
+        app,
+        targets,
+        not_found=not_found,
+        ambiguous=ambiguous,
+        force_confirm=True,
+        label_fn=lambda p: str(p.name or p.id),
+        delete_one=_delete_one,
+        on_done=_on_done,
+    )
 
 
 async def _h_project_instructions(
@@ -335,6 +426,7 @@ PROJECT_HANDLERS = {
     "project": _h_project_list,
     "project-list": _h_project_list,
     "project-info": _h_project_info,
+    "project-details": _h_project_info,
     "project-chat-list": _h_project_chat_list,
     "project-chat-open": _h_project_chat_open,
     "project-chat-new": _h_project_chat_new,

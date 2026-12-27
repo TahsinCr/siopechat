@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 from ...datetime_fmt import format_timestamp
 from ...state import EphemeralCard, PaneState
 from ..flags import parse_flags_for_command
-from ._shared import resolve_account_key
+from ._shared import confirm_and_run_deletes, parse_multi_delete_queries, resolve_account_key
 
 if TYPE_CHECKING:
     from ...app import SiopeApp
@@ -419,23 +419,56 @@ async def _h_schedule_disable(app: SiopeApp, pane: PaneState, _cmd: str, args: l
     await _set_schedule_enabled(app, pane, args, enabled=False)
 
 
-async def _h_schedule_delete(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
+async def _h_schedule_delete(app: SiopeApp, pane: PaneState, cmd: str, args: list[str]) -> None:
     if not args:
-        app.notify_toast("Usage: /schedule-delete <title>")
+        app.notify_toast('Usage: /schedule-delete "<title>" ["<title2>" ...]')
         return
-    query = " ".join(args)
+    queries = parse_multi_delete_queries(app, cmd, args)
+    if not queries:
+        return
     try:
         items = await app.backend.schedules.list()
-        target = _find_schedule_by_title_or_id(items, query)
-        if target is None:
-            app.notify_toast(app.lang.t("toast_schedule_not_found", name=query))
-            return
-        await app.backend.schedules.delete(target.id)
     except Exception as exc:
         app.notify_toast(app.lang.t("toast_schedule_error", error=str(exc)))
         return
-    app.notify_toast(app.lang.t("toast_schedule_deleted", name=target.name))
-    await _refresh_open_schedules_card(app, pane)
+    seen_ids: set[str] = set()
+    targets: list[Any] = []
+    not_found: list[str] = []
+    ambiguous = False
+    for q in queries:
+        ql = q.lower()
+        exact = [s for s in items if s.id.lower() == ql]
+        matches = exact or [s for s in items if s.name.lower() == ql]
+        if not matches:
+            sub = [s for s in items if ql in s.name.lower()]
+            matches = sub
+        if not matches:
+            not_found.append(q)
+            continue
+        if len(matches) > 1:
+            ambiguous = True
+        for s in matches:
+            if s.id not in seen_ids:
+                seen_ids.add(s.id)
+                targets.append(s)
+
+    async def _delete_one(s: Any) -> bool:
+        await app.backend.schedules.delete(s.id)
+        return True
+
+    async def _on_done(_deleted: int, _failed: list[str]) -> None:
+        await _refresh_open_schedules_card(app, pane)
+
+    await confirm_and_run_deletes(
+        app,
+        targets,
+        not_found=not_found,
+        ambiguous=ambiguous,
+        force_confirm=False,
+        label_fn=lambda s: str(s.name or s.id),
+        delete_one=_delete_one,
+        on_done=_on_done,
+    )
 
 
 async def _h_schedule_missed(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:

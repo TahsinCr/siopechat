@@ -223,7 +223,32 @@
     "model_switched_project_only": "Les modèles mode travail ne sont pas disponibles dans les projets à mémoire dédiée ; basculé vers {model}.",
     "toast_schedule_enabled": "Planification activée : {name}",
     "toast_schedule_disabled": "Planification mise en pause : {name}",
-    "auth_browser_not_found": "Aucun navigateur Chromium pris en charge n’a été trouvé. Installez Chrome, Edge ou Brave, ou définissez WP_BROWSER_BIN sur le chemin de l’exécutable."
+    "auth_browser_not_found": "Aucun navigateur Chromium pris en charge n’a été trouvé. Installez Chrome, Edge ou Brave, ou définissez WP_BROWSER_BIN sur le chemin de l’exécutable.",
+    "toast_delete_requires_quotes": "Mettez chaque élément entre guillemets pour la suppression multiple : /{cmd} \"Élément 1\" \"Élément 2\"",
+    "toast_delete_none_found": "Introuvable : {items}",
+    "toast_delete_summary": "{deleted} élément(s) supprimé(s).",
+    "toast_delete_summary_partial": "{deleted} élément(s) supprimé(s) ({failed} échoué(s) ou introuvable(s)).",
+    "toast_delete_cancelled": "Suppression annulée.",
+    "delete_confirm_single": "Supprimer {name} ?",
+    "delete_confirm_multi": "Supprimer {count} éléments ({names}) ?",
+    "delete_confirm_ambiguous": "{count} éléments correspondants trouvés ({names}). Tout supprimer ?",
+    "project_details_title": "Détails du projet",
+    "project_label_account": "Compte",
+    "project_label_memory_scope": "Portée mémoire",
+    "project_label_project_only": "Mémoire projet uniquement",
+    "project_label_instructions": "Instructions",
+    "project_no_instructions": "(aucune)",
+    "project_label_files": "Fichiers",
+    "project_no_files": "(aucun fichier)",
+    "project_label_chats": "Discussions",
+    "project_no_chats": "(aucune discussion)",
+    "project_none_available": "Aucun projet trouvé.",
+    "toast_chat_sync_no_chat": "Aucune discussion active à synchroniser.",
+    "toast_chat_sync_temp": "Les discussions temporaires ne peuvent pas être synchronisées.",
+    "toast_chat_sync_started": "Synchronisation de la discussion active en arrière-plan…",
+    "toast_chat_sync_updated": "Synchronisation terminée (mise à jour).",
+    "toast_chat_sync_up_to_date": "Synchronisation terminée (à jour).",
+    "toast_chat_sync_failed": "Échec de la synchronisation : {error}"
   },
   "commands": {
     "help": {
@@ -728,7 +753,7 @@
       ]
     },
     "sidebar": {
-      "desc": "Afficher ou masquer le panneau latéral droit",
+      "desc": "Afficher ou masquer la barre latérale droite",
       "usage": [
         "/sidebar"
       ]
@@ -948,6 +973,14 @@
       "args": "<titre>",
       "usage": [
         "/schedule-disable \"Morning Summary\""
+      ]
+    },
+    "project-details": {
+      "desc": "Afficher les détails du projet (instructions, fichiers, discussions et paramètres).",
+      "args": "[project]",
+      "usage": [
+        "/project-details",
+        "/project-details \"Work\""
       ]
     }
   }

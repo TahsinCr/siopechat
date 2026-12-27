@@ -102,7 +102,7 @@ def _render_mini_badge(idx: int, styles: tuple[Style | None, ...]) -> Text:
 
 @dataclass(frozen=True, slots=True)
 class MascotAsset:
-    """In-memory decoded mascot frames loaded once at startup from assets/mascot.bin."""
+    """In-memory decoded mascot frames loaded once at startup from tui/mascot.bin."""
 
     frame_count: int
     fps: float
@@ -112,7 +112,7 @@ class MascotAsset:
 @lru_cache(maxsize=1)
 def load_mascot_asset() -> MascotAsset:
     """Read and decompress the packaged mascot.bin file once per process."""
-    blob = importlib_resources.files("tui.assets").joinpath("mascot.bin").read_bytes()
+    blob = importlib_resources.files("tui").joinpath("mascot.bin").read_bytes()
     magic, _version, num_sizes, frame_count = struct.unpack_from("<4sBBH", blob, 0)
     if magic != b"SMAS":
         raise ValueError("Invalid mascot.bin asset header")

@@ -223,7 +223,32 @@
     "model_switched_project_only": "Моделі work-mode недоступні в проєктах без спільної пам’яті; перемкнуто на {model}.",
     "toast_schedule_enabled": "Розклад увімкнено: {name}",
     "toast_schedule_disabled": "Розклад призупинено: {name}",
-    "auth_browser_not_found": "Не знайдено підтримуваного браузера Chromium. Встановіть Chrome, Edge або Brave або вкажіть шлях до виконуваного файлу в WP_BROWSER_BIN."
+    "auth_browser_not_found": "Не знайдено підтримуваного браузера Chromium. Встановіть Chrome, Edge або Brave або вкажіть шлях до виконуваного файлу в WP_BROWSER_BIN.",
+    "toast_delete_requires_quotes": "Беріть кожен елемент у лапки під час масового видалення: /{cmd} \"Елемент 1\" \"Елемент 2\"",
+    "toast_delete_none_found": "Не знайдено: {items}",
+    "toast_delete_summary": "Видалено елементів: {deleted}.",
+    "toast_delete_summary_partial": "Видалено: {deleted} (не знайдено або помилка: {failed}).",
+    "toast_delete_cancelled": "Видалення скасовано.",
+    "delete_confirm_single": "Видалити {name}?",
+    "delete_confirm_multi": "Видалити {count} елементів ({names})?",
+    "delete_confirm_ambiguous": "Знайдено збігів: {count} ({names}). Видалити всі?",
+    "project_details_title": "Деталі проєкту",
+    "project_label_account": "Акаунт",
+    "project_label_memory_scope": "Область пам’яті",
+    "project_label_project_only": "Лише пам’ять проєкту",
+    "project_label_instructions": "Інструкції",
+    "project_no_instructions": "(немає)",
+    "project_label_files": "Файли",
+    "project_no_files": "(немає файлів)",
+    "project_label_chats": "Чати",
+    "project_no_chats": "(немає чатів)",
+    "project_none_available": "Проєкти не знайдено.",
+    "toast_chat_sync_no_chat": "Немає активного чату для синхронізації.",
+    "toast_chat_sync_temp": "Тимчасові чати не можна синхронізувати.",
+    "toast_chat_sync_started": "Синхронізація активного чату у фоні…",
+    "toast_chat_sync_updated": "Синхронізацію чату завершено (оновлено).",
+    "toast_chat_sync_up_to_date": "Синхронізацію чату завершено (актуально).",
+    "toast_chat_sync_failed": "Помилка синхронізації чату: {error}"
   },
   "commands": {
     "help": {
@@ -728,7 +753,7 @@
       ]
     },
     "sidebar": {
-      "desc": "Показує або приховує анімовану праву панель деталей",
+      "desc": "Показати або приховати праву бічну панель",
       "usage": [
         "/sidebar"
       ]
@@ -948,6 +973,14 @@
       "args": "<назва>",
       "usage": [
         "/schedule-disable \"Morning Summary\""
+      ]
+    },
+    "project-details": {
+      "desc": "Показати деталі проєкту (інструкції, файли, чати та налаштування).",
+      "args": "[project]",
+      "usage": [
+        "/project-details",
+        "/project-details \"Work\""
       ]
     }
   }

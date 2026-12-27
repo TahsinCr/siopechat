@@ -15,7 +15,15 @@ from typing import TYPE_CHECKING, Any
 
 from ...widgets.picker import PickerModel, PickerOption
 from ..flags import parse_flags_for_command
-from ..registry import COMMAND_BY_NAME, quote_backtick, split_command_args
+from ..registry import (
+    COMMAND_BY_NAME,
+    MULTI_DELETE_COMMANDS,
+    quote_backtick,
+    split_command_args,
+)
+from ..registry import (
+    quote_double as quote_double,
+)
 
 if TYPE_CHECKING:
     from siopechat_backend import BrowserProfileInfo, SiopeBackend
@@ -393,6 +401,8 @@ def should_auto_execute_arg_payload(payload: str, *, opt_id: str = "") -> bool:
     if len(tokens) < 2:
         return False
     cmd = tokens[0].lower()
+    if cmd in MULTI_DELETE_COMMANDS:
+        return False
     args = tokens[1:]
     if cmd in {"attach", "project-attach", "account-add", "voice-file"} and payload.endswith("/"):
         return False

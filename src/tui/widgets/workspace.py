@@ -125,6 +125,8 @@ class WorkspaceGrid(Container):
         available_update_version: str | None = None,
         backend_version: str | None = None,
         backend_update_version: str | None = None,
+        swap_source_pane_id: str | None = None,
+        swap_target_pane_id: str | None = None,
         pane_id: str | None = None,
         animated_only: bool = False,
         skip_widgets: set[object] | None = None,
@@ -145,11 +147,19 @@ class WorkspaceGrid(Container):
                 state.streaming or (not state.messages and state.ephemeral_card is None)
             ):
                 continue
+            swap_role = (
+                "source"
+                if pid == swap_source_pane_id
+                else "target"
+                if pid == swap_target_pane_id
+                else None
+            )
             view.sync_view(
                 state,
                 is_focused=pid == workspace.focused_id,
                 multi_pane=multi,
                 pane_index=index,
+                swap_role=swap_role,
                 has_accounts=has_accounts,
                 frame_idx=frame_idx,
                 spinner=spinner,

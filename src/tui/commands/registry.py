@@ -121,6 +121,7 @@ COMMANDS: tuple[CommandDef, ...] = (
         children=(
             "project-list",
             "project-info",
+            "project-details",
             "project-chat-list",
             "project-chat-open",
             "project-chat-new",
@@ -142,6 +143,7 @@ COMMANDS: tuple[CommandDef, ...] = (
         requires_args=True,
         min_args=1,
     ),
+    CommandDef("project-details", parent="project", required_capability="projects"),
     CommandDef(
         "project-chat-list",
         parent="project",
@@ -362,17 +364,35 @@ def is_valid_command_name(name: str, *, capabilities: Sequence[str] | None = Non
     )
 
 
+MULTI_DELETE_COMMANDS: frozenset[str] = frozenset(
+    {
+        "account-delete",
+        "project-delete",
+        "chat-delete",
+        "schedule-delete",
+        "tag-remove",
+    }
+)
+
+
 def quote_backtick(value: str) -> str:
     """Wrap `value` cleanly in backticks for slash command arguments."""
     clean = value.replace("`", "'").strip()
     return f"`{clean}`"
 
 
-def split_command_args(raw: str) -> list[str]:
-    """Split slash-command text supporting backtick (`...`), double, and single quotes."""
-    tokens: list[str] = []
+def quote_double(value: str) -> str:
+    """Wrap `value` in double quotes, escaping internal quotes and backslashes."""
+    clean = value.replace("\\", "\\\\").replace('"', '\\"').strip()
+    return f'"{clean}"'
+
+
+def split_command_args_with_quotes(raw: str) -> list[tuple[str, bool]]:
+    """Split slash-command text returning `(value, was_quoted)` tuples."""
+    tokens: list[tuple[str, bool]] = []
     buf: list[str] = []
     in_tok = False
+    was_quoted = False
     quote_char: str | None = None
     i = 0
     n = len(raw)
@@ -390,14 +410,16 @@ def split_command_args(raw: str) -> list[str]:
             continue
         if ch.isspace():
             if in_tok:
-                tokens.append("".join(buf))
+                tokens.append(("".join(buf), was_quoted))
                 buf.clear()
                 in_tok = False
+                was_quoted = False
             i += 1
             continue
         if ch in {"`", '"', "'"}:
             quote_char = ch
             in_tok = True
+            was_quoted = True
             i += 1
             continue
         if ch == "\\" and i + 1 < n and (raw[i + 1].isspace() or raw[i + 1] in {"`", '"', "'"}):
@@ -413,5 +435,10 @@ def split_command_args(raw: str) -> list[str]:
     if quote_char is not None:
         raise ValueError("No closing quotation")
     if in_tok:
-        tokens.append("".join(buf))
+        tokens.append(("".join(buf), was_quoted))
     return tokens
+
+
+def split_command_args(raw: str) -> list[str]:
+    """Split slash-command text supporting backtick (`...`), double, and single quotes."""
+    return [val for val, _ in split_command_args_with_quotes(raw)]

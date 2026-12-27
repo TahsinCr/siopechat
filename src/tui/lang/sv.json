@@ -223,7 +223,32 @@
     "model_switched_project_only": "Arbetslägesmodeller är inte tillgängliga i projekt med endast projektminne; bytte till {model}.",
     "toast_schedule_enabled": "Schema aktiverat: {name}",
     "toast_schedule_disabled": "Schema pausat: {name}",
-    "auth_browser_not_found": "Ingen webbläsare baserad på Chromium som stöds hittades. Installera Chrome, Edge eller Brave, eller ange WP_BROWSER_BIN till körbar sökväg."
+    "auth_browser_not_found": "Ingen webbläsare baserad på Chromium som stöds hittades. Installera Chrome, Edge eller Brave, eller ange WP_BROWSER_BIN till körbar sökväg.",
+    "toast_delete_requires_quotes": "Citera varje objekt vid massborttagning: /{cmd} \"Objekt 1\" \"Objekt 2\"",
+    "toast_delete_none_found": "Hittades inte: {items}",
+    "toast_delete_summary": "Tog bort {deleted} objekt.",
+    "toast_delete_summary_partial": "Tog bort {deleted} objekt ({failed} misslyckades eller saknas).",
+    "toast_delete_cancelled": "Borttagning avbruten.",
+    "delete_confirm_single": "Ta bort {name}?",
+    "delete_confirm_multi": "Ta bort {count} objekt ({names})?",
+    "delete_confirm_ambiguous": "Hittade {count} matchande objekt ({names}). Ta bort alla?",
+    "project_details_title": "Projektdetaljer",
+    "project_label_account": "Konto",
+    "project_label_memory_scope": "Minnesomfång",
+    "project_label_project_only": "Endast projektminne",
+    "project_label_instructions": "Instruktioner",
+    "project_no_instructions": "(inga)",
+    "project_label_files": "Filer",
+    "project_no_files": "(inga filer)",
+    "project_label_chats": "Chattar",
+    "project_no_chats": "(inga chattar)",
+    "project_none_available": "Inga projekt hittades.",
+    "toast_chat_sync_no_chat": "Ingen aktiv chatt att synkronisera.",
+    "toast_chat_sync_temp": "Tillfälliga chattar kan inte synkroniseras.",
+    "toast_chat_sync_started": "Synkroniserar aktiv chatt i bakgrunden…",
+    "toast_chat_sync_updated": "Chattsynkronisering klar (uppdaterad).",
+    "toast_chat_sync_up_to_date": "Chattsynkronisering klar (aktuell).",
+    "toast_chat_sync_failed": "Chattsynkronisering misslyckades: {error}"
   },
   "commands": {
     "help": {
@@ -728,7 +753,7 @@
       ]
     },
     "sidebar": {
-      "desc": "Visar eller döljer den animerade högra sidopanelen",
+      "desc": "Växla högra sidopanelen",
       "usage": [
         "/sidebar"
       ]
@@ -948,6 +973,14 @@
       "args": "<titel>",
       "usage": [
         "/schedule-disable \"Morning Summary\""
+      ]
+    },
+    "project-details": {
+      "desc": "Visa projektdetaljer (instruktioner, filer, chattar och inställningar).",
+      "args": "[project]",
+      "usage": [
+        "/project-details",
+        "/project-details \"Work\""
       ]
     }
   }

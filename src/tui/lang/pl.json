@@ -223,7 +223,32 @@
     "model_switched_project_only": "Modele trybu pracy są niedostępne w projektach z pamięcią tylko projektu; przełączono na {model}.",
     "toast_schedule_enabled": "Harmonogram włączony: {name}",
     "toast_schedule_disabled": "Harmonogram wstrzymany: {name}",
-    "auth_browser_not_found": "Nie znaleziono obsługiwanej przeglądarki Chromium. Zainstaluj Chrome, Edge lub Brave albo ustaw zmienną WP_BROWSER_BIN na ścieżkę pliku wykonywalnego."
+    "auth_browser_not_found": "Nie znaleziono obsługiwanej przeglądarki Chromium. Zainstaluj Chrome, Edge lub Brave albo ustaw zmienną WP_BROWSER_BIN na ścieżkę pliku wykonywalnego.",
+    "toast_delete_requires_quotes": "Użyj cudzysłowu dla każdego elementu przy usuwaniu wielu: /{cmd} \"Element 1\" \"Element 2\"",
+    "toast_delete_none_found": "Nie znaleziono: {items}",
+    "toast_delete_summary": "Usunięto elementów: {deleted}.",
+    "toast_delete_summary_partial": "Usunięto: {deleted} (błąd lub brak: {failed}).",
+    "toast_delete_cancelled": "Usuwanie anulowane.",
+    "delete_confirm_single": "Usunąć {name}?",
+    "delete_confirm_multi": "Usunąć {count} elementów ({names})?",
+    "delete_confirm_ambiguous": "Znaleziono {count} pasujących elementów ({names}). Usunąć wszystkie?",
+    "project_details_title": "Szczegóły projektu",
+    "project_label_account": "Konto",
+    "project_label_memory_scope": "Zakres pamięci",
+    "project_label_project_only": "Tylko pamięć projektu",
+    "project_label_instructions": "Instrukcje",
+    "project_no_instructions": "(brak)",
+    "project_label_files": "Pliki",
+    "project_no_files": "(brak plików)",
+    "project_label_chats": "Czaty",
+    "project_no_chats": "(brak czatów)",
+    "project_none_available": "Nie znaleziono projektów.",
+    "toast_chat_sync_no_chat": "Brak aktywnego czatu do synchronizacji.",
+    "toast_chat_sync_temp": "Czaty tymczasowe nie mogą być synchronizowane.",
+    "toast_chat_sync_started": "Synchronizacja aktywnego czatu w tle…",
+    "toast_chat_sync_updated": "Synchronizacja czatu zakończona (zaktualizowano).",
+    "toast_chat_sync_up_to_date": "Synchronizacja czatu zakończona (aktualny).",
+    "toast_chat_sync_failed": "Błąd synchronizacji czatu: {error}"
   },
   "commands": {
     "help": {
@@ -728,7 +753,7 @@
       ]
     },
     "sidebar": {
-      "desc": "Przełącza animowany prawy panel szczegółów",
+      "desc": "Przełącz prawy panel boczny",
       "usage": [
         "/sidebar"
       ]
@@ -948,6 +973,14 @@
       "args": "<tytuł>",
       "usage": [
         "/schedule-disable \"Morning Summary\""
+      ]
+    },
+    "project-details": {
+      "desc": "Pokaż szczegóły projektu (instrukcje, pliki, czaty i ustawienia).",
+      "args": "[project]",
+      "usage": [
+        "/project-details",
+        "/project-details \"Work\""
       ]
     }
   }

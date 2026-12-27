@@ -44,6 +44,7 @@ class PickerModel:
     on_accept: Callable[[PickerOption], Any] | None = None
     replace_span: tuple[int, int] | None = None
     is_tag: bool = False
+    no_trailing_space: bool = False
 
 
 class InlinePicker(Static):

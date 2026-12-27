@@ -9,7 +9,7 @@ from ..flags import (
     matches_provider_filter,
     parse_flags_for_command,
 )
-from .core import ArgCompleter, ArgCtx, filter_candidates, path_picker, quote_backtick
+from .core import ArgCompleter, ArgCtx, filter_candidates, path_picker, quote_backtick, quote_double
 
 
 async def _complete_project_cmd(ctx: ArgCtx) -> PickerModel | None:
@@ -26,6 +26,33 @@ async def _complete_project_cmd(ctx: ArgCtx) -> PickerModel | None:
     if not projects:
         return None
     multi_acc = len({p.account_key for p in projects}) > 1
+    if ctx.cmd_name == "project-delete":
+        name_counts: dict[str, int] = {}
+        for p in projects:
+            nl = (p.name or "").lower()
+            name_counts[nl] = name_counts.get(nl, 0) + 1
+        already = {t.strip("\"`'").lower() for t in ctx.prefix_tokens}
+        prefix = ctx.before if not ctx.raw_q else ctx.before[: len(ctx.before) - len(ctx.raw_q)]
+        items: list[PickerOption] = []
+        for p in projects:
+            is_dup = name_counts.get((p.name or "").lower(), 0) > 1
+            if p.id.lower() in already or (not is_dup and (p.name or "").lower() in already):
+                continue
+            if ctx.q and ctx.q not in (p.name or "").lower() and ctx.q not in p.id.lower():
+                continue
+            token = p.id if is_dup else p.name
+            items.append(
+                PickerOption(
+                    id=p.id,
+                    label=p.name,
+                    detail=f"{p.account_key} · {p.id}" if (multi_acc or is_dup) else p.id,
+                    payload=f"{prefix}{quote_double(token)}",
+                )
+            )
+        model = ctx.make_picker('/project-delete "<project>"', items, limit=None)
+        if model is not None:
+            model.no_trailing_space = True
+        return model
     if ctx.arg_index == 0:
         cands = [
             (p.name, f"{p.account_key} · {p.id}" if multi_acc else p.id, True) for p in projects
@@ -277,10 +304,48 @@ async def _complete_download_remove(ctx: ArgCtx) -> PickerModel | None:
     return ctx.make_picker("/download-remove options", items)
 
 
+async def _complete_chat_delete(ctx: ArgCtx) -> PickerModel | None:
+    chats = await ctx.app.completion_cache.get_all_chats(
+        ctx.app.backend, limit_per_account=5000, prefer_account=ctx.pane.account_key
+    )
+    if not chats:
+        return None
+    title_counts: dict[str, int] = {}
+    for ch in chats:
+        tl = (ch.title or "").lower()
+        title_counts[tl] = title_counts.get(tl, 0) + 1
+    already = {t.strip("\"`'").lower() for t in ctx.prefix_tokens}
+    multi_acc = len({ch.account_key for ch in chats}) > 1
+    prefix = ctx.before if not ctx.raw_q else ctx.before[: len(ctx.before) - len(ctx.raw_q)]
+    items: list[PickerOption] = []
+    for ch in chats:
+        is_dup = title_counts.get((ch.title or "").lower(), 0) > 1
+        if ch.id.lower() in already or (not is_dup and (ch.title or "").lower() in already):
+            continue
+        if ctx.q and ctx.q not in (ch.title or "").lower() and ctx.q not in ch.id.lower():
+            continue
+        token = ch.id if is_dup else ch.title
+        items.append(
+            PickerOption(
+                id=ch.id,
+                label=ch.title,
+                detail=f"{ch.account_key} · {ch.id}" if (multi_acc or is_dup) else ch.id,
+                active=(ch.id == ctx.pane.chat_id),
+                payload=f"{prefix}{quote_double(token)}",
+            )
+        )
+    model = ctx.make_picker('/chat-delete "<chat>"', items, limit=None)
+    if model is not None:
+        model.no_trailing_space = True
+    return model
+
+
 CHAT_PROJECT_COMPLETERS: dict[str, ArgCompleter] = {
     "chat-open": _complete_chat_open,
+    "chat-delete": _complete_chat_delete,
     "chat-move": _complete_project_cmd,
     "project-info": _complete_project_cmd,
+    "project-details": _complete_project_cmd,
     "project-chat-list": _complete_project_cmd,
     "project-chat-open": _complete_project_chat_open,
     "project-chat-new": _complete_project_cmd,

@@ -569,6 +569,7 @@ class ChatPaneView(Vertical):
         is_focused: bool,
         multi_pane: bool,
         pane_index: int = 0,
+        swap_role: str | None = None,
         has_accounts: bool,
         frame_idx: int = 0,
         spinner: str = "⠋",
@@ -597,6 +598,7 @@ class ChatPaneView(Vertical):
             show_single_header,
             is_focused,
             pane_index,
+            swap_role,
             self._has_left_border,
             self._has_top_border,
             theme.name,
@@ -623,6 +625,11 @@ class ChatPaneView(Vertical):
                 else:
                     self.remove_class("pane-bordered-top")
                     self.remove_class("pane-bordered-top-focus")
+                self.remove_class("pane-swap-source", "pane-swap-target")
+                if swap_role == "source":
+                    self.add_class("pane-swap-source")
+                elif swap_role == "target":
+                    self.add_class("pane-swap-target")
                 self._header.display = True
                 self._header.update(
                     build_pane_header_text(
@@ -632,6 +639,7 @@ class ChatPaneView(Vertical):
                         pane_index=pane_index,
                         spinner=spinner,
                         multi_pane=True,
+                        swap_role=swap_role,
                     )
                 )
             else:

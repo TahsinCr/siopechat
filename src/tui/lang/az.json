@@ -223,7 +223,32 @@
     "model_switched_project_only": "İş rejimi modelləri yalnız layihə yaddaşlı layihələrdə mövcud deyil; {model} modelinə keçildi.",
     "toast_schedule_enabled": "Planlaşdırıcı aktivləşdirildi: {name}",
     "toast_schedule_disabled": "Planlaşdırıcı dayandırıldı: {name}",
-    "auth_browser_not_found": "Dəstəklənən Chromium brauzeri tapılmadı. Chrome, Edge və ya Brave quraşdırın, yaxud WP_BROWSER_BIN dəyişənini brauzerin icra faylına təyin edib yenidən cəhd edin."
+    "auth_browser_not_found": "Dəstəklənən Chromium brauzeri tapılmadı. Chrome, Edge və ya Brave quraşdırın, yaxud WP_BROWSER_BIN dəyişənini brauzerin icra faylına təyin edib yenidən cəhd edin.",
+    "toast_delete_requires_quotes": "Çoxlu silmədə hər elementi dırnaq içində yazın: /{cmd} \"Element 1\" \"Element 2\"",
+    "toast_delete_none_found": "Tapılmadı: {items}",
+    "toast_delete_summary": "{deleted} element silindi.",
+    "toast_delete_summary_partial": "{deleted} element silindi ({failed} tapılmadı və ya uğursuz oldu).",
+    "toast_delete_cancelled": "Silmə ləğv edildi.",
+    "delete_confirm_single": "{name} silinsin?",
+    "delete_confirm_multi": "{count} element silinsin ({names})?",
+    "delete_confirm_ambiguous": "{count} uyğun element tapıldı ({names}). Hamısı silinsin?",
+    "project_details_title": "Layihə təfərrüatları",
+    "project_label_account": "Hesab",
+    "project_label_memory_scope": "Yaddaş əhatəsi",
+    "project_label_project_only": "Yalnız layihə yaddaşı",
+    "project_label_instructions": "Təlimatlar",
+    "project_no_instructions": "(yoxdur)",
+    "project_label_files": "Fayllar",
+    "project_no_files": "(fayl yoxdur)",
+    "project_label_chats": "Söhbətlər",
+    "project_no_chats": "(söhbət yoxdur)",
+    "project_none_available": "Layihə tapılmadı.",
+    "toast_chat_sync_no_chat": "Sinxronlaşdırılacaq aktiv söhbət yoxdur.",
+    "toast_chat_sync_temp": "Müvəqqəti söhbətlər sinxronlaşdırıla bilməz.",
+    "toast_chat_sync_started": "Aktiv söhbət arxa planda sinxronlaşdırılır…",
+    "toast_chat_sync_updated": "Söhbət sinxronlaşdırılması bitdi (yeniləndi).",
+    "toast_chat_sync_up_to_date": "Söhbət sinxronlaşdırılması bitdi (aktualdır).",
+    "toast_chat_sync_failed": "Söhbət sinxronlaşdırılması alınmadı: {error}"
   },
   "commands": {
     "help": {
@@ -728,7 +753,7 @@
       ]
     },
     "sidebar": {
-      "desc": "Animasiyalı sağ təfərrüat panelini açır/bağlayır",
+      "desc": "Sağ təfərrüat yan panelini açır/bağlayır",
       "usage": [
         "/sidebar"
       ]
@@ -948,6 +973,14 @@
       "args": "<başlıq>",
       "usage": [
         "/schedule-disable \"Morning Summary\""
+      ]
+    },
+    "project-details": {
+      "desc": "Layihə təfərrüatlarını göstərir (təlimatlar, fayllar, söhbətlər və ayarlar).",
+      "args": "[project]",
+      "usage": [
+        "/project-details",
+        "/project-details \"Work\""
       ]
     }
   }

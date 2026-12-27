@@ -223,7 +223,32 @@
     "model_switched_project_only": "ワークモードのモデルはプロジェクト専用メモリのプロジェクトでは利用できません。{model} に切り替えました。",
     "toast_schedule_enabled": "スケジュールを有効化しました: {name}",
     "toast_schedule_disabled": "スケジュールを一時停止しました: {name}",
-    "auth_browser_not_found": "対応する Chromium ブラウザーが見つかりません。Chrome、Edge、または Brave をインストールするか、WP_BROWSER_BIN に実行ファイルのパスを設定して再試行してください。"
+    "auth_browser_not_found": "対応する Chromium ブラウザーが見つかりません。Chrome、Edge、または Brave をインストールするか、WP_BROWSER_BIN に実行ファイルのパスを設定して再試行してください。",
+    "toast_delete_requires_quotes": "複数削除時は各項目を引用符で囲んでください: /{cmd} \"項目1\" \"項目2\"",
+    "toast_delete_none_found": "見つかりません: {items}",
+    "toast_delete_summary": "{deleted} 件削除しました。",
+    "toast_delete_summary_partial": "{deleted} 件削除しました（{failed} 件失敗または未検出）。",
+    "toast_delete_cancelled": "削除をキャンセルしました。",
+    "delete_confirm_single": "{name} を削除しますか？",
+    "delete_confirm_multi": "{count} 件を削除しますか（{names}）？",
+    "delete_confirm_ambiguous": "一致する項目が {count} 件見つかりました（{names}）。すべて削除しますか？",
+    "project_details_title": "プロジェクト詳細",
+    "project_label_account": "アカウント",
+    "project_label_memory_scope": "メモリ範囲",
+    "project_label_project_only": "プロジェクト専用メモリ",
+    "project_label_instructions": "指示",
+    "project_no_instructions": "（なし）",
+    "project_label_files": "ファイル",
+    "project_no_files": "（ファイルなし）",
+    "project_label_chats": "チャット",
+    "project_no_chats": "（チャットなし）",
+    "project_none_available": "プロジェクトが見つかりません。",
+    "toast_chat_sync_no_chat": "同期するアクティブなチャットがありません。",
+    "toast_chat_sync_temp": "一時チャットは同期できません。",
+    "toast_chat_sync_started": "アクティブなチャットをバックグラウンドで同期中…",
+    "toast_chat_sync_updated": "チャット同期が完了しました（更新あり）。",
+    "toast_chat_sync_up_to_date": "チャット同期が完了しました（最新）。",
+    "toast_chat_sync_failed": "チャット同期に失敗しました: {error}"
   },
   "commands": {
     "help": {
@@ -728,7 +753,7 @@
       ]
     },
     "sidebar": {
-      "desc": "右インスペクターサイドバーの表示を切り替え",
+      "desc": "右インスペクターサイドバーを切り替え",
       "usage": [
         "/sidebar"
       ]
@@ -948,6 +973,14 @@
       "args": "<タイトル>",
       "usage": [
         "/schedule-disable \"Morning Summary\""
+      ]
+    },
+    "project-details": {
+      "desc": "プロジェクトの詳細（指示、ファイル、チャット、設定）を表示します。",
+      "args": "[project]",
+      "usage": [
+        "/project-details",
+        "/project-details \"Work\""
       ]
     }
   }

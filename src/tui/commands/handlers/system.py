@@ -24,7 +24,11 @@ from ...state import EphemeralCard, PaneState
 from ...theme import available_theme_names
 from ...updater import check_package_update, is_msi_install, stage_msi_update_sync
 from ..registry import COMMAND_BY_NAME, parent_commands
-from ._shared import resolve_account_key
+from ._shared import (
+    confirm_and_run_deletes,
+    parse_multi_delete_queries,
+    resolve_account_key,
+)
 
 if TYPE_CHECKING:
     from ...app import SiopeApp
@@ -158,12 +162,12 @@ async def _h_date_time(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[st
 
 
 def load_changelog_markdown() -> str | None:
-    """Load English CHANGELOG.md from workspace root or packaged tui.assets."""
+    """Load English CHANGELOG.md from workspace root or packaged tui data."""
     repo_changelog = Path(__file__).resolve().parents[4] / "CHANGELOG.md"
     if repo_changelog.is_file():
         return repo_changelog.read_text(encoding="utf-8")
     with contextlib.suppress(Exception):
-        asset = importlib.resources.files("tui.assets").joinpath("CHANGELOG.md")
+        asset = importlib.resources.files("tui").joinpath("CHANGELOG.md")
         if asset.is_file():
             return asset.read_text(encoding="utf-8")
     return None
@@ -375,13 +379,13 @@ async def _h_sync(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) ->
 
 async def _h_chat_sync(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
     if not pane.chat_id:
-        app.notify_toast("No active chat to sync.")
+        app.notify_toast(app.lang.t("toast_chat_sync_no_chat"))
         return
     if pane.temporary:
-        app.notify_toast("Temporary chats cannot be synced.")
+        app.notify_toast(app.lang.t("toast_chat_sync_temp"))
         return
     app.run_chat_sync_now(pane.chat_id, notify=True)
-    app.notify_toast("Syncing active chat in background…")
+    app.notify_toast(app.lang.t("toast_chat_sync_started"))
 
 
 def _build_upgrade_argv(install_method: str) -> list[str]:
@@ -526,20 +530,55 @@ async def _h_tag_list(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str
     app.sync_ui()
 
 
-async def _h_tag_remove(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
+async def _h_tag_remove(app: SiopeApp, _pane: PaneState, cmd: str, args: list[str]) -> None:
     if not args:
-        app.notify_toast("Usage: /tag-remove <name>")
+        app.notify_toast('Usage: /tag-remove "<name>" ["<name2>" ...]')
         return
-    name = args[0].lstrip("@").strip()
-    if not name:
-        app.notify_toast("Usage: /tag-remove <name>")
+    queries = parse_multi_delete_queries(app, cmd, args)
+    if not queries:
         return
-    deleted = await app.backend.tags.delete(name)
-    app.completion_cache.invalidate("tags")
-    if deleted:
-        app.notify_toast(f"Removed @{name}.")
-    else:
-        app.notify_toast(f"Tag not found: @{name}.")
+    existing = await app.completion_cache.get_tags(app.backend)
+    existing_map = {t.name.lower(): t.name for t in existing}
+    targets: list[str] = []
+    seen: set[str] = set()
+    not_found: list[str] = []
+    for raw_q in queries:
+        name = raw_q.lstrip("@").strip()
+        if not name:
+            continue
+        key = name.lower()
+        canonical = existing_map.get(key)
+        if canonical is None:
+            if len(queries) == 1:
+                ok = bool(await app.backend.tags.delete(name))
+                if ok:
+                    app.completion_cache.invalidate("tags")
+                    app.notify_toast(app.lang.t("toast_delete_summary", deleted=1))
+                else:
+                    app.notify_toast(app.lang.t("toast_delete_none_found", items=f"@{name}"))
+                return
+            not_found.append(f"@{name}")
+            continue
+        if key not in seen:
+            seen.add(key)
+            targets.append(canonical)
+
+    async def _delete_one(name: str) -> bool:
+        return bool(await app.backend.tags.delete(name))
+
+    async def _on_done(_deleted: int, _failed: list[str]) -> None:
+        app.completion_cache.invalidate("tags")
+
+    await confirm_and_run_deletes(
+        app,
+        targets,
+        not_found=not_found,
+        ambiguous=False,
+        force_confirm=False,
+        label_fn=lambda n: f"@{n}",
+        delete_one=_delete_one,
+        on_done=_on_done,
+    )
 
 
 async def _h_search(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:

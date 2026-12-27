@@ -223,7 +223,32 @@
     "model_switched_project_only": "Työtilan mallit eivät ole käytettävissä vain projektikohtaista muistia käyttävissä projekteissa; vaihdettu malliin {model}.",
     "toast_schedule_enabled": "Ajastus otettu käyttöön: {name}",
     "toast_schedule_disabled": "Ajastus keskeytetty: {name}",
-    "auth_browser_not_found": "Tuettua Chromium-selainta ei löytynyt. Asenna Chrome, Edge tai Brave tai aseta WP_BROWSER_BIN selaimen suoritettavan tiedoston polkuun."
+    "auth_browser_not_found": "Tuettua Chromium-selainta ei löytynyt. Asenna Chrome, Edge tai Brave tai aseta WP_BROWSER_BIN selaimen suoritettavan tiedoston polkuun.",
+    "toast_delete_requires_quotes": "Lainaa jokainen kohde useita poistettaessa: /{cmd} \"Kohde 1\" \"Kohde 2\"",
+    "toast_delete_none_found": "Ei löytynyt: {items}",
+    "toast_delete_summary": "{deleted} kohde(tta) poistettu.",
+    "toast_delete_summary_partial": "{deleted} kohde(tta) poistettu ({failed} epäonnistui tai puuttui).",
+    "toast_delete_cancelled": "Poisto peruutettu.",
+    "delete_confirm_single": "Poistetaanko {name}?",
+    "delete_confirm_multi": "Poistetaanko {count} kohdetta ({names})?",
+    "delete_confirm_ambiguous": "Löytyi {count} vastaavaa kohdetta ({names}). Poistetaanko kaikki?",
+    "project_details_title": "Projektin tiedot",
+    "project_label_account": "Tili",
+    "project_label_memory_scope": "Muistin laajuus",
+    "project_label_project_only": "Vain projektimuisti",
+    "project_label_instructions": "Ohjeet",
+    "project_no_instructions": "(ei mitään)",
+    "project_label_files": "Tiedostot",
+    "project_no_files": "(ei tiedostoja)",
+    "project_label_chats": "Keskustelut",
+    "project_no_chats": "(ei keskusteluja)",
+    "project_none_available": "Projekteja ei löytynyt.",
+    "toast_chat_sync_no_chat": "Ei aktiivista keskustelua synkronoitavaksi.",
+    "toast_chat_sync_temp": "Tilapäisiä keskusteluja ei voi synkronoida.",
+    "toast_chat_sync_started": "Synkronoidaan aktiivista keskustelua taustalla…",
+    "toast_chat_sync_updated": "Keskustelun synkronointi valmis (päivitetty).",
+    "toast_chat_sync_up_to_date": "Keskustelun synkronointi valmis (ajan tasalla).",
+    "toast_chat_sync_failed": "Keskustelun synkronointi epäonnistui: {error}"
   },
   "commands": {
     "help": {
@@ -728,7 +753,7 @@
       ]
     },
     "sidebar": {
-      "desc": "Näyttää tai piilottaa animoidun oikean sivupalkin",
+      "desc": "Vaihda oikea sivupalkki",
       "usage": [
         "/sidebar"
       ]
@@ -948,6 +973,14 @@
       "args": "<otsikko>",
       "usage": [
         "/schedule-disable \"Morning Summary\""
+      ]
+    },
+    "project-details": {
+      "desc": "Näytä projektin tiedot (ohjeet, tiedostot, keskustelut ja asetukset).",
+      "args": "[project]",
+      "usage": [
+        "/project-details",
+        "/project-details \"Work\""
       ]
     }
   }

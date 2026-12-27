@@ -223,7 +223,32 @@
     "model_switched_project_only": "워크 모드 모델은 프로젝트 전용 메모리 프로젝트에서 사용할 수 없어 {model}(으)로 전환했습니다.",
     "toast_schedule_enabled": "예약이 활성화되었습니다: {name}",
     "toast_schedule_disabled": "예약이 일시 중지되었습니다: {name}",
-    "auth_browser_not_found": "지원되는 Chromium 브라우저를 찾을 수 없습니다. Chrome, Edge 또는 Brave를 설치하거나 WP_BROWSER_BIN 환경 변수에 브라우저 실행 파일 경로를 설정한 후 다시 시도하세요."
+    "auth_browser_not_found": "지원되는 Chromium 브라우저를 찾을 수 없습니다. Chrome, Edge 또는 Brave를 설치하거나 WP_BROWSER_BIN 환경 변수에 브라우저 실행 파일 경로를 설정한 후 다시 시도하세요.",
+    "toast_delete_requires_quotes": "여러 항목 삭제 시 각 항목을 따옴표로 감싸세요: /{cmd} \"항목 1\" \"항목 2\"",
+    "toast_delete_none_found": "찾을 수 없음: {items}",
+    "toast_delete_summary": "{deleted}개 항목을 삭제했습니다.",
+    "toast_delete_summary_partial": "{deleted}개 삭제됨 ({failed}개 실패 또는 없음).",
+    "toast_delete_cancelled": "삭제가 취소되었습니다.",
+    "delete_confirm_single": "{name}을(를) 삭제하시겠습니까?",
+    "delete_confirm_multi": "{count}개 항목을 삭제하시겠습니까 ({names})?",
+    "delete_confirm_ambiguous": "일치하는 항목이 {count}개 있습니다 ({names}). 모두 삭제하시겠습니까?",
+    "project_details_title": "프로젝트 세부 정보",
+    "project_label_account": "계정",
+    "project_label_memory_scope": "메모리 범위",
+    "project_label_project_only": "프로젝트 전용 메모리",
+    "project_label_instructions": "지침",
+    "project_no_instructions": "(없음)",
+    "project_label_files": "파일",
+    "project_no_files": "(파일 없음)",
+    "project_label_chats": "채팅",
+    "project_no_chats": "(채팅 없음)",
+    "project_none_available": "프로젝트를 찾을 수 없습니다.",
+    "toast_chat_sync_no_chat": "동기화할 활성 채팅이 없습니다.",
+    "toast_chat_sync_temp": "임시 채팅은 동기화할 수 없습니다.",
+    "toast_chat_sync_started": "백그라운드에서 활성 채팅을 동기화 중…",
+    "toast_chat_sync_updated": "채팅 동기화 완료 (업데이트됨).",
+    "toast_chat_sync_up_to_date": "채팅 동기화 완료 (최신 상태).",
+    "toast_chat_sync_failed": "채팅 동기화 실패: {error}"
   },
   "commands": {
     "help": {
@@ -728,7 +753,7 @@
       ]
     },
     "sidebar": {
-      "desc": "오른쪽 인스펙터 사이드바 열기/닫기",
+      "desc": "오른쪽 세부 정보 사이드바 전환",
       "usage": [
         "/sidebar"
       ]
@@ -948,6 +973,14 @@
       "args": "<제목>",
       "usage": [
         "/schedule-disable \"Morning Summary\""
+      ]
+    },
+    "project-details": {
+      "desc": "프로젝트 세부 정보(지침, 파일, 채팅, 설정)를 표시합니다.",
+      "args": "[project]",
+      "usage": [
+        "/project-details",
+        "/project-details \"Work\""
       ]
     }
   }

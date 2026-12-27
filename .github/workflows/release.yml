@@ -144,33 +144,44 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           $stage = "$PWD\stage"
           $runtime = "$stage\runtime"
+          $embedZip = "$PWD\python-3.12.10-embed-amd64.zip"
+          $expectedSha = "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3"
           New-Item -ItemType Directory -Force -Path $runtime | Out-Null
-          uv python install 3.12 --install-dir "$stage\py"
-          $pyExe = Get-ChildItem -Path "$stage\py" -Filter "python.exe" -Recurse | Select-Object -First 1
-          $pyRoot = $pyExe.DirectoryName
-          Copy-Item -Path "$pyRoot\*" -Destination $runtime -Recurse -Force
-          Remove-Item -Recurse -Force "$stage\py"
-          # Prune unused stdlib/dev files to shrink MSI and speed up Windows Installer dramatically.
-          $pruneDirs = @(
-            "tcl", "include", "libs", "Doc", "Tools", "Scripts",
-            "Lib\test", "Lib\tests", "Lib\tkinter", "Lib\idlelib",
-            "Lib\turtledemo", "Lib\ensurepip", "Lib\venv", "Lib\lib2to3",
-            "Lib\pydoc_data"
-          )
-          foreach ($rel in $pruneDirs) {
-            $p = Join-Path $runtime $rel
-            if (Test-Path -LiteralPath $p) {
-              Remove-Item -LiteralPath $p -Recurse -Force
+          Invoke-WebRequest `
+            -Uri "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip" `
+            -OutFile $embedZip
+          $actualSha = (Get-FileHash -LiteralPath $embedZip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualSha -ne $expectedSha) {
+            throw "Python embeddable zip SHA256 mismatch: expected $expectedSha, got $actualSha"
+          }
+          Expand-Archive -LiteralPath $embedZip -DestinationPath $runtime -Force
+          Remove-Item -LiteralPath $embedZip -Force
+          $pth = @"
+          python312.zip
+          .
+          Lib\site-packages
+          import site
+          "@
+          Set-Content -Path "$runtime\python312._pth" -Value $pth -Encoding Ascii
+          $sitePackages = "$runtime\Lib\site-packages"
+          New-Item -ItemType Directory -Force -Path $sitePackages | Out-Null
+          $wheel = (Get-ChildItem -Path "dist\*.whl" | Select-Object -First 1).FullName
+          uv pip install --python "$runtime\python.exe" --target $sitePackages --no-compile $wheel
+          # Compile site-packages to legacy sourceless .pyc next to each module, dropping .py and __pycache__.
+          & "$runtime\python.exe" -m compileall -b -f -q $sitePackages
+          Get-ChildItem -Path $sitePackages -Recurse -Directory -Filter "__pycache__" |
+            Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          Get-ChildItem -Path $sitePackages -Recurse -File -Filter "*.py" | ForEach-Object {
+            $pyc = [IO.Path]::ChangeExtension($_.FullName, ".pyc")
+            if (Test-Path -LiteralPath $pyc) {
+              Remove-Item -LiteralPath $_.FullName -Force
             }
           }
-          Get-ChildItem -Path $runtime -Recurse -Include "*.pdb","tcl*.dll","tk*.dll","_tkinter.pyd" -File |
+          Get-ChildItem -Path $sitePackages -Recurse -Include "*.pdb" -File |
             Remove-Item -Force -ErrorAction SilentlyContinue
-          $wheel = (Get-ChildItem -Path "dist\*.whl" | Select-Object -First 1).FullName
-          uv pip install --break-system-packages --python "$runtime\python.exe" $wheel
-          Get-ChildItem -Path "$runtime\Lib\site-packages" -Recurse -Include "*.pdb" -File |
-            Remove-Item -Force -ErrorAction SilentlyContinue
+          # Smoke-test sourceless embeddable runtime end-to-end.
           & "$runtime\python.exe" -m bootstrap --help
-          & "$runtime\python.exe" -c "import textual, siopechat_backend, sounddevice, orjson, ssl, sqlite3, ctypes, urllib.request"
+          & "$runtime\python.exe" -c "import bootstrap, tui.app, tui.markdown, tui.commands, siopechat_backend, textual, rich, pygments, orjson, sounddevice, ssl, sqlite3, ctypes, urllib.request; from pygments.lexers import get_lexer_by_name; assert get_lexer_by_name('python').name == 'Python'; from tui.lang import available_locales; assert len(available_locales()) >= 24; from tui.theme import available_theme_names; assert len(available_theme_names()) >= 9; print('EMBED_OK')"
           New-Item -ItemType Directory -Force -Path "$stage\bin" | Out-Null
           $cmd = @"
           @echo off
@@ -183,6 +194,8 @@ jobs:
           )
           "@
           Set-Content -Path "$stage\bin\siopechat.cmd" -Value $cmd -Encoding Ascii
+          $count = (Get-ChildItem -Path $stage -Recurse -File).Count
+          Write-Host "Staged MSI payload file count: $count"
 
       - name: Install WiX Toolset and build MSI
         shell: pwsh

@@ -6,6 +6,31 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 Release versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html);
 Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.2-beta`).
 
+## [2.6.2] - 2026-12-27
+
+### Added
+
+- Add `/project-details [project]` (sharing a rich scrollable card with `/project-info`) showing the project ID, account, memory scope, project-only flag, instructions, attached files, and all chats with total counts; falls back to the focused pane's project when set or opens a live project picker otherwise (`src/tui/commands/registry.py`, `src/tui/commands/handlers/project.py`, `src/tui/commands/completer/chat_project.py`).
+- Add interactive panel swap target selection (`Ctrl+X s`) with visual source (`⇄`) and target (`◎`) border/header markers, arrow/Tab navigation skipping the source pane, `Enter` to confirm, `Esc` to cancel, and continued digit-index swapping (`src/tui/app.py`, `src/tui/controllers/actions.py`, `src/tui/widgets/workspace.py`, `src/tui/widgets/chat_pane.py`, `src/tui/widgets/chat_renderer.py`, `src/tui/theme.py`).
+- Support strict quoted multi-delete across `/account-delete`, `/project-delete`, `/chat-delete`, `/schedule-delete`, and `/tag-remove`: single unquoted tokens remain allowed while 2+ tokens require quotes on every argument; delete pickers insert quoted values without trailing spaces or auto-execution (`PickerModel.no_trailing_space`), quote duplicate names by ID, exclude already-added items when `Space` re-opens the picker, prompt confirmation via `open_confirm_picker` for all account/project deletes, multi-deletes, and ambiguous duplicate-name matches, and emit localized summary toasts (`src/tui/commands/registry.py`, `src/tui/commands/handlers/_shared.py`, `src/tui/commands/completer/`).
+- Add localized UI strings for panel swap, multi-delete confirmation/summaries, `/project-details`, and `/chat-sync` across all 24 language packs (`src/tui/lang/*.json`).
+- Add `UxPolishFeaturesTests` unit tests covering multi-delete quoting/confirmation/completion, `/project-details`, `Ctrl+X s` panel swap navigation, `/chat-sync` localized toasts, and clean `/sidebar` descriptions (`tests/test_commands_v2_audit.py`).
+
+### Changed
+
+- Switch the Windows x64 MSI runtime in `.github/workflows/release.yml` to the official Python 3.12.10 Windows embeddable package (`python-3.12.10-embed-amd64.zip`, SHA256-verified) with sourceless legacy `.pyc` compilation for `site-packages` (removing `__pycache__` and sibling `.py` files), an end-to-end import/locale/theme smoke test, and payload file-count logging to shrink the installer and speed up Windows Installer extraction.
+- Remove the `src/tui/assets/` package folder: move `mascot.bin` to `src/tui/mascot.bin`, extract the Windows MSI updater script from `src/tui/updater.py` into `src/tui/apply_msi_update.ps1`, and load both via `importlib.resources.files("tui")` (`pyproject.toml`, `setup.py`, `src/tui/mascot.py`, `src/tui/updater.py`).
+- Remove `"animated"` / `"animasyonlu"` from the `/sidebar` command description across all 24 language packs.
+- Bump packaging manifests (`siopechat.rb`, `PKGBUILD`, `winget.yaml`) to `2.6.2` (SHA256 checksums will be refreshed once `v2.6.2` publishes).
+
+### Fixed
+
+- Re-export `quote_double` cleanly from `src/tui/commands/completer/core.py` for sibling completer modules.
+- Pass `theme.warn` and use `bg_picker` in `_build_tcss_cached` (`src/tui/theme.py`) for panel swap source/target styles.
+- Fall through to `backend.tags.delete(name)` on single-tag cache misses in `/tag-remove` before reporting `toast_delete_none_found` (`src/tui/commands/handlers/system.py`).
+- Fix `toast_chat_sync_up_to_date` in `src/tui/lang/pt.json` so it no longer collides with `toast_chat_sync_updated`.
+- Update the `/project-delete` missing-project assertion in `tests/test_commands_and_selection.py` to match the localized toast across all locales.
+
 ## [2.6.1] - 2026-12-27
 
 ### Added

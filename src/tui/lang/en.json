@@ -223,7 +223,32 @@
     "model_switched_project_only": "Work-mode models are unavailable in project-only memory projects; switched to {model}.",
     "toast_schedule_enabled": "Schedule enabled: {name}",
     "toast_schedule_disabled": "Schedule disabled: {name}",
-    "auth_browser_not_found": "No supported Chromium browser was found. Install Chrome, Edge, or Brave, or set WP_BROWSER_BIN to the browser executable path and try again."
+    "auth_browser_not_found": "No supported Chromium browser was found. Install Chrome, Edge, or Brave, or set WP_BROWSER_BIN to the browser executable path and try again.",
+    "toast_delete_requires_quotes": "Quote each item when deleting multiple: /{cmd} \"Item 1\" \"Item 2\"",
+    "toast_delete_none_found": "Not found: {items}",
+    "toast_delete_summary": "Deleted {deleted} item(s).",
+    "toast_delete_summary_partial": "Deleted {deleted} item(s) ({failed} failed or not found).",
+    "toast_delete_cancelled": "Deletion cancelled.",
+    "delete_confirm_single": "Delete {name}?",
+    "delete_confirm_multi": "Delete {count} items ({names})?",
+    "delete_confirm_ambiguous": "Found {count} matching items ({names}). Delete all?",
+    "project_details_title": "Project Details",
+    "project_label_account": "Account",
+    "project_label_memory_scope": "Memory scope",
+    "project_label_project_only": "Project-only memory",
+    "project_label_instructions": "Instructions",
+    "project_no_instructions": "(none)",
+    "project_label_files": "Files",
+    "project_no_files": "(no files)",
+    "project_label_chats": "Chats",
+    "project_no_chats": "(no chats)",
+    "project_none_available": "No projects found.",
+    "toast_chat_sync_no_chat": "No active chat to sync.",
+    "toast_chat_sync_temp": "Temporary chats cannot be synced.",
+    "toast_chat_sync_started": "Syncing active chat in background…",
+    "toast_chat_sync_updated": "Chat sync complete (updated).",
+    "toast_chat_sync_up_to_date": "Chat sync complete (up to date).",
+    "toast_chat_sync_failed": "Chat sync failed: {error}"
   },
   "commands": {
     "help": {
@@ -728,7 +753,7 @@
       ]
     },
     "sidebar": {
-      "desc": "Toggle animated right inspector sidebar",
+      "desc": "Toggle right inspector sidebar",
       "usage": [
         "/sidebar"
       ]
@@ -950,6 +975,14 @@
       "args": "<title>",
       "usage": [
         "/schedule-disable \"Morning Summary\""
+      ]
+    },
+    "project-details": {
+      "desc": "Show project details (instructions, files, chats, and settings).",
+      "args": "[project]",
+      "usage": [
+        "/project-details",
+        "/project-details \"Work\""
       ]
     }
   }

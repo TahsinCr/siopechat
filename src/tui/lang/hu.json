@@ -223,7 +223,32 @@
     "model_switched_project_only": "A munkamód-modellek nem érhetők el csak projektmemóriát használó projektekben; átváltva erre: {model}.",
     "toast_schedule_enabled": "Ütemezés engedélyezve: {name}",
     "toast_schedule_disabled": "Ütemezés szüneteltetve: {name}",
-    "auth_browser_not_found": "Nem található támogatott Chromium-böngésző. Telepítsd a Chrome, Edge vagy Brave böngészőt, vagy állítsd be a WP_BROWSER_BIN változót a futtatható fájl elérési útjára."
+    "auth_browser_not_found": "Nem található támogatott Chromium-böngésző. Telepítsd a Chrome, Edge vagy Brave böngészőt, vagy állítsd be a WP_BROWSER_BIN változót a futtatható fájl elérési útjára.",
+    "toast_delete_requires_quotes": "Több elem törlésekor mindegyiket tedd idézőjelbe: /{cmd} \"Elem 1\" \"Elem 2\"",
+    "toast_delete_none_found": "Nem található: {items}",
+    "toast_delete_summary": "{deleted} elem törölve.",
+    "toast_delete_summary_partial": "{deleted} elem törölve ({failed} sikertelen vagy nem található).",
+    "toast_delete_cancelled": "Törlés megszakítva.",
+    "delete_confirm_single": "Törlöd ezt: {name}?",
+    "delete_confirm_multi": "Törölsz {count} elemet ({names})?",
+    "delete_confirm_ambiguous": "{count} egyező elem található ({names}). Mindet törlöd?",
+    "project_details_title": "Projekt részletei",
+    "project_label_account": "Fiók",
+    "project_label_memory_scope": "Memória hatóköre",
+    "project_label_project_only": "Csak projektmemória",
+    "project_label_instructions": "Utasítások",
+    "project_no_instructions": "(nincs)",
+    "project_label_files": "Fájlok",
+    "project_no_files": "(nincsenek fájlok)",
+    "project_label_chats": "Csevegések",
+    "project_no_chats": "(nincsenek csevegések)",
+    "project_none_available": "Nem találhatók projektek.",
+    "toast_chat_sync_no_chat": "Nincs aktív csevegés a szinkronizáláshoz.",
+    "toast_chat_sync_temp": "Az ideiglenes csevegések nem szinkronizálhatók.",
+    "toast_chat_sync_started": "Aktív csevegés szinkronizálása a háttérben…",
+    "toast_chat_sync_updated": "Csevegésszinkron kész (frissítve).",
+    "toast_chat_sync_up_to_date": "Csevegésszinkron kész (naprakész).",
+    "toast_chat_sync_failed": "Csevegésszinkron sikertelen: {error}"
   },
   "commands": {
     "help": {
@@ -728,7 +753,7 @@
       ]
     },
     "sidebar": {
-      "desc": "Az animált jobb oldali részletező sáv megjelenítése/elrejtése",
+      "desc": "Jobb oldalsáv ki-/bekapcsolása",
       "usage": [
         "/sidebar"
       ]
@@ -948,6 +973,14 @@
       "args": "<cím>",
       "usage": [
         "/schedule-disable \"Morning Summary\""
+      ]
+    },
+    "project-details": {
+      "desc": "Projekt részleteinek megjelenítése (utasítások, fájlok, csevegések és beállítások).",
+      "args": "[project]",
+      "usage": [
+        "/project-details",
+        "/project-details \"Work\""
       ]
     }
   }

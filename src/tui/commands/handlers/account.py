@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from siopechat_backend import DuplicateSessionError
 
@@ -16,7 +16,14 @@ from ..completer import (
     sort_models_latest_first,
 )
 from ..registry import TOOL_CAPABILITY_BY_NAME
-from ._shared import PROVIDERS, after_account_added, bind_pane_to_account, resolve_account_key
+from ._shared import (
+    PROVIDERS,
+    after_account_added,
+    bind_pane_to_account,
+    confirm_and_run_deletes,
+    parse_multi_delete_queries,
+    resolve_account_key,
+)
 
 if TYPE_CHECKING:
     from ...app import SiopeApp
@@ -88,29 +95,64 @@ async def _h_account_toggle(app: SiopeApp, _pane: PaneState, cmd: str, args: lis
     app.notify_toast(f"{'Enabled' if enabled else 'Disabled'} {target_key}.")
 
 
-async def _h_account_delete(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
+async def _h_account_delete(app: SiopeApp, _pane: PaneState, cmd: str, args: list[str]) -> None:
     if not args:
-        app.notify_toast("Usage: /account-delete <account>")
+        app.notify_toast('Usage: /account-delete "<account>" ["<account2>" ...]')
         return
-    target_key = await resolve_account_key(app, args[0])
-    await app.backend.accounts.remove(target_key)
-    app.completion_cache.invalidate("all")
-    await app._refresh_accounts_cache()
-    remaining = await app.completion_cache.get_accounts(app.backend)
-    fallback = remaining[0] if remaining else None
-    for p_state in app.workspace.panes.values():
-        if p_state.account_key == target_key:
-            if p_state.streaming or app.streams.is_pane_streaming(p_state):
-                await app.cancel_active_stream(p_state)
-            p_state.cancel_background_tasks()
-            p_state.reset_conversation(
-                account_key=fallback.key if fallback else None,
-                provider=fallback.provider if fallback else "",
-                model=fallback.default_model if fallback else None,
-                effort=fallback.default_effort if fallback else None,
-            )
-    app.notify_toast(f"Deleted {target_key}.")
-    app.sync_ui()
+    queries = parse_multi_delete_queries(app, cmd, args)
+    if not queries:
+        return
+    accounts = await app.completion_cache.get_accounts(app.backend)
+    seen_keys: set[str] = set()
+    targets: list[Any] = []
+    not_found: list[str] = []
+    ambiguous = False
+    for q in queries:
+        exact = [a for a in accounts if a.key == q]
+        matches = exact or [a for a in accounts if (a.label or "").lower() == q.lower()]
+        if not matches:
+            not_found.append(q)
+            continue
+        if len(matches) > 1:
+            ambiguous = True
+        for acc in matches:
+            if acc.key not in seen_keys:
+                seen_keys.add(acc.key)
+                targets.append(acc)
+
+    async def _delete_one(acc: Any) -> bool:
+        await app.backend.accounts.remove(acc.key)
+        return True
+
+    async def _on_done(_deleted: int, _failed: list[str]) -> None:
+        deleted_keys = {a.key for a in targets}
+        app.completion_cache.invalidate("all")
+        await app._refresh_accounts_cache()
+        remaining = await app.completion_cache.get_accounts(app.backend)
+        fallback = remaining[0] if remaining else None
+        for p_state in app.workspace.panes.values():
+            if p_state.account_key in deleted_keys:
+                if p_state.streaming or app.streams.is_pane_streaming(p_state):
+                    await app.cancel_active_stream(p_state)
+                p_state.cancel_background_tasks()
+                p_state.reset_conversation(
+                    account_key=fallback.key if fallback else None,
+                    provider=fallback.provider if fallback else "",
+                    model=fallback.default_model if fallback else None,
+                    effort=fallback.default_effort if fallback else None,
+                )
+        app.sync_ui()
+
+    await confirm_and_run_deletes(
+        app,
+        targets,
+        not_found=not_found,
+        ambiguous=ambiguous,
+        force_confirm=True,
+        label_fn=lambda a: str(a.key),
+        delete_one=_delete_one,
+        on_done=_on_done,
+    )
 
 
 async def _h_account_verify(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:

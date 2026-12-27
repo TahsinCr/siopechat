@@ -223,7 +223,32 @@
     "model_switched_project_only": "Work-mode modelleri bellek paylaşımsız projelerde kullanılamıyor; {model} modeline geçildi.",
     "toast_schedule_enabled": "Zamanlayıcı etkinleştirildi: {name}",
     "toast_schedule_disabled": "Zamanlayıcı duraklatıldı: {name}",
-    "auth_browser_not_found": "Desteklenen bir Chromium tarayıcısı bulunamadı. Chrome, Edge veya Brave yükleyin ya da WP_BROWSER_BIN ortam değişkenini tarayıcı yoluna ayarlayıp tekrar deneyin."
+    "auth_browser_not_found": "Desteklenen bir Chromium tarayıcısı bulunamadı. Chrome, Edge veya Brave yükleyin ya da WP_BROWSER_BIN ortam değişkenini tarayıcı yoluna ayarlayıp tekrar deneyin.",
+    "toast_delete_requires_quotes": "Birden fazla silmede her öğeyi tırnak içine alın: /{cmd} \"Öğe 1\" \"Öğe 2\"",
+    "toast_delete_none_found": "Bulunamadı: {items}",
+    "toast_delete_summary": "{deleted} öğe silindi.",
+    "toast_delete_summary_partial": "{deleted} öğe silindi ({failed} bulunamadı veya başarısız).",
+    "toast_delete_cancelled": "Silme iptal edildi.",
+    "delete_confirm_single": "{name} silinsin mi?",
+    "delete_confirm_multi": "{count} öğe silinsin mi ({names})?",
+    "delete_confirm_ambiguous": "{count} eşleşen öğe bulundu ({names}). Hepsi silinsin mi?",
+    "project_details_title": "Proje Detayları",
+    "project_label_account": "Hesap",
+    "project_label_memory_scope": "Bellek kapsamı",
+    "project_label_project_only": "Yalnızca proje belleği",
+    "project_label_instructions": "Talimatlar",
+    "project_no_instructions": "(yok)",
+    "project_label_files": "Dosyalar",
+    "project_no_files": "(dosya yok)",
+    "project_label_chats": "Sohbetler",
+    "project_no_chats": "(sohbet yok)",
+    "project_none_available": "Proje bulunamadı.",
+    "toast_chat_sync_no_chat": "Eşitlenecek aktif sohbet yok.",
+    "toast_chat_sync_temp": "Geçici sohbetler eşitlenemez.",
+    "toast_chat_sync_started": "Aktif sohbet arka planda eşitleniyor…",
+    "toast_chat_sync_updated": "Sohbet eşitlemesi tamamlandı (güncellendi).",
+    "toast_chat_sync_up_to_date": "Sohbet eşitlemesi tamamlandı (güncel).",
+    "toast_chat_sync_failed": "Sohbet eşitlemesi başarısız: {error}"
   },
   "commands": {
     "help": {
@@ -728,7 +753,7 @@
       ]
     },
     "sidebar": {
-      "desc": "Animasyonlu sağ detay kenar çubuğunu açar/kapar",
+      "desc": "Sağ detay kenar çubuğunu açar/kapar",
       "usage": [
         "/sidebar"
       ]
@@ -950,6 +975,14 @@
       "args": "<başlık>",
       "usage": [
         "/schedule-disable \"Morning Summary\""
+      ]
+    },
+    "project-details": {
+      "desc": "Proje detaylarını gösterir (talimatlar, dosyalar, sohbetler ve ayarlar).",
+      "args": "[project]",
+      "usage": [
+        "/project-details",
+        "/project-details \"Work\""
       ]
     }
   }

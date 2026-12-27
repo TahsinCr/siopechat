@@ -53,12 +53,15 @@ class ActionsController:
                 return
             if app._swap_source_pane_id is not None:
                 app._swap_source_pane_id = None
+                app._swap_target_pane_id = None
                 app.sync_ui()
                 app.notify_toast(app.lang.t("toast_panel_swap_cancelled"))
                 return
             src_id = app.workspace.focused_id
-            app._swap_source_pane_id = src_id
             src_idx = ids.index(src_id) if src_id in ids else 0
+            app._swap_source_pane_id = src_id
+            app._swap_target_pane_id = ids[(src_idx + 1) % len(ids)]
+            app.sync_ui()
             app.notify_toast(app.lang.t("toast_panel_swap_select", index=src_idx))
             return
         if bound.startswith("pane_index:"):
@@ -69,6 +72,7 @@ class ActionsController:
                     target_pid = ids[idx]
                     if target_pid == app._swap_source_pane_id:
                         app._swap_source_pane_id = None
+                        app._swap_target_pane_id = None
                         app.sync_ui()
                         app.notify_toast(app.lang.t("toast_panel_swap_cancelled"))
                     else:
@@ -416,6 +420,7 @@ class ActionsController:
             return True
         if app._swap_source_pane_id is not None:
             app._swap_source_pane_id = None
+            app._swap_target_pane_id = None
             app.sync_ui()
             app.notify_toast(app.lang.t("toast_panel_swap_cancelled"))
             return True
@@ -500,6 +505,47 @@ class ActionsController:
             event.stop()
             self.handle_escape_stack()
             return
+
+        if app._swap_source_pane_id is not None and app.picker.model is None:
+            ids = app.workspace.pane_ids()
+            src_id = app._swap_source_pane_id
+            if src_id not in ids or len(ids) < 2:
+                app._swap_source_pane_id = None
+                app._swap_target_pane_id = None
+                app.sync_ui()
+            elif key in {"left", "right", "up", "down", "tab", "shift+tab"}:
+                cur_target = app._swap_target_pane_id
+                if cur_target not in ids or cur_target == src_id:
+                    others = [pid for pid in ids if pid != src_id]
+                    cur_target = others[0]
+                if key in {"tab", "shift+tab"}:
+                    others = [pid for pid in ids if pid != src_id]
+                    step = 1 if key == "tab" else -1
+                    idx = others.index(cur_target) if cur_target in others else 0
+                    app._swap_target_pane_id = others[(idx + step) % len(others)]
+                else:
+                    w, h = app._workspace_dimensions()
+                    nxt = app.workspace.pane_id_in_direction(cur_target, key, w, h)  # type: ignore[arg-type]
+                    if nxt == src_id:
+                        nxt = app.workspace.pane_id_in_direction(src_id, key, w, h)  # type: ignore[arg-type]
+                    if nxt is not None and nxt != src_id:
+                        app._swap_target_pane_id = nxt
+                    else:
+                        others = [pid for pid in ids if pid != src_id]
+                        step = 1 if key in {"right", "down"} else -1
+                        idx = others.index(cur_target) if cur_target in others else 0
+                        app._swap_target_pane_id = others[(idx + step) % len(others)]
+                app.sync_ui()
+                event.prevent_default()
+                event.stop()
+                return
+            elif key == "enter":
+                target_pid = app._swap_target_pane_id
+                if target_pid and target_pid in ids and target_pid != src_id:
+                    await app.complete_pane_swap(target_pid)
+                event.prevent_default()
+                event.stop()
+                return
 
         if key == "enter" and self.handle_voice_enter():
             event.prevent_default()

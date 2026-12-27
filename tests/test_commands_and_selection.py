@@ -190,7 +190,10 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     # /project-delete on non-existent project must NOT delete existing project
                     proj = await backend.projects.create(acc.key, "KeepMe")
                     await execute_command(app, "/project-delete NonExistentProj")
-                    self.assertIn("not found", app.status_bar._toast.lower())
+                    self.assertEqual(
+                        app.status_bar._toast,
+                        app.lang.t("toast_delete_none_found", items="NonExistentProj"),
+                    )
                     remaining_projs = await backend.projects.list(acc.key)
                     self.assertTrue(any(p.id == proj.id for p in remaining_projs))
 

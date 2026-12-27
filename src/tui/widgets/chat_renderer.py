@@ -125,17 +125,25 @@ def build_pane_header_text(
     pane_index: int,
     spinner: str,
     multi_pane: bool = True,
+    swap_role: str | None = None,
 ) -> Text:
     hdr = Text()
     if multi_pane:
-        hdr.append(
-            " ● " if is_focused else " ○ ",
-            style=rich_style(theme.accent if is_focused else theme.text_muted),
-        )
-        hdr.append(
-            f"#{pane_index} ",
-            style=rich_style(theme.accent_dim if is_focused else theme.text_muted),
-        )
+        if swap_role == "source":
+            hdr.append(" ⇄ ", style=rich_style(theme.warn, bold=True))
+            hdr.append(f"#{pane_index} ", style=rich_style(theme.warn, bold=True))
+        elif swap_role == "target":
+            hdr.append(" ◎ ", style=rich_style(theme.accent_bright, bold=True))
+            hdr.append(f"#{pane_index} ", style=rich_style(theme.accent_bright, bold=True))
+        else:
+            hdr.append(
+                " ● " if is_focused else " ○ ",
+                style=rich_style(theme.accent if is_focused else theme.text_muted),
+            )
+            hdr.append(
+                f"#{pane_index} ",
+                style=rich_style(theme.accent_dim if is_focused else theme.text_muted),
+            )
     else:
         hdr.append(" ")
     if state.account_key and state.provider:

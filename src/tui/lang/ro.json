@@ -223,7 +223,32 @@
     "model_switched_project_only": "Modelele work-mode nu sunt disponibile în proiectele cu memorie doar pentru proiect; s-a comutat la {model}.",
     "toast_schedule_enabled": "Programare activată: {name}",
     "toast_schedule_disabled": "Programare pusă pe pauză: {name}",
-    "auth_browser_not_found": "Nu a fost găsit niciun browser Chromium acceptat. Instalează Chrome, Edge sau Brave sau setează WP_BROWSER_BIN la calea executabilului."
+    "auth_browser_not_found": "Nu a fost găsit niciun browser Chromium acceptat. Instalează Chrome, Edge sau Brave sau setează WP_BROWSER_BIN la calea executabilului.",
+    "toast_delete_requires_quotes": "Pune ghilimele pentru fiecare element la ștergerea multiplă: /{cmd} \"Element 1\" \"Element 2\"",
+    "toast_delete_none_found": "Nu a fost găsit: {items}",
+    "toast_delete_summary": "Șterse {deleted} element(e).",
+    "toast_delete_summary_partial": "Șterse {deleted} element(e) ({failed} eșuate sau negăsite).",
+    "toast_delete_cancelled": "Ștergere anulată.",
+    "delete_confirm_single": "Ștergi {name}?",
+    "delete_confirm_multi": "Ștergi {count} elemente ({names})?",
+    "delete_confirm_ambiguous": "S-au găsit {count} elemente potrivite ({names}). Le ștergi pe toate?",
+    "project_details_title": "Detalii proiect",
+    "project_label_account": "Cont",
+    "project_label_memory_scope": "Domeniu memorie",
+    "project_label_project_only": "Doar memoria proiectului",
+    "project_label_instructions": "Instrucțiuni",
+    "project_no_instructions": "(niciuna)",
+    "project_label_files": "Fișiere",
+    "project_no_files": "(fără fișiere)",
+    "project_label_chats": "Conversații",
+    "project_no_chats": "(fără conversații)",
+    "project_none_available": "Nu s-au găsit proiecte.",
+    "toast_chat_sync_no_chat": "Nu există o conversație activă de sincronizat.",
+    "toast_chat_sync_temp": "Conversațiile temporare nu pot fi sincronizate.",
+    "toast_chat_sync_started": "Se sincronizează conversația activă în fundal…",
+    "toast_chat_sync_updated": "Sincronizare finalizată (actualizat).",
+    "toast_chat_sync_up_to_date": "Sincronizare finalizată (la zi).",
+    "toast_chat_sync_failed": "Sincronizare eșuată: {error}"
   },
   "commands": {
     "help": {
@@ -728,7 +753,7 @@
       ]
     },
     "sidebar": {
-      "desc": "Afișează sau ascunde bara laterală dreaptă animată",
+      "desc": "Comută bara laterală dreaptă",
       "usage": [
         "/sidebar"
       ]
@@ -948,6 +973,14 @@
       "args": "<titlu>",
       "usage": [
         "/schedule-disable \"Morning Summary\""
+      ]
+    },
+    "project-details": {
+      "desc": "Afișează detaliile proiectului (instrucțiuni, fișiere, conversații și setări).",
+      "args": "[project]",
+      "usage": [
+        "/project-details",
+        "/project-details \"Work\""
       ]
     }
   }

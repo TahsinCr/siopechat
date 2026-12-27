@@ -234,13 +234,13 @@ class SessionController:
                 changed = await app.backend.chats.sync_chat(chat_id)
             except Exception as exc:
                 if notify:
-                    app.notify_toast(f"Chat sync failed: {exc}")
+                    app.notify_toast(app.lang.t("toast_chat_sync_failed", error=exc))
                 return
             if notify:
                 app.notify_toast(
-                    "Chat sync complete (updated)."
-                    if changed
-                    else "Chat sync complete (up to date)."
+                    app.lang.t(
+                        "toast_chat_sync_updated" if changed else "toast_chat_sync_up_to_date"
+                    )
                 )
 
         return app._spawn_bg(_job())

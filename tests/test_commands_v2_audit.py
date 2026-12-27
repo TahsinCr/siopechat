@@ -994,5 +994,309 @@ class CompleterPerformanceBudgetTests(unittest.IsolatedAsyncioTestCase):
         self.assertLess(sort_ms, 5.0, f"sort_models_latest_first too slow: {sort_ms:.2f}ms")
 
 
+class UxPolishFeaturesTests(unittest.IsolatedAsyncioTestCase):
+    def _attach_confirm_spy(self, app: SimpleNamespace) -> list[dict[str, object]]:
+        confirms: list[dict[str, object]] = []
+
+        def _open_confirm(
+            *,
+            question: str,
+            yes_label: str,
+            no_label: str,
+            on_yes: object,
+            on_no: object = None,
+        ) -> None:
+            confirms.append(
+                {
+                    "question": question,
+                    "yes_label": yes_label,
+                    "no_label": no_label,
+                    "on_yes": on_yes,
+                    "on_no": on_no,
+                }
+            )
+
+        app.pickers = SimpleNamespace(open_confirm_picker=_open_confirm)
+        app.picker = SimpleNamespace(model=None, show_model=Mock())
+        return confirms
+
+    async def test_multi_delete_strict_quoting_and_confirm_rules(self) -> None:
+        acc = AccountInfo(
+            key="chatgpt:a1",
+            provider="chatgpt",
+            label="Work",
+            enabled=True,
+            capabilities=_V2_CAPS_BY_PROVIDER["chatgpt"],
+        )
+        chats = (
+            ChatSummary(id="c1", account_key=acc.key, remote_id="r1", title="Alpha"),
+            ChatSummary(id="c2", account_key=acc.key, remote_id="r2", title="Beta"),
+            ChatSummary(id="c3", account_key=acc.key, remote_id="r3", title="Dup"),
+            ChatSummary(id="c4", account_key=acc.key, remote_id="r4", title="Dup"),
+        )
+        deleted_chats: list[str] = []
+        deleted_projects: list[str] = []
+        deleted_accounts: list[str] = []
+
+        async def _del_chat(cid: str) -> None:
+            deleted_chats.append(cid)
+
+        async def _del_proj(pid: str) -> None:
+            deleted_projects.append(pid)
+
+        async def _del_acc(ak: str) -> None:
+            deleted_accounts.append(ak)
+
+        backend = SimpleNamespace(
+            chats=SimpleNamespace(
+                delete=AsyncMock(side_effect=_del_chat),
+                list=AsyncMock(
+                    return_value=ChatPage(items=chats, offset=0, limit=5000, has_more=False)
+                ),
+            ),
+            projects=SimpleNamespace(
+                delete=AsyncMock(side_effect=_del_proj),
+                list=AsyncMock(return_value=()),
+            ),
+            accounts=SimpleNamespace(
+                remove=AsyncMock(side_effect=_del_acc),
+                list=AsyncMock(return_value=(acc,)),
+            ),
+        )
+        proj = ProjectRecord(id="p1", account_key=acc.key, remote_id="rp1", name="Roadmap")
+        app, toasts = _make_stub_app(
+            accounts=(acc,),
+            chats_by_acc={acc.key: chats},
+            projects_by_acc={acc.key: (proj,)},
+            backend=backend,
+        )
+        app.pickers = SimpleNamespace()
+        confirms = self._attach_confirm_spy(app)
+
+        # Single unquoted allowed; multiple unquoted rejected via execute_command
+        await execute_command(app, "/chat-delete Alpha Beta")
+        self.assertEqual(deleted_chats, [])
+        self.assertEqual(toasts[-1], app.lang.t("toast_delete_requires_quotes", cmd="chat-delete"))
+        toasts.clear()
+
+        # Single unique chat delete executes immediately without confirm
+        await execute_command(app, "/chat-delete Alpha")
+        self.assertEqual(deleted_chats, ["c1"])
+        self.assertEqual(confirms, [])
+        self.assertIn("1", toasts[-1])
+
+        # Multiple quoted chat delete requires confirm and executes all on Yes
+        deleted_chats.clear()
+        toasts.clear()
+        await execute_command(app, '/chat-delete "Alpha" "Beta"')
+        self.assertEqual(len(confirms), 1)
+        self.assertIn("2", str(confirms[0]["question"]))
+        await confirms.pop()["on_yes"]()  # type: ignore[misc]
+        self.assertEqual(deleted_chats, ["c1", "c2"])
+
+        # Ambiguous duplicate name explicitly typed triggers confirm with count
+        deleted_chats.clear()
+        toasts.clear()
+        await execute_command(app, '/chat-delete "Dup"')
+        self.assertEqual(len(confirms), 1)
+        self.assertIn("2", str(confirms[0]["question"]))
+        await confirms.pop()["on_yes"]()  # type: ignore[misc]
+        self.assertEqual(deleted_chats, ["c3", "c4"])
+
+        # Partial not-found reports partial summary toast
+        deleted_chats.clear()
+        toasts.clear()
+        await execute_command(app, '/chat-delete "Alpha" "Missing"')
+        self.assertEqual(deleted_chats, ["c1"])
+        self.assertIn("1", toasts[-1])
+
+        # /project-delete always confirms even for 1 item
+        await execute_command(app, '/project-delete "Roadmap"')
+        self.assertEqual(len(confirms), 1)
+        self.assertEqual(deleted_projects, [])
+        await confirms.pop()["on_yes"]()  # type: ignore[misc]
+        self.assertEqual(deleted_projects, ["p1"])
+
+        # /account-delete always confirms even for 1 item
+        await execute_command(app, '/account-delete "Work"')
+        self.assertEqual(len(confirms), 1)
+        self.assertEqual(deleted_accounts, [])
+        await confirms.pop()["on_yes"]()  # type: ignore[misc]
+        self.assertEqual(deleted_accounts, [acc.key])
+
+    async def test_multi_delete_completer_quotes_duplicates_and_excludes_selected(self) -> None:
+        from tui.commands.completer.core import should_auto_execute_arg_payload
+
+        acc = AccountInfo(
+            key="chatgpt:a1",
+            provider="chatgpt",
+            label="Work",
+            enabled=True,
+            capabilities=_V2_CAPS_BY_PROVIDER["chatgpt"],
+        )
+        chats = (
+            ChatSummary(id="c1", account_key=acc.key, remote_id="r1", title="Unique"),
+            ChatSummary(id="c2", account_key=acc.key, remote_id="r2", title="Dup"),
+            ChatSummary(id="c3", account_key=acc.key, remote_id="r3", title="Dup"),
+        )
+        app, _ = _make_stub_app(accounts=(acc,), chats_by_acc={acc.key: chats})
+
+        self.assertFalse(should_auto_execute_arg_payload('/chat-delete "Unique"'))
+        self.assertFalse(should_auto_execute_arg_payload('/project-delete "Proj"'))
+        self.assertFalse(should_auto_execute_arg_payload('/account-delete "Work"'))
+
+        res1 = await build_slash_picker(app, "/chat-delete ", len("/chat-delete "))
+        self.assertIsNotNone(res1)
+        assert res1 is not None
+        self.assertTrue(res1.no_trailing_space)
+        payloads = {opt.payload for opt in res1.items}
+        self.assertIn('/chat-delete "Unique"', payloads)
+        self.assertIn('/chat-delete "c2"', payloads)
+        self.assertIn('/chat-delete "c3"', payloads)
+        self.assertNotIn('/chat-delete "Dup"', payloads)
+
+        # Already-added argument must be excluded on subsequent Space
+        res2 = await build_slash_picker(
+            app, '/chat-delete "Unique" ', len('/chat-delete "Unique" ')
+        )
+        self.assertIsNotNone(res2)
+        assert res2 is not None
+        payloads2 = {opt.payload for opt in res2.items}
+        self.assertNotIn('/chat-delete "Unique" "Unique"', payloads2)
+        self.assertIn('/chat-delete "Unique" "c2"', payloads2)
+        self.assertIn('/chat-delete "Unique" "c3"', payloads2)
+
+    async def test_project_details_active_project_picker_and_all_chats(self) -> None:
+        acc = AccountInfo(
+            key="chatgpt:a1",
+            provider="chatgpt",
+            label="Work",
+            enabled=True,
+            capabilities=_V2_CAPS_BY_PROVIDER["chatgpt"],
+        )
+        proj = ProjectRecord(
+            id="p1",
+            account_key=acc.key,
+            remote_id="rp1",
+            name="Core",
+            instructions="Always be concise.",
+        )
+        proj_chats = tuple(
+            ChatSummary(
+                id=f"c{i}",
+                account_key=acc.key,
+                remote_id=f"r{i}",
+                title=f"Chat {i}",
+                project_id="p1",
+            )
+            for i in range(15)
+        )
+        backend = SimpleNamespace(
+            projects=SimpleNamespace(
+                get=AsyncMock(return_value=proj),
+                list_attachments=AsyncMock(return_value=()),
+            ),
+        )
+        app, _ = _make_stub_app(
+            accounts=(acc,),
+            projects_by_acc={acc.key: (proj,)},
+            chats_by_acc={acc.key: proj_chats},
+            backend=backend,
+        )
+        self._attach_confirm_spy(app)
+
+        # No arg + no active project -> opens picker
+        await execute_command(app, "/project-details")
+        app.picker.show_model.assert_called_once()
+        model = app.picker.show_model.call_args.args[0]
+        self.assertEqual(model.mode, "project_select")
+
+        # No arg + active pane project -> renders card with ALL 15 chats & instructions
+        app.workspace.focused.project_id = "p1"
+        await execute_command(app, "/project-details")
+        card = app.workspace.focused.ephemeral_card
+        self.assertIsNotNone(card)
+        assert card is not None
+        self.assertEqual(card.kind, "help")
+        self.assertIn("Always be concise.", card.body)
+        for i in range(15):
+            self.assertIn(f"Chat {i}", card.body)
+
+    async def test_panel_swap_mode_navigation_confirm_and_escape(self) -> None:
+        from tui.controllers.actions import ActionsController
+
+        p0 = PaneState(pane_id="p0", created_seq=1)
+        p1 = PaneState(pane_id="p1", created_seq=2)
+        p2 = PaneState(pane_id="p2", created_seq=3)
+        panes = {"p0": p0, "p1": p1, "p2": p2}
+        app, _ = _make_stub_app(pane=p0)
+        app.workspace.panes = panes
+        app.workspace.pane_ids = lambda: list(panes.keys())
+        app.workspace.pane_id_in_direction = lambda *_a, **_kw: None
+        app._swap_source_pane_id = None
+        app._swap_target_pane_id = None
+        app._leader_active = False
+        app._workspace_dimensions = lambda: (120, 40)
+        app.picker = SimpleNamespace(model=None)
+        app.pickers = SimpleNamespace(handle_shortcut_capture_key=lambda _k: False)
+        app.complete_pane_swap = AsyncMock()
+        app.composer = SimpleNamespace(accepted_tag_raws=set())
+        app._chord_active = False
+        app._chord_prefix = None
+
+        ctrl = ActionsController(app)
+        ctrl.dispatch_bound_action("pane_swap")
+        self.assertEqual(app._swap_source_pane_id, "p0")
+        self.assertEqual(app._swap_target_pane_id, "p1")
+
+        # Arrow right / Tab cycles target skipping source p0
+        ev = SimpleNamespace(key="right", character=None, prevent_default=Mock(), stop=Mock())
+        await ctrl.handle_key(ev)
+        self.assertEqual(app._swap_target_pane_id, "p2")
+        ev_wrap = SimpleNamespace(key="tab", character=None, prevent_default=Mock(), stop=Mock())
+        await ctrl.handle_key(ev_wrap)
+        self.assertEqual(app._swap_target_pane_id, "p1")
+
+        # Enter confirms swap with currently highlighted target
+        ev_enter = SimpleNamespace(key="enter", character=None, prevent_default=Mock(), stop=Mock())
+        await ctrl.handle_key(ev_enter)
+        app.complete_pane_swap.assert_awaited_once_with("p1")
+
+        # Pressing Escape clears both source and target
+        app._swap_source_pane_id = "p0"
+        app._swap_target_pane_id = "p2"
+        app.voice = SimpleNamespace(is_active=False)
+        app.grid = SimpleNamespace(pane_views={})
+        ctrl.handle_escape_stack()
+        self.assertIsNone(app._swap_source_pane_id)
+        self.assertIsNone(app._swap_target_pane_id)
+
+    async def test_chat_sync_uses_localized_toasts_and_sidebar_desc_clean(self) -> None:
+        app, toasts = _make_stub_app()
+        app.run_chat_sync_now = Mock()
+
+        await execute_command(app, "/chat-sync")
+        self.assertEqual(toasts[-1], app.lang.t("toast_chat_sync_no_chat"))
+        app.run_chat_sync_now.assert_not_called()
+
+        app.workspace.focused.chat_id = "tmp1"
+        app.workspace.focused.temporary = True
+        await execute_command(app, "/chat-sync")
+        self.assertEqual(toasts[-1], app.lang.t("toast_chat_sync_temp"))
+        app.run_chat_sync_now.assert_not_called()
+
+        app.workspace.focused.temporary = False
+        app.workspace.focused.chat_id = "c1"
+        await execute_command(app, "/chat-sync")
+        app.run_chat_sync_now.assert_called_once_with("c1", notify=True)
+        self.assertEqual(toasts[-1], app.lang.t("toast_chat_sync_started"))
+
+        for loc in available_locales():
+            lang, _ = load_language_checked(loc)
+            desc = lang.cmd("sidebar").desc.lower()
+            self.assertNotIn("animated", desc, f"{loc}: sidebar desc still mentions animated")
+            self.assertNotIn("animasyonlu", desc, f"{loc}: sidebar desc still mentions animasyonlu")
+
+
 if __name__ == "__main__":
     unittest.main()

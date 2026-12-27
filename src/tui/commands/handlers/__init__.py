@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ..registry import split_command_args
+from ..registry import split_command_args_with_quotes
 from ._shared import CommandHandler, confirm_and_open_url
 from .account import ACCOUNT_HANDLERS
 from .artifacts import ARTIFACT_HANDLERS
@@ -38,21 +38,25 @@ HANDLERS: dict[str, CommandHandler] = {
 async def execute_command(app: SiopeApp, raw_line: str) -> None:
     """Parse and run a slash command safely, surfacing any backend error as a toast."""
     try:
-        tokens = split_command_args(raw_line.lstrip("/"))
+        pairs = split_command_args_with_quotes(raw_line.lstrip("/"))
     except ValueError as exc:
         app.notify_toast(f"Command parse error: {exc}")
         return
-    if not tokens:
+    if not pairs:
         return
-    cmd = tokens[0].lower()
+    cmd = pairs[0][0].lower()
     handler = HANDLERS.get(cmd)
     if handler is None:
         app.notify_toast(f"Unknown or incomplete command: /{cmd}")
         return
+    prev_quoted = getattr(app, "_current_cmd_tokens_quoted", None)
+    app._current_cmd_tokens_quoted = pairs[1:]  # type: ignore[attr-defined]
     try:
-        await handler(app, app.workspace.focused, cmd, tokens[1:])
+        await handler(app, app.workspace.focused, cmd, [v for v, _ in pairs[1:]])
     except Exception as exc:
         app.notify_toast(f"Error: {exc}")
+    finally:
+        app._current_cmd_tokens_quoted = prev_quoted  # type: ignore[attr-defined]
 
 
 __all__ = [

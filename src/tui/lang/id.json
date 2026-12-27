@@ -223,7 +223,32 @@
     "model_switched_project_only": "Model mode kerja tidak tersedia di proyek dengan memori khusus proyek; beralih ke {model}.",
     "toast_schedule_enabled": "Jadwal diaktifkan: {name}",
     "toast_schedule_disabled": "Jadwal dijeda: {name}",
-    "auth_browser_not_found": "Browser Chromium yang didukung tidak ditemukan. Instal Chrome, Edge, atau Brave, atau atur WP_BROWSER_BIN ke jalur file eksekusi browser lalu coba lagi."
+    "auth_browser_not_found": "Browser Chromium yang didukung tidak ditemukan. Instal Chrome, Edge, atau Brave, atau atur WP_BROWSER_BIN ke jalur file eksekusi browser lalu coba lagi.",
+    "toast_delete_requires_quotes": "Gunakan tanda kutip pada setiap item saat menghapus banyak: /{cmd} \"Item 1\" \"Item 2\"",
+    "toast_delete_none_found": "Tidak ditemukan: {items}",
+    "toast_delete_summary": "{deleted} item dihapus.",
+    "toast_delete_summary_partial": "{deleted} item dihapus ({failed} gagal atau tidak ditemukan).",
+    "toast_delete_cancelled": "Penghapusan dibatalkan.",
+    "delete_confirm_single": "Hapus {name}?",
+    "delete_confirm_multi": "Hapus {count} item ({names})?",
+    "delete_confirm_ambiguous": "Ditemukan {count} item yang cocok ({names}). Hapus semua?",
+    "project_details_title": "Detail proyek",
+    "project_label_account": "Akun",
+    "project_label_memory_scope": "Cakupan memori",
+    "project_label_project_only": "Hanya memori proyek",
+    "project_label_instructions": "Instruksi",
+    "project_no_instructions": "(tidak ada)",
+    "project_label_files": "File",
+    "project_no_files": "(tidak ada file)",
+    "project_label_chats": "Obrolan",
+    "project_no_chats": "(tidak ada obrolan)",
+    "project_none_available": "Proyek tidak ditemukan.",
+    "toast_chat_sync_no_chat": "Tidak ada obrolan aktif untuk disinkronkan.",
+    "toast_chat_sync_temp": "Obrolan sementara tidak dapat disinkronkan.",
+    "toast_chat_sync_started": "Menyinkronkan obrolan aktif di latar belakang…",
+    "toast_chat_sync_updated": "Sinkronisasi obrolan selesai (diperbarui).",
+    "toast_chat_sync_up_to_date": "Sinkronisasi obrolan selesai (sudah terbaru).",
+    "toast_chat_sync_failed": "Sinkronisasi obrolan gagal: {error}"
   },
   "commands": {
     "help": {
@@ -728,7 +753,7 @@
       ]
     },
     "sidebar": {
-      "desc": "Menampilkan atau menyembunyikan bilah sisi kanan beranimasi",
+      "desc": "Tampilkan atau sembunyikan bilah sisi kanan",
       "usage": [
         "/sidebar"
       ]
@@ -948,6 +973,14 @@
       "args": "<judul>",
       "usage": [
         "/schedule-disable \"Morning Summary\""
+      ]
+    },
+    "project-details": {
+      "desc": "Tampilkan detail proyek (instruksi, file, obrolan, dan pengaturan).",
+      "args": "[project]",
+      "usage": [
+        "/project-details",
+        "/project-details \"Work\""
       ]
     }
   }

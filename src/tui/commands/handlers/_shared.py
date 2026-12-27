@@ -120,6 +120,83 @@ async def resolve_project(
     return None
 
 
+def parse_multi_delete_queries(app: SiopeApp, cmd_name: str, args: list[str]) -> list[str] | None:
+    """Validate strict quoting when 2+ arguments are passed to a multi-delete command."""
+    if not args:
+        return []
+    pairs = getattr(app, "_current_cmd_tokens_quoted", None)
+    if pairs is None or len(pairs) != len(args):
+        pairs = [(a, True) for a in args]
+    if len(pairs) >= 2 and any(not quoted for _, quoted in pairs):
+        app.notify_toast(app.lang.t("toast_delete_requires_quotes", cmd=cmd_name))
+        return None
+    return [v.strip() for v, _ in pairs if v.strip()]
+
+
+async def confirm_and_run_deletes(
+    app: SiopeApp,
+    targets: list[Any],
+    *,
+    not_found: list[str],
+    ambiguous: bool,
+    force_confirm: bool,
+    label_fn: Callable[[Any], str],
+    delete_one: Callable[[Any], Awaitable[bool]],
+    on_done: Callable[[int, list[str]], Awaitable[None]] | None = None,
+) -> None:
+    """Run batch deletion with inline Yes/No confirm when multi, ambiguous, or critical."""
+    if not targets:
+        missing = ", ".join(not_found)
+        app.notify_toast(app.lang.t("toast_delete_none_found", items=missing))
+        return
+
+    async def _execute() -> None:
+        deleted = 0
+        failed: list[str] = []
+        for item in targets:
+            try:
+                ok = await delete_one(item)
+                if ok:
+                    deleted += 1
+                else:
+                    failed.append(label_fn(item))
+            except Exception:
+                failed.append(label_fn(item))
+        if on_done is not None:
+            await on_done(deleted, failed)
+        missing_count = len(not_found) + len(failed)
+        if missing_count:
+            app.notify_toast(
+                app.lang.t("toast_delete_summary_partial", deleted=deleted, failed=missing_count)
+            )
+        else:
+            app.notify_toast(app.lang.t("toast_delete_summary", deleted=deleted))
+
+    needs_confirm = force_confirm or len(targets) >= 2 or ambiguous
+    if not needs_confirm:
+        await _execute()
+        return
+
+    labels = [label_fn(t) for t in targets]
+    preview = ", ".join(labels[:4])
+    if len(labels) > 4:
+        preview += f" (+{len(labels) - 4})"
+    if ambiguous:
+        question = app.lang.t("delete_confirm_ambiguous", count=len(targets), names=preview)
+    elif len(targets) == 1:
+        question = app.lang.t("delete_confirm_single", name=preview)
+    else:
+        question = app.lang.t("delete_confirm_multi", count=len(targets), names=preview)
+
+    app.pickers.open_confirm_picker(
+        question=question,
+        yes_label=app.lang.t("confirm_yes"),
+        no_label=app.lang.t("confirm_no"),
+        on_yes=_execute,
+        on_no=lambda: app.notify_toast(app.lang.t("toast_delete_cancelled")),
+    )
+
+
 def find_artifact(messages: list[Any], name: str) -> Any:
     for msg in reversed(messages):
         for art in msg.artifacts:

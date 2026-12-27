@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import orjson
 
@@ -15,7 +15,9 @@ from ..flags import (
     parse_flags_for_command,
 )
 from ._shared import (
+    confirm_and_run_deletes,
     ensure_compatible_model_for_pane,
+    parse_multi_delete_queries,
     refresh_account_chats_cache,
     resolve_project,
 )
@@ -161,21 +163,78 @@ async def _h_chat_rename(app: SiopeApp, pane: PaneState, _cmd: str, args: list[s
     app.sync_ui()
 
 
-async def _h_chat_delete(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[str]) -> None:
-    if not pane.chat_id:
-        app.notify_toast("No open chat to delete.")
+async def _h_chat_delete(app: SiopeApp, pane: PaneState, cmd: str, args: list[str]) -> None:
+    if not args:
+        if not pane.chat_id:
+            app.notify_toast("No open chat to delete.")
+            return
+        if pane.streaming or app.streams.is_pane_streaming(pane):
+            await app.cancel_active_stream(pane)
+        pane.cancel_background_tasks()
+        acc_key = pane.account_key
+        proj_id = pane.project_id
+        proj_name = pane.project_name
+        await app.backend.chats.delete(pane.chat_id)
+        pane.reset_conversation(project_id=proj_id, project_name=proj_name)
+        await refresh_account_chats_cache(app, acc_key)
+        app.notify_toast("Deleted chat.")
+        app.sync_ui()
         return
-    if pane.streaming or app.streams.is_pane_streaming(pane):
-        await app.cancel_active_stream(pane)
-    pane.cancel_background_tasks()
-    acc_key = pane.account_key
-    proj_id = pane.project_id
-    proj_name = pane.project_name
-    await app.backend.chats.delete(pane.chat_id)
-    pane.reset_conversation(project_id=proj_id, project_name=proj_name)
-    await refresh_account_chats_cache(app, acc_key)
-    app.notify_toast("Deleted chat.")
-    app.sync_ui()
+
+    queries = parse_multi_delete_queries(app, cmd, args)
+    if not queries:
+        return
+    chats = await app.completion_cache.get_all_chats(
+        app.backend, limit_per_account=5000, prefer_account=pane.account_key
+    )
+    seen_ids: set[str] = set()
+    targets: list[Any] = []
+    not_found: list[str] = []
+    ambiguous = False
+    for q in queries:
+        exact = [c for c in chats if c.id == q]
+        matches = exact or [c for c in chats if (c.title or "").lower() == q.lower()]
+        if not matches:
+            not_found.append(q)
+            continue
+        if len(matches) > 1:
+            ambiguous = True
+        for ch in matches:
+            if ch.id not in seen_ids:
+                seen_ids.add(ch.id)
+                targets.append(ch)
+
+    affected_accounts: set[str] = set()
+
+    async def _delete_one(ch: Any) -> bool:
+        for p_state in app.workspace.panes.values():
+            if p_state.chat_id == ch.id:
+                if p_state.streaming or app.streams.is_pane_streaming(p_state):
+                    await app.cancel_active_stream(p_state)
+                p_state.cancel_background_tasks()
+                p_state.reset_conversation(
+                    project_id=p_state.project_id, project_name=p_state.project_name
+                )
+        await app.backend.chats.delete(ch.id)
+        if ch.account_key:
+            affected_accounts.add(ch.account_key)
+        return True
+
+    async def _on_done(_deleted: int, _failed: list[str]) -> None:
+        for ak in affected_accounts:
+            await refresh_account_chats_cache(app, ak)
+        app.sync_ui()
+
+    await confirm_and_run_deletes(
+        app,
+        targets,
+        not_found=not_found,
+        ambiguous=ambiguous,
+        force_confirm=False,
+        label_fn=lambda c: str(c.title or c.id),
+        delete_one=_delete_one,
+        on_done=_on_done,
+    )
 
 
 async def _h_chat_move(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:

@@ -185,6 +185,7 @@ class PickerController:
                 should_add_space = (
                     not insertion.endswith((":", "@", "/"))
                     and not model.is_tag
+                    and not model.no_trailing_space
                     and opt.id != "__default_browser__"
                 )
                 if should_add_space:
