@@ -9,7 +9,7 @@ license=('GPL-3.0-only')
 depends=('python>=3.10')
 makedepends=('python-pip')
 source=("https://files.pythonhosted.org/packages/source/s/siopechat/siopechat-${pkgver}.tar.gz")
-sha256sums=('29dab64d9011267c07014ead0c58427e0735728a0963f517766f349edb6f929f')
+sha256sums=('2705bdceefdf84f426adad63b66f4e8c835e736340183b6c755999010e10df52')
 
 package() {
   local venv_dir="/opt/${pkgname}/venv"
