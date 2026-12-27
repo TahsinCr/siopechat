@@ -6,6 +6,14 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 Release versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html);
 Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.2-beta`).
 
+## [2.6.5] - 2026-12-27
+
+### Changed
+
+- Upgrade `siopechat-backend` dependency to `>=2.0.3,<3`, pulling in the removed 10-second client RPC timeout for interactive `/auth login` and `wait_research`, the 10-minute daemon login default (`600_000 ms`), the extended 60-second RPC timeout for slower sync/browser/download/transcription calls (`projects.sync`, `accounts.auth_from_browser`, `accounts.verify`, `downloads.*`, `audio.transcribe`), and `--target` daemon binary discovery fallback.
+- Assert `siopechat_backend.__version__ >= 2.0.3` during Windows MSI staging and install/upgrade smoke tests in `.github/workflows/release.yml`.
+- Bump packaging manifests (`siopechat.rb`, `PKGBUILD`, `winget.yaml`) to `2.6.5` (SHA256 checksums will be refreshed once `v2.6.5` publishes).
+
 ## [2.6.4] - 2026-12-27
 
 ### Fixed
