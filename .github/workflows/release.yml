@@ -282,16 +282,26 @@ jobs:
             sha256 = $newSha
             install_dir = $installRoot
           } | ConvertTo-Json | Set-Content -Path (Join-Path $updatesDir "pending.json") -Encoding UTF8
-          & $cmdExe --help | Out-Null
-          if ($LASTEXITCODE -ne 0) {
-            $uLog = Join-Path $updatesDir "msi-update.log"
+          $selfOut = & $cmdExe --help 2>&1
+          $selfRc = $LASTEXITCODE
+          $selfOut | ForEach-Object { Write-Host $_ }
+          $uLog = Join-Path $updatesDir "msi-update.log"
+          if ($selfRc -ne 0) {
             if (Test-Path -LiteralPath $uLog) { Get-Content $uLog -Tail 80 }
-            throw "Self-update via siopechat.cmd failed: $LASTEXITCODE"
+            throw "Self-update via siopechat.cmd failed: $selfRc"
           }
           if (Test-Path -LiteralPath (Join-Path $updatesDir "pending.json")) {
             throw "pending.json was not cleared after self-update!"
           }
-          Assert-InstalledRuntime "self-update from v2.6.2"
+          try {
+            Assert-InstalledRuntime "self-update from v2.6.2"
+          } catch {
+            if (Test-Path -LiteralPath $uLog) {
+              Write-Host "--- msi-update.log tail ---"
+              Get-Content $uLog -Tail 120
+            }
+            throw
+          }
           $pUnFinal = Start-Process msiexec.exe -ArgumentList @('/x', "`"$newMsi`"", '/qn', '/norestart') -Wait -PassThru -NoNewWindow
           if ($pUnFinal.ExitCode -ne 0) { throw "Final MSI uninstall failed: $($pUnFinal.ExitCode)" }
           Remove-Item -LiteralPath $v261Msi, $v262Msi -Force -ErrorAction SilentlyContinue
