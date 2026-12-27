@@ -14,7 +14,7 @@ Installers:
     InstallerType: msi
     Scope: user
     InstallerUrl: https://github.com/TahsinCr/siopechat/releases/download/v2.6.2/siopechat-2.6.2-win-x64.msi
-    InstallerSha256: FE22558A93CC1D42488921E851F5AE3AE839416F835E0CBD728161C13841C959
+    InstallerSha256: FA41CFC72E8400FAD980DF150B305A3AB264ECEE5194C0BB609F6C5BD39B159B
     Commands:
       - siopechat
 ManifestType: singleton
