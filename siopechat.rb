@@ -1,5 +1,5 @@
 class Siopechat < Formula
-  desc "Textual split-pane terminal workspace for SiopeChat"
+  desc "Split-pane terminal workspace for ChatGPT, Gemini, Claude, and Grok"
   homepage "https://github.com/TahsinCr/siopechat"
   url "https://files.pythonhosted.org/packages/source/s/siopechat/siopechat-2.6.6.tar.gz"
   sha256 "2705bdceefdf84f426adad63b66f4e8c835e736340183b6c755999010e10df52"
@@ -30,19 +30,20 @@ class Siopechat < Formula
     end
     candidates.each do |exe|
       next unless File.executable?(exe)
-      if Kernel.system(exe, "-c", "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)")
-        return exe
-      end
+
+      check = "import ensurepip, sys, venv; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)"
+      return exe if Kernel.system(exe, "-c", check, out: File::NULL, err: File::NULL)
     end
     nil
   end
 
-  depends_on "python@3.10" if find_python310_plus.nil?
+  depends_on "python@3.13" if find_python310_plus.nil?
 
   def install
-    py = self.class.find_python310_plus || Formula["python@3.10"].opt_bin/"python3.10"
+    py = self.class.find_python310_plus || Formula["python@3.13"].opt_bin/"python3.13"
     system py, "-m", "venv", libexec
-    system libexec/"bin/python", "-m", "pip", "install", "--no-cache-dir", "--disable-pip-version-check", buildpath
+    system libexec/"bin/python", "-m", "pip", "install",
+           "--no-cache-dir", "--disable-pip-version-check", "--prefer-binary", buildpath
     (bin/"siopechat").write <<~EOS
       #!/bin/sh
       export SIOPECHAT_INSTALL_METHOD="${SIOPECHAT_INSTALL_METHOD:-homebrew}"

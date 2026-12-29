@@ -1,21 +1,36 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/microsoft/winget-cli/master/schemas/JSON/manifests/v1.9.0/manifest.singleton.1.9.0.json
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.singleton.1.28.0.schema.json
 # Winget manifest template (submit via `wingetcreate new` or `wingetcreate update` to microsoft/winget-pkgs)
 PackageIdentifier: TahsinCr.SiopeChat
 PackageVersion: 2.6.6
 PackageLocale: en-US
 Publisher: TahsinCr
 PublisherUrl: https://github.com/TahsinCr
+PublisherSupportUrl: https://github.com/TahsinCr/siopechat/issues
 PackageName: SiopeChat
 PackageUrl: https://github.com/TahsinCr/siopechat
 License: GPL-3.0-only
-ShortDescription: Textual split-pane terminal workspace for ChatGPT, Gemini, Claude, and Grok.
+LicenseUrl: https://github.com/TahsinCr/siopechat/blob/main/LICENSE
+ShortDescription: Split-pane terminal workspace for ChatGPT, Gemini, Claude, and Grok.
+Description: Keyboard-first split-pane terminal workspace for ChatGPT, Gemini, Claude, and Grok web chats with multi-account support, voice dictation, local SQLite archive, projects, 9 themes, and 24 languages. No API keys required.
+Moniker: siopechat
+Tags:
+  - ai
+  - chatgpt
+  - claude
+  - cli
+  - gemini
+  - grok
+  - terminal
+  - tui
+ReleaseNotesUrl: https://github.com/TahsinCr/siopechat/releases/tag/v2.6.6
 Installers:
   - Architecture: x64
     InstallerType: msi
     Scope: user
+    UpgradeBehavior: install
     InstallerUrl: https://github.com/TahsinCr/siopechat/releases/download/v2.6.6/siopechat-2.6.6-win-x64.msi
     InstallerSha256: 5632F8A348F0A034EA8B0AF3637D6AC2D84D3724002CA46ADC306654F04EDB87
     Commands:
       - siopechat
 ManifestType: singleton
-ManifestVersion: 1.9.0
+ManifestVersion: 1.28.0
