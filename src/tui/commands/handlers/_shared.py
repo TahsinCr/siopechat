@@ -15,6 +15,7 @@ from ..entities import (
     resolve_entities,
     resolve_single_entity,
 )
+from ..flags import COMMAND_FLAGS, parse_command_flags
 
 if TYPE_CHECKING:
     from ...app import SiopeApp
@@ -102,7 +103,7 @@ async def bind_pane_to_account(app: SiopeApp, pane: PaneState, info: Any) -> Non
 
 async def resolve_account_key(app: SiopeApp, token: str, *, provider_q: str | None = None) -> str:
     accounts = await app.completion_cache.get_accounts(app.backend)
-    match, _ = resolve_single_entity(
+    match, ambiguous = resolve_single_entity(
         accounts,
         token,
         id_fn=lambda a: a.key,
@@ -110,6 +111,20 @@ async def resolve_account_key(app: SiopeApp, token: str, *, provider_q: str | No
         account_fn=lambda a: a.key,
         provider_q=provider_q,
     )
+    if ambiguous:
+        app.notify_toast(
+            format_ambiguous_message(
+                token,
+                ambiguous,
+                id_fn=lambda a: a.key,
+                name_fn=lambda a: a.label or a.provider,
+                account_fn=lambda a: a.key,
+                allow_account_flag=False,
+            )
+        )
+        app._last_resolve_ambiguous = True
+        return token
+    app._last_resolve_ambiguous = False
     return match.key if match is not None else token
 
 
@@ -161,13 +176,20 @@ async def resolve_project(
 
 
 def parse_multi_delete_queries(app: SiopeApp, cmd_name: str, args: list[str]) -> list[str] | None:
-    """Validate strict quoting when 2+ positional arguments are passed (ignoring `-flag:...`)."""
+    """Validate strict quoting when 2+ positional arguments are passed (ignoring command flags)."""
     if not args:
         return []
     pairs = getattr(app, "_current_cmd_tokens_quoted", None)
     if pairs is None or len(pairs) != len(args):
         pairs = [(a, True) for a in args]
-    pos_pairs = [(v, q) for v, q in pairs if not v.startswith("-")]
+    specs = COMMAND_FLAGS.get(cmd_name.strip().lower(), ())
+    pos_pairs: list[tuple[str, bool]] = []
+    for val, quoted in pairs:
+        if specs and val.startswith("-"):
+            parsed_one = parse_command_flags([val], specs)
+            if parsed_one.bools or parsed_one.values:
+                continue
+        pos_pairs.append((val, quoted))
     if len(pos_pairs) >= 2 and any(not quoted for _, quoted in pos_pairs):
         app.notify_toast(app.lang.t("toast_delete_requires_quotes", cmd=cmd_name))
         return None

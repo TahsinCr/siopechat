@@ -37,10 +37,11 @@ def _minimal_unique_suffixes(
     out: dict[str, str] = {}
     for eid, tail in tails.items():
         if len(tail) <= min_len:
-            out[eid] = tail
+            same_tail = sum(1 for other in tails.values() if other.lower() == tail.lower())
+            out[eid] = tail if same_tail == 1 else eid
             continue
         length = min_len
-        while length < len(tail):
+        while length <= len(tail):
             cand = tail[-length:]
             cand_low = cand.lower()
             if sum(1 for other in tails.values() if other[-length:].lower() == cand_low) == 1:
@@ -48,7 +49,7 @@ def _minimal_unique_suffixes(
                 break
             length += 2
         else:
-            out[eid] = tail
+            out[eid] = eid
     return out
 
 
@@ -272,18 +273,24 @@ def format_ambiguous_message(
     id_fn: Callable[[Any], str],
     name_fn: Callable[[Any], str],
     account_fn: Callable[[Any], str] | None = None,
+    allow_account_flag: bool = True,
 ) -> str:
     """Build a concise disambiguation toast listing accounts or short ID suffixes."""
-    meta_map = disambiguate_entities(matches, id_fn=id_fn, name_fn=name_fn, account_fn=account_fn)
+    del name_fn
+    acc_counts: dict[str, int] = {}
+    if account_fn is not None:
+        for item in matches:
+            ak = account_fn(item)
+            acc_counts[ak] = acc_counts.get(ak, 0) + 1
+    suffixes = _minimal_unique_suffixes([id_fn(it) for it in matches])
     hints: list[str] = []
     for item in matches[:4]:
         eid = id_fn(item)
-        meta = meta_map[eid]
-        if meta.dup_same_account:
-            hints.append(f'"{meta.short_suffix}"')
-        elif account_fn is not None:
+        if allow_account_flag and account_fn is not None and acc_counts[account_fn(item)] == 1:
             hints.append(f"-a:{format_flag_value(account_fn(item))}")
+        elif not allow_account_flag and account_fn is not None and eid == account_fn(item):
+            hints.append(f'"{eid}"')
         else:
-            hints.append(f'"{meta.short_suffix}"')
+            hints.append(f'"{suffixes[eid]}"')
     suffix = f" (+{len(matches) - 4})" if len(matches) > 4 else ""
     return f"Multiple matches for '{query}': {', '.join(hints)}{suffix}"

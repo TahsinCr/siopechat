@@ -218,6 +218,82 @@ class UniversalEntityResolutionTests(unittest.TestCase):
             )
         )
 
+    def test_identical_leaf_tail_falls_back_to_full_id(self) -> None:
+        items = [
+            SimpleNamespace(id="gemini:g::proj::notebooks/123456", name="Dup", account_key="g:1"),
+            SimpleNamespace(id="gemini:g::proj::projects/123456", name="Dup", account_key="g:1"),
+        ]
+        meta = disambiguate_entities(
+            items,
+            id_fn=lambda p: p.id,
+            name_fn=lambda p: p.name,
+            account_fn=lambda p: p.account_key,
+        )
+        self.assertEqual(meta[items[0].id].short_suffix, items[0].id)
+        self.assertEqual(meta[items[1].id].short_suffix, items[1].id)
+
+    def test_ambiguous_message_same_account_different_names_and_account_flag_off(self) -> None:
+        same_acc_diff_name = [
+            SimpleNamespace(
+                id="chatgpt:c::chat::aaa-111222", title="Alpha", account_key="chatgpt:c"
+            ),
+            SimpleNamespace(
+                id="chatgpt:c::chat::bbb-111222", title="Beta", account_key="chatgpt:c"
+            ),
+        ]
+        msg = format_ambiguous_message(
+            "111222",
+            same_acc_diff_name,
+            id_fn=lambda c: c.id,
+            name_fn=lambda c: c.title,
+            account_fn=lambda c: c.account_key,
+        )
+        self.assertNotIn("-a:chatgpt:c", msg)
+        self.assertIn("a-111222", msg)
+        self.assertIn("b-111222", msg)
+
+        accs = [
+            SimpleNamespace(key="chatgpt:work1", label="Work", provider="chatgpt"),
+            SimpleNamespace(key="chatgpt:work2", label="Work", provider="chatgpt"),
+        ]
+        acc_msg = format_ambiguous_message(
+            "Work",
+            accs,
+            id_fn=lambda a: a.key,
+            name_fn=lambda a: a.label,
+            account_fn=lambda a: a.key,
+            allow_account_flag=False,
+        )
+        self.assertNotIn("-a:", acc_msg)
+        self.assertIn('"chatgpt:work1"', acc_msg)
+        self.assertIn('"chatgpt:work2"', acc_msg)
+
+    def test_split_arg_tail_preserves_unclosed_quoted_flag_value(self) -> None:
+        from tui.commands.completer.core import split_arg_tail
+
+        tokens, trailing = split_arg_tail('-a:"my work')
+        self.assertEqual(tokens, ["-a:my work"])
+        self.assertFalse(trailing)
+
+    def test_parse_multi_delete_queries_only_skips_registered_flags(self) -> None:
+        from tui.commands.handlers._shared import parse_multi_delete_queries
+
+        toasts: list[str] = []
+        app = SimpleNamespace(
+            _current_cmd_tokens_quoted=[("-weird", True), ("-a:chatgpt:c", False)],
+            notify_toast=toasts.append,
+            lang=SimpleNamespace(t=lambda key, **_kw: key),
+        )
+        self.assertEqual(
+            parse_multi_delete_queries(app, "project-delete", ["-weird", "-a:chatgpt:c"]),
+            ["-weird"],
+        )  # type: ignore[arg-type]
+        self.assertEqual(toasts, [])
+
+        # Unknown flag `-p:foo` on project-delete is NOT silently dropped.
+        app._current_cmd_tokens_quoted = [("-p:foo", True)]
+        self.assertEqual(parse_multi_delete_queries(app, "project-delete", ["-p:foo"]), ["-p:foo"])  # type: ignore[arg-type]
+
 
 class UniversalSlashPickerTests(unittest.IsolatedAsyncioTestCase):
     async def test_flag_menu_and_auto_quoting_in_slash_picker(self) -> None:
@@ -262,14 +338,10 @@ class UniversalSlashPickerTests(unittest.IsolatedAsyncioTestCase):
             ) -> list[SimpleNamespace]:
                 return [p for p in projects if p.account_key == ak]
 
-        class _Lang:
-            def t(self, key: str, **_kw: object) -> str:
-                return key
-
         app = SimpleNamespace(
             backend=object(),
             completion_cache=_Cache(),
-            lang=_Lang(),
+            lang=SimpleNamespace(t=lambda key, **_kw: key),
             workspace=SimpleNamespace(
                 focused=SimpleNamespace(account_key="chatgpt:my work", chat_id=None)
             ),
@@ -318,6 +390,73 @@ class UniversalSlashPickerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("…112222", by_id[projects[2].id].detail)
         for opt in proj_picker.items:
             self.assertNotIn("::proj::", opt.detail)
+
+    async def test_handler_regressions_for_sync_account_ambiguity_and_cross_account_rename(
+        self,
+    ) -> None:
+        from tui.commands.handlers._shared import resolve_account_key
+        from tui.commands.handlers.project import _h_project_rename
+        from tui.commands.handlers.system import _h_sync
+
+        accounts = [
+            SimpleNamespace(key="chatgpt:work1", provider="chatgpt", label="Work", enabled=True),
+            SimpleNamespace(key="chatgpt:work2", provider="chatgpt", label="Work", enabled=True),
+            SimpleNamespace(key="gemini:gem", provider="gemini", label="Gem", enabled=True),
+        ]
+        projects = [
+            SimpleNamespace(id="gemini:gem::proj::abc123", name="Other", account_key="gemini:gem"),
+        ]
+        synced: list[str | None] = []
+        renamed: list[tuple[str, str]] = []
+        toasts: list[str] = []
+
+        class _Cache:
+            async def get_accounts(self, _b: object, **_kw: object) -> list[SimpleNamespace]:
+                return accounts
+
+            async def get_all_projects(self, _b: object, **_kw: object) -> list[SimpleNamespace]:
+                return projects
+
+            def set_projects(self, _ak: str, _items: object) -> None:
+                pass
+
+        class _ProjectsApi:
+            async def rename(self, pid: str, name: str) -> SimpleNamespace:
+                renamed.append((pid, name))
+                return SimpleNamespace(id=pid, name=name)
+
+            async def list(self, _ak: str, sync: bool = False) -> list[SimpleNamespace]:
+                del sync
+                return projects
+
+        pane = SimpleNamespace(account_key="chatgpt:work1", chat_id=None, project_id=None)
+        app = SimpleNamespace(
+            backend=SimpleNamespace(projects=_ProjectsApi()),
+            completion_cache=_Cache(),
+            lang=SimpleNamespace(t=lambda key, **kw: f"{key}:{kw.get('account', '')}"),
+            workspace=SimpleNamespace(panes={"p1": pane}),
+            notify_toast=toasts.append,
+            run_background_sync_now=lambda account_key=None, **_kw: synced.append(account_key),
+            sync_ui=lambda: None,
+        )
+
+        # Duplicate account label sets _last_resolve_ambiguous and suggests keys (not -a:).
+        await resolve_account_key(app, "Work")  # type: ignore[arg-type]
+        self.assertTrue(app._last_resolve_ambiguous)
+        self.assertIn('"chatgpt:work1"', toasts[-1])
+        self.assertNotIn("-a:", toasts[-1])
+
+        # `/sync -wp:gemini` syncs only Gemini enabled account instead of treating flag as key.
+        await _h_sync(app, pane, "sync", ["-wp:gemini"])  # type: ignore[arg-type]
+        self.assertEqual(synced, ["gemini:gem"])
+
+        # `/sync -wp:chatgpt Work` aborts cleanly on ambiguity instead of syncing bogus key.
+        await _h_sync(app, pane, "sync", ["-wp:chatgpt", "Work"])  # type: ignore[arg-type]
+        self.assertEqual(synced, ["gemini:gem"])
+
+        # `/project-rename` resolves cross-account project without explicit `-a:`.
+        await _h_project_rename(app, pane, "project-rename", ["Other", "Renamed"])  # type: ignore[arg-type]
+        self.assertEqual(renamed, [("gemini:gem::proj::abc123", "Renamed")])
 
 
 if __name__ == "__main__":

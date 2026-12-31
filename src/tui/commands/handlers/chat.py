@@ -104,10 +104,41 @@ async def _h_chat_older(app: SiopeApp, pane: PaneState, _cmd: str, _args: list[s
     app.sync_ui()
 
 
-async def _h_chat_open(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    parsed = parse_flags_for_command("chat-open", args)
+async def _filter_chats_by_project_flags(
+    app: SiopeApp,
+    pane: PaneState,
+    parsed: Any,
+    chats: tuple[Any, ...],
+    acc_labels: dict[str, str] | None,
+) -> list[Any]:
     no_project = parsed.has("np")
     project_q = parsed.get("p")
+    allowed_proj_ids: set[str] | None = None
+    if project_q:
+        projs = await app.completion_cache.get_all_projects(
+            app.backend, prefer_account=pane.account_key
+        )
+        matched_projs = resolve_entities(
+            projs,
+            project_q,
+            id_fn=lambda p: p.id,
+            name_fn=lambda p: p.name,
+            account_fn=lambda p: p.account_key,
+            account_labels=acc_labels,
+            provider_q=parsed.get("wp"),
+            account_q=parsed.get("a"),
+        )
+        allowed_proj_ids = {p.id for p in matched_projs}
+    return [
+        c
+        for c in chats
+        if (not no_project or not c.project_id)
+        and (allowed_proj_ids is None or c.project_id in allowed_proj_ids)
+    ]
+
+
+async def _h_chat_open(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
+    parsed = parse_flags_for_command("chat-open", args)
     provider_q = parsed.get("wp")
     account_q = parsed.get("a")
     terms = parsed.positional
@@ -120,39 +151,18 @@ async def _h_chat_open(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str
     chats = await app.completion_cache.get_all_chats(
         app.backend, limit_per_account=5000, prefer_account=pane.account_key
     )
-    acc_labels: dict[str, str] = {}
+    acc_labels: dict[str, str] | None = None
     if account_q:
         accounts = await app.completion_cache.get_accounts(app.backend, prefer_cache=True)
         acc_labels = {a.key: (a.label or a.provider) for a in accounts}
-    allowed_proj_ids: set[str] | None = None
-    if project_q:
-        projs = await app.completion_cache.get_all_projects(
-            app.backend, prefer_account=pane.account_key
-        )
-        matched_projs = resolve_entities(
-            projs,
-            project_q,
-            id_fn=lambda p: p.id,
-            name_fn=lambda p: p.name,
-            account_fn=lambda p: p.account_key,
-            account_labels=acc_labels or None,
-            provider_q=provider_q,
-            account_q=account_q,
-        )
-        allowed_proj_ids = {p.id for p in matched_projs}
-    filtered = [
-        c
-        for c in chats
-        if (not no_project or not c.project_id)
-        and (allowed_proj_ids is None or c.project_id in allowed_proj_ids)
-    ]
+    filtered = await _filter_chats_by_project_flags(app, pane, parsed, chats, acc_labels)
     match, ambiguous = resolve_single_entity(
         filtered,
         query_name,
         id_fn=lambda c: c.id,
         name_fn=lambda c: c.title,
         account_fn=lambda c: c.account_key,
-        account_labels=acc_labels or None,
+        account_labels=acc_labels,
         provider_q=provider_q,
         account_q=account_q,
     )
@@ -213,32 +223,9 @@ async def _h_chat_delete(app: SiopeApp, pane: PaneState, cmd: str, args: list[st
     if parsed.get("a"):
         accounts = await app.completion_cache.get_accounts(app.backend, prefer_cache=True)
         acc_labels = {a.key: (a.label or a.provider) for a in accounts}
-    project_q = parsed.get("p")
-    if parsed.has("np") or project_q:
-        allowed_proj_ids: set[str] | None = None
-        if project_q:
-            projs = await app.completion_cache.get_all_projects(
-                app.backend, prefer_account=pane.account_key
-            )
-            matched_projs = resolve_entities(
-                projs,
-                project_q,
-                id_fn=lambda p: p.id,
-                name_fn=lambda p: p.name,
-                account_fn=lambda p: p.account_key,
-                account_labels=acc_labels,
-                provider_q=parsed.get("wp"),
-                account_q=parsed.get("a"),
-            )
-            allowed_proj_ids = {p.id for p in matched_projs}
-        chats = tuple(
-            c
-            for c in chats
-            if (not parsed.has("np") or not c.project_id)
-            and (allowed_proj_ids is None or c.project_id in allowed_proj_ids)
-        )
+    filtered = await _filter_chats_by_project_flags(app, pane, parsed, chats, acc_labels)
     targets, not_found, ambiguous = collect_delete_targets(
-        list(chats),
+        filtered,
         queries,
         id_fn=lambda c: c.id,
         name_fn=lambda c: c.title,

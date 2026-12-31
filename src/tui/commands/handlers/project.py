@@ -116,13 +116,14 @@ async def _resolve_project_with_flags(
     cmd_name: str,
     args: list[str],
     *,
-    all_accounts: bool = False,
+    all_accounts: bool = True,
     join_positional: bool = False,
+    min_positional: int = 1,
 ) -> tuple[Any | None, list[str]]:
     parsed = parse_flags_for_command(cmd_name, args)
     terms = parsed.positional
-    if not terms:
-        return None, []
+    if len(terms) < min_positional:
+        return None, terms
     token = " ".join(terms) if join_positional else terms[0]
     proj = await resolve_project(
         app,
@@ -312,21 +313,11 @@ async def _h_project_create(app: SiopeApp, pane: PaneState, _cmd: str, args: lis
 
 
 async def _h_project_rename(app: SiopeApp, pane: PaneState, cmd: str, args: list[str]) -> None:
-    parsed = parse_flags_for_command(cmd, args)
-    terms = parsed.positional
-    if len(terms) < 2 or not (pane.account_key or parsed.get("a") or parsed.get("wp")):
+    proj, terms = await _resolve_project_with_flags(app, pane, cmd, args, min_positional=2)
+    if len(terms) < 2:
         app.notify_toast("Usage: /project-rename <project> <new_name>")
         return
-    proj = await resolve_project(
-        app,
-        pane.account_key,
-        terms[0],
-        provider_q=parsed.get("wp"),
-        account_q=parsed.get("a"),
-    )
     if proj is None:
-        if not getattr(app, "_last_resolve_ambiguous", False):
-            app.notify_toast(f"Project not found: {terms[0]}")
         return
     updated = await app.backend.projects.rename(proj.id, " ".join(terms[1:]))
     for p_state in app.workspace.panes.values():
@@ -395,17 +386,11 @@ async def _h_project_delete(app: SiopeApp, pane: PaneState, cmd: str, args: list
 async def _h_project_instructions(
     app: SiopeApp, pane: PaneState, cmd: str, args: list[str]
 ) -> None:
-    parsed = parse_flags_for_command(cmd, args)
-    terms = parsed.positional
-    if len(terms) < 2 or not (pane.account_key or parsed.get("a") or parsed.get("wp")):
+    proj, terms = await _resolve_project_with_flags(app, pane, cmd, args, min_positional=2)
+    if len(terms) < 2:
         app.notify_toast("Usage: /project-instructions <project> <text>")
         return
-    proj = await resolve_project(
-        app, pane.account_key, terms[0], provider_q=parsed.get("wp"), account_q=parsed.get("a")
-    )
     if proj is None:
-        if not getattr(app, "_last_resolve_ambiguous", False):
-            app.notify_toast(f"Project not found: {terms[0]}")
         return
     await app.backend.projects.set_instructions(proj.id, " ".join(terms[1:]))
     await refresh_account_projects_cache(app, proj.account_key)
@@ -428,17 +413,11 @@ async def _h_project_files(app: SiopeApp, pane: PaneState, cmd: str, args: list[
 
 
 async def _h_project_attach(app: SiopeApp, pane: PaneState, cmd: str, args: list[str]) -> None:
-    parsed = parse_flags_for_command(cmd, args)
-    terms = parsed.positional
-    if len(terms) < 2 or not (pane.account_key or parsed.get("a") or parsed.get("wp")):
+    proj, terms = await _resolve_project_with_flags(app, pane, cmd, args, min_positional=2)
+    if len(terms) < 2:
         app.notify_toast("Usage: /project-attach <project> <path>")
         return
-    proj = await resolve_project(
-        app, pane.account_key, terms[0], provider_q=parsed.get("wp"), account_q=parsed.get("a")
-    )
     if proj is None:
-        if not getattr(app, "_last_resolve_ambiguous", False):
-            app.notify_toast(f"Project not found: {terms[0]}")
         return
     path = Path(" ".join(terms[1:])).expanduser()
     if not path.exists() or not path.is_file():
@@ -449,17 +428,11 @@ async def _h_project_attach(app: SiopeApp, pane: PaneState, cmd: str, args: list
 
 
 async def _h_project_detach(app: SiopeApp, pane: PaneState, cmd: str, args: list[str]) -> None:
-    parsed = parse_flags_for_command(cmd, args)
-    terms = parsed.positional
-    if len(terms) < 2 or not (pane.account_key or parsed.get("a") or parsed.get("wp")):
+    proj, terms = await _resolve_project_with_flags(app, pane, cmd, args, min_positional=2)
+    if len(terms) < 2:
         app.notify_toast("Usage: /project-detach <project> <attachment>")
         return
-    proj = await resolve_project(
-        app, pane.account_key, terms[0], provider_q=parsed.get("wp"), account_q=parsed.get("a")
-    )
     if proj is None:
-        if not getattr(app, "_last_resolve_ambiguous", False):
-            app.notify_toast(f"Project not found: {terms[0]}")
         return
     target = " ".join(terms[1:])
     atts = await app.backend.projects.list_attachments(proj.id)

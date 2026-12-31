@@ -94,13 +94,17 @@ async def build_slash_picker(app: SiopeApp, text: str, cursor: int) -> PickerMod
         return flag_picker
 
     cmd_def = COMMAND_BY_NAME.get(cmd_name)
-    if cmd_name in {"schedule-add", "schedule-edit"}:
-        if (sched_picker := await _complete_schedule_positional(ctx)) is not None:
-            return sched_picker
-    if cmd_name in {"schedule-enable", "schedule-disable", "schedule-delete"}:
-        if cmd_name == "schedule-delete" or arg_index == 0:
-            if (sched_picker := await _complete_schedule_target(ctx)) is not None:
-                return sched_picker
+    if (
+        cmd_name in {"schedule-add", "schedule-edit"}
+        and (sched_picker := await _complete_schedule_positional(ctx)) is not None
+    ):
+        return sched_picker
+    if (
+        cmd_name in {"schedule-enable", "schedule-disable", "schedule-delete"}
+        and (cmd_name == "schedule-delete" or arg_index == 0)
+        and (sched_picker := await _complete_schedule_target(ctx)) is not None
+    ):
+        return sched_picker
     if cmd_def is not None and cmd_def.fixed_args and arg_index == 0:
         cands = [(arg, "", False) for arg in cmd_def.fixed_args]
         return ctx.make_picker(f"/{cmd_name} options", filter_candidates(ctx, cands))

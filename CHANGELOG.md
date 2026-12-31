@@ -19,6 +19,14 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Fixed
 
+- Fix `/sync` ignoring `-wp:<provider>` flags; parse `-wp:`, stop cleanly on ambiguous account labels, and sync matching enabled accounts when only `-wp:` is provided (`src/tui/commands/handlers/system.py`).
+- Fix `resolve_account_key` silently discarding ambiguous duplicate account labels; emit explicit ambiguity toasts suggesting exact account keys instead of `-a:` and abort cleanly in account and schedule handlers (`src/tui/commands/handlers/_shared.py`, `account.py`, `schedule.py`).
+- Fix `format_ambiguous_message` emitting duplicate `-a:<account>` hints when two matches have different names in the same account, and fall back to full ID in `_minimal_unique_suffixes` when distinct IDs share an identical leaf tail (`src/tui/commands/entities.py`).
+- Resolve cross-account projects consistently in `/project-rename`, `/project-instructions`, `/project-files`, `/project-attach`, and `/project-detach` by unifying them on `_resolve_project_with_flags(..., all_accounts=True)`.
+- Deduplicate `-np`/`-p:` filtering across `/chat-open` and `/chat-delete` via `_filter_chats_by_project_flags` (`src/tui/commands/handlers/chat.py`).
+- Fix `parse_multi_delete_queries` only skipping tokens that match registered flags in `COMMAND_FLAGS` so quoted names starting with `-` and unknown flags are no longer dropped (`src/tui/commands/handlers/_shared.py`).
+- Prevent `/account-delete` from resetting panes bound to accounts whose deletion failed, and avoid hiding multiple accounts sharing an ambiguous label in the `/account-delete` completer.
+- Preserve unclosed quoted flag values (e.g., `-a:"my work`) inside `split_arg_tail` so live flag value completion keeps working while typing spaces.
 - Open the flag/value completion menu before argument completers only when typing bare `-`/`--` or a flag value prefix (`-a:`, `-wp:`, `-p:`, `-m:`, `-c:`), preserving live filtered picker results while typing flags before or after positional queries (e.g., `/chat-open Modelled -np`, `/chat-open Modelled -n`, `/chat-open -p:Remote`).
 - Fix `matches_account_filter(..., fuzzy=False)` allowing unintended substring matches in exact mode, and replace `matches_project_filter` in chat handlers with `resolve_entities` so `-p:` supports full IDs, exact names, short ID suffixes, and `-a:`/`-wp:` scoping consistently.
 - Ignore `-flag:...` tokens in `parse_multi_delete_queries` before enforcing strict quoting on multi-item deletes (`project-delete`, `chat-delete`, `account-delete`).

@@ -295,6 +295,8 @@ async def _h_schedule_add(app: SiopeApp, pane: PaneState, _cmd: str, args: list[
     _, chat_id = _resolve_schedule_chat(parsed, pane, is_edit=False)
     raw_acc = parsed.get("a")
     target_acc = await resolve_account_key(app, raw_acc) if raw_acc else pane.account_key
+    if raw_acc and getattr(app, "_last_resolve_ambiguous", False):
+        return
     try:
         settings = await app.backend.settings.get()
         missed = parsed.get("ms") or settings.default_misfire_policy
@@ -365,6 +367,8 @@ async def _h_schedule_edit(app: SiopeApp, pane: PaneState, _cmd: str, args: list
         fields["prompt"] = prompt
     if raw_acc := parsed.get("a"):
         fields["account_key"] = await resolve_account_key(app, raw_acc)
+        if getattr(app, "_last_resolve_ambiguous", False):
+            return
     if parsed.get("m"):
         fields["model"] = parsed.get("m")
     if parsed.get("e"):

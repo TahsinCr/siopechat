@@ -23,6 +23,7 @@ from ...shortcuts import (
 from ...state import EphemeralCard, PaneState
 from ...theme import available_theme_names
 from ...updater import check_package_update, is_msi_install, stage_msi_update_sync
+from ..flags import matches_provider_filter, parse_flags_for_command
 from ..registry import COMMAND_BY_NAME, parent_commands
 from ._shared import (
     confirm_and_run_deletes,
@@ -363,13 +364,26 @@ async def _h_shortcut_reset(app: SiopeApp, _pane: PaneState, _cmd: str, _args: l
     app.notify_toast(app.lang.t("shortcut_reset_toast"))
 
 
-async def _h_sync(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    if args:
-        target_key = await resolve_account_key(app, args[0])
+async def _h_sync(app: SiopeApp, pane: PaneState, cmd: str, args: list[str]) -> None:
+    parsed = parse_flags_for_command(cmd, args)
+    provider_q = parsed.get("wp")
+    if parsed.positional:
+        target_key = await resolve_account_key(app, parsed.positional[0], provider_q=provider_q)
+        if getattr(app, "_last_resolve_ambiguous", False):
+            return
         app.run_background_sync_now(account_key=target_key, chat_id=None, notify=True)
         app.notify_toast(app.lang.t("account_syncing", account=target_key))
         return
     accounts = [a for a in await app.completion_cache.get_accounts(app.backend) if a.enabled]
+    if provider_q:
+        matched = [a for a in accounts if matches_provider_filter(a.key, provider_q, fuzzy=False)]
+        if not matched:
+            app.notify_toast("No active account to sync.")
+            return
+        for acc in matched:
+            app.run_background_sync_now(account_key=acc.key, chat_id=None, notify=True)
+        app.notify_toast(app.lang.t("account_syncing", account=", ".join(a.key for a in matched)))
+        return
     if not accounts and not pane.account_key:
         app.notify_toast("No active account to sync.")
         return

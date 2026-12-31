@@ -762,9 +762,27 @@ def split_arg_tail(arg_tail: str) -> tuple[list[str], bool]:
         trailing = arg_tail.endswith(" ")
         return tokens, trailing
     except ValueError:
-        tokens = arg_tail.split()
-        if tokens and tokens[-1].startswith(("`", '"', "'")):
-            tokens[-1] = tokens[-1][1:]
+        tokens: list[str] = []
+        buf: list[str] = []
+        quote_char: str | None = None
+        for ch in arg_tail:
+            if quote_char is not None:
+                if ch == quote_char:
+                    quote_char = None
+                else:
+                    buf.append(ch)
+                continue
+            if ch.isspace():
+                if buf:
+                    tokens.append("".join(buf))
+                    buf.clear()
+                continue
+            if ch in {"`", '"', "'"}:
+                quote_char = ch
+                continue
+            buf.append(ch)
+        if buf:
+            tokens.append("".join(buf))
         return tokens, False
 
 

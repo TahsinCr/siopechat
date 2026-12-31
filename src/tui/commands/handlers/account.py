@@ -74,6 +74,8 @@ async def _h_account_update(app: SiopeApp, _pane: PaneState, cmd: str, args: lis
         app.notify_toast("Usage: /account-update <account> <new_name>")
         return
     target_key = await resolve_account_key(app, terms[0], provider_q=parsed.get("wp"))
+    if getattr(app, "_last_resolve_ambiguous", False):
+        return
     new_name = " ".join(terms[1:]).strip()
     if not new_name:
         app.notify_toast("Usage: /account-update <account> <new_name>")
@@ -93,6 +95,8 @@ async def _h_account_toggle(app: SiopeApp, _pane: PaneState, cmd: str, args: lis
         app.notify_toast(f"Usage: /{cmd} <account>")
         return
     target_key = await resolve_account_key(app, parsed.positional[0], provider_q=parsed.get("wp"))
+    if getattr(app, "_last_resolve_ambiguous", False):
+        return
     enabled = cmd == "account-enable"
     await app.backend.accounts.set_enabled(target_key, enabled)
     app.completion_cache.invalidate("accounts")
@@ -118,12 +122,14 @@ async def _h_account_delete(app: SiopeApp, _pane: PaneState, cmd: str, args: lis
         provider_q=parsed.get("wp"),
     )
 
+    deleted_keys: set[str] = set()
+
     async def _delete_one(acc: Any) -> bool:
         await app.backend.accounts.remove(acc.key)
+        deleted_keys.add(acc.key)
         return True
 
     async def _on_done(_deleted: int, _failed: list[str]) -> None:
-        deleted_keys = {a.key for a in targets}
         app.completion_cache.invalidate("all")
         await app._refresh_accounts_cache()
         remaining = await app.completion_cache.get_accounts(app.backend)
@@ -159,6 +165,8 @@ async def _h_account_verify(app: SiopeApp, _pane: PaneState, cmd: str, args: lis
         app.notify_toast("Usage: /account-verify <account>")
         return
     target_key = await resolve_account_key(app, parsed.positional[0], provider_q=parsed.get("wp"))
+    if getattr(app, "_last_resolve_ambiguous", False):
+        return
     try:
         res = await app.backend.accounts.verify(target_key)
     except Exception as exc:
@@ -186,6 +194,8 @@ async def _h_account_status(app: SiopeApp, pane: PaneState, cmd: str, args: list
         app.notify_toast("No active account selected.")
         return
     target_key = await resolve_account_key(app, raw_target, provider_q=parsed.get("wp"))
+    if getattr(app, "_last_resolve_ambiguous", False):
+        return
     info = await app.backend.accounts.get(target_key)
     app.completion_cache.invalidate("accounts")
     await app._refresh_accounts_cache()

@@ -153,8 +153,7 @@ async def _complete_account_name(ctx: ArgCtx) -> PickerModel | None:
             )
             for a in scoped
             if a.key.lower() not in already
-            and meta_map[a.key].short_suffix.lower() not in already
-            and (a.label or "").lower() not in already
+            and (meta_map[a.key].dup_global or (a.label or "").lower() not in already)
             and entity_matches_query(
                 ctx.q, entity_id=a.key, name=a.label or a.provider, account_key=a.key
             )
