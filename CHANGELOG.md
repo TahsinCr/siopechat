@@ -19,6 +19,7 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 
 ### Fixed
 
+- Upgrade `siopechat-backend` dependency to `>=2.0.5,<3` (bundling `webai-provider 3.3.3`), clamping ChatGPT list page requests to `limit=50` so `/sync` no longer fails with HTTP 422 and properly fetches all projects and project chats (including `project_only` workspaces). Assert `siopechat_backend.__version__ >= (2, 0, 5)` in `.github/workflows/release.yml`.
 - Fix `/sync` ignoring `-wp:<provider>` flags; parse `-wp:`, stop cleanly on ambiguous account labels, and sync matching enabled accounts when only `-wp:` is provided (`src/tui/commands/handlers/system.py`).
 - Fix `resolve_account_key` silently discarding ambiguous duplicate account labels; emit explicit ambiguity toasts suggesting exact account keys instead of `-a:` and abort cleanly in account and schedule handlers (`src/tui/commands/handlers/_shared.py`, `account.py`, `schedule.py`).
 - Fix `format_ambiguous_message` emitting duplicate `-a:<account>` hints when two matches have different names in the same account, and fall back to full ID in `_minimal_unique_suffixes` when distinct IDs share an identical leaf tail (`src/tui/commands/entities.py`).
