@@ -283,15 +283,8 @@ async def check_package_update(
         if not force and resolved_cache is not None
         else None
     )
-    if (
-        not force
-        and isinstance(entry, dict)
-        and isinstance(entry.get("checked_at"), (int, float))
-        and (now - float(entry["checked_at"])) < _CACHE_TTL_SECONDS
-        and entry.get("latest_version")
-    ):
-        latest = str(entry["latest_version"])
-        rel_url = entry.get("release_url")
+
+    def _build_info(latest: str, rel_url: str | None) -> UpdateInfo:
         avail = is_newer_version(latest, current_version)
         return UpdateInfo(
             package_name=package_name,
@@ -300,9 +293,19 @@ async def check_package_update(
             update_available=avail,
             install_method=install_method,
             upgrade_command=_upgrade_command(install_method, package_name) if avail else None,
-            release_url=str(rel_url) if rel_url else None,
+            release_url=rel_url,
             error=None,
         )
+
+    if (
+        not force
+        and isinstance(entry, dict)
+        and isinstance(entry.get("checked_at"), (int, float))
+        and (now - float(entry["checked_at"])) < _CACHE_TTL_SECONDS
+        and entry.get("latest_version")
+    ):
+        rel_url = entry.get("release_url")
+        return _build_info(str(entry["latest_version"]), str(rel_url) if rel_url else None)
 
     try:
         latest, rel_url = await asyncio.to_thread(_fetch_pypi_latest_sync, package_name)
@@ -330,14 +333,4 @@ async def check_package_update(
             },
         )
 
-    avail = is_newer_version(latest, current_version)
-    return UpdateInfo(
-        package_name=package_name,
-        current_version=current_version,
-        latest_version=latest,
-        update_available=avail,
-        install_method=install_method,
-        upgrade_command=_upgrade_command(install_method, package_name) if avail else None,
-        release_url=rel_url,
-        error=None,
-    )
+    return _build_info(latest, rel_url)

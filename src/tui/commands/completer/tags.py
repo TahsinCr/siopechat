@@ -6,7 +6,7 @@ import re
 from typing import TYPE_CHECKING
 
 from ...widgets.picker import PickerModel, PickerOption
-from ..entities import disambiguate_entities, format_entity_detail
+from ..entities import disambiguate_entities, filter_by_scope, format_entity_detail
 from ..flags import COMMAND_FLAGS, format_flag_value, parse_command_flags
 from ..registry import COMMAND_BY_NAME, match_commands, quote_backtick
 from ..tags import BUILTIN_ROOT_TAGS, active_at_query, format_tag_value
@@ -412,10 +412,13 @@ async def _complete_command_flags(ctx: ArgCtx) -> PickerModel | None:
                     )
         elif spec.name == "a":
             parsed_ctx = parse_command_flags(ctx.prefix_tokens, specs)
-            prov_filter = (parsed_ctx.get("wp") or "").strip().lower()
-            for acc in await ctx.app.completion_cache.get_accounts(ctx.app.backend):
-                if prov_filter and not acc.provider.lower().startswith(prov_filter):
-                    continue
+            accounts = await ctx.app.completion_cache.get_accounts(ctx.app.backend)
+            for acc in filter_by_scope(
+                accounts,
+                account_fn=lambda a: a.key,
+                provider_q=parsed_ctx.get("wp"),
+                fuzzy=True,
+            ):
                 if (
                     not val_low
                     or val_low in acc.key.lower()
@@ -435,8 +438,6 @@ async def _complete_command_flags(ctx: ArgCtx) -> PickerModel | None:
                         break
         elif spec.name == "p":
             parsed_ctx = parse_command_flags(ctx.prefix_tokens, specs)
-            prov_filter = (parsed_ctx.get("wp") or "").strip().lower()
-            acc_filter = (parsed_ctx.get("a") or "").strip().lower()
             projs = await ctx.app.completion_cache.get_all_projects(
                 ctx.app.backend, prefer_account=ctx.pane.account_key
             )
@@ -449,16 +450,14 @@ async def _complete_command_flags(ctx: ArgCtx) -> PickerModel | None:
                 name_fn=lambda p: p.name,
                 account_fn=lambda p: p.account_key,
             )
-            for p in projs:
-                ak_low = p.account_key.lower()
-                if prov_filter and not ak_low.split(":", 1)[0].startswith(prov_filter):
-                    continue
-                if (
-                    acc_filter
-                    and acc_filter not in ak_low
-                    and acc_filter not in acc_labels.get(p.account_key, "").lower()
-                ):
-                    continue
+            for p in filter_by_scope(
+                projs,
+                account_fn=lambda p: p.account_key,
+                account_labels=acc_labels,
+                provider_q=parsed_ctx.get("wp"),
+                account_q=parsed_ctx.get("a"),
+                fuzzy=True,
+            ):
                 meta = meta_map[p.id]
                 if val_low and val_low not in f"{p.name} {p.id} {meta.short_suffix}".lower():
                     continue

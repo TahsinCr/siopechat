@@ -677,12 +677,12 @@ async def eligible_models_for_pane(
     is_project_only = False
     proj_id = getattr(pane, "project_id", None)
     if proj_id and pane.account_key:
+        from ..entities import is_project_only as _is_project_only
+
         projects = await cache.get_projects(app.backend, pane.account_key, prefer_cache=True)
         proj = next((p for p in projects if p.id == proj_id), None)
         if proj is not None:
-            is_project_only = bool(getattr(proj, "project_only", False)) or (
-                getattr(proj, "memory_scope", None) in {"project_only", "project_v2"}
-            )
+            is_project_only = _is_project_only(proj)
 
     if prefer_cache and all(cache.get_models_cached(acc.key) is not None for acc in eligible_accs):
         results: Any = [cache.get_models_cached(acc.key) or () for acc in eligible_accs]

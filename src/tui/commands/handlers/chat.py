@@ -10,6 +10,7 @@ import orjson
 from ...state import EphemeralCard, PaneState
 from ..entities import (
     format_ambiguous_message,
+    is_project_only,
     resolve_entities,
     resolve_single_entity,
 )
@@ -172,7 +173,6 @@ async def _h_chat_open(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str
                 query_name,
                 ambiguous,
                 id_fn=lambda c: c.id,
-                name_fn=lambda c: c.title,
                 account_fn=lambda c: c.account_key,
             )
         )
@@ -298,10 +298,7 @@ async def _h_chat_move(app: SiopeApp, pane: PaneState, cmd: str, args: list[str]
         return
     updated = await app.backend.chats.move_to_project(pane.chat_id, proj.id)
     pane.apply_summary(updated, project_name=proj.name)
-    is_project_only = bool(getattr(proj, "project_only", False)) or (
-        getattr(proj, "memory_scope", None) in {"project_only", "project_v2"}
-    )
-    if is_project_only:
+    if is_project_only(proj):
         await ensure_compatible_model_for_pane(app, pane, project_only=True)
     await refresh_account_chats_cache(app, pane.account_key)
     app.notify_toast(f"Moved chat to {proj.name}.")

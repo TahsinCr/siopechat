@@ -11,6 +11,7 @@ from ..entities import (
     disambiguate_entities,
     format_ambiguous_message,
     format_entity_detail,
+    is_project_only,
     resolve_single_entity,
 )
 from ..flags import parse_flags_for_command
@@ -245,7 +246,6 @@ async def _h_project_chat_open(app: SiopeApp, pane: PaneState, cmd: str, args: l
                 chat_query,
                 ambiguous,
                 id_fn=lambda c: c.id,
-                name_fn=lambda c: c.title,
                 account_fn=lambda c: c.account_key,
             )
         )
@@ -295,10 +295,7 @@ async def _h_project_chat_new(app: SiopeApp, pane: PaneState, cmd: str, args: li
         project_id=proj.id,
         project_name=proj.name,
     )
-    is_project_only = bool(getattr(proj, "project_only", False)) or (
-        getattr(proj, "memory_scope", None) in {"project_only", "project_v2"}
-    )
-    if is_project_only:
+    if is_project_only(proj):
         await ensure_compatible_model_for_pane(app, pane, project_only=True)
     app.sync_ui()
 

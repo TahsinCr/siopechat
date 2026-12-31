@@ -146,6 +146,16 @@ def _format_schedules_card(app: SiopeApp, items: tuple[Any, ...], missed_default
     return "\n".join(lines)
 
 
+async def _load_schedules_card(app: SiopeApp, card_title: str) -> EphemeralCard:
+    items = await app.backend.schedules.list()
+    settings = await app.backend.settings.get()
+    return EphemeralCard(
+        title=card_title,
+        body=_format_schedules_card(app, items, settings.default_misfire_policy),
+        kind="help",
+    )
+
+
 async def _refresh_open_schedules_card(app: SiopeApp, pane: PaneState) -> None:
     card_title = app.lang.t("schedule_card_title")
     if (
@@ -155,15 +165,9 @@ async def _refresh_open_schedules_card(app: SiopeApp, pane: PaneState) -> None:
     ):
         return
     try:
-        items = await app.backend.schedules.list()
-        settings = await app.backend.settings.get()
+        pane.ephemeral_card = await _load_schedules_card(app, card_title)
     except Exception:
         return
-    pane.ephemeral_card = EphemeralCard(
-        title=card_title,
-        body=_format_schedules_card(app, items, settings.default_misfire_policy),
-        kind="help",
-    )
     app.sync_ui()
 
 
@@ -178,16 +182,10 @@ async def _h_schedule_list(app: SiopeApp, pane: PaneState, _cmd: str, _args: lis
         app.sync_ui()
         return
     try:
-        items = await app.backend.schedules.list()
-        settings = await app.backend.settings.get()
+        pane.ephemeral_card = await _load_schedules_card(app, card_title)
     except Exception as exc:
         app.notify_toast(app.lang.t("toast_schedule_error", error=str(exc)))
         return
-    pane.ephemeral_card = EphemeralCard(
-        title=card_title,
-        body=_format_schedules_card(app, items, settings.default_misfire_policy),
-        kind="help",
-    )
     app.sync_ui()
 
 

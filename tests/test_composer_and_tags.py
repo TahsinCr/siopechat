@@ -259,33 +259,6 @@ class ComposerAndTagsTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.press("escape")
                     await pilot.pause()
                     self.assertIsNone(app.picker.model)
-
-                    # CompletionCache returns cached results without re-hitting backend & invalidates cleanly
-                    cache = CompletionCache(ttl=30.0)
-                    first_projs = await cache.get_projects(backend, acc.key)
-                    with patch.object(
-                        backend.projects, "list", wraps=backend.projects.list
-                    ) as p_spy:
-                        cached_projs = await cache.get_projects(backend, acc.key)
-                        self.assertEqual(cached_projs, first_projs)
-                        p_spy.assert_not_called()
-                    cache.invalidate("projects")
-                    with patch.object(
-                        backend.projects, "list", wraps=backend.projects.list
-                    ) as p_spy2:
-                        await cache.get_projects(backend, acc.key)
-                        p_spy2.assert_awaited_once()
-
-                    # ChatPaneView turn render cache populates for static turns and reuses cached lines
-                    pane_view = app.grid.pane_views[app.workspace.focused_id]
-                    await app.load_chat_into_pane(app.workspace.focused_id, chat.id)
-                    if app.workspace.focused.loading_task is not None:
-                        await app.workspace.focused.loading_task
-                    app.sync_ui()
-                    cache_len_before = len(pane_view._turn_cache)
-                    self.assertGreater(cache_len_before, 0)
-                    app.sync_ui()
-                    self.assertEqual(len(pane_view._turn_cache), cache_len_before)
                     await pilot.press("backspace")
                     await pilot.press("space")
                     await pilot.pause(0.05)

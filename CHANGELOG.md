@@ -27,6 +27,11 @@ Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.
 - Fix `parse_multi_delete_queries` only skipping tokens that match registered flags in `COMMAND_FLAGS` so quoted names starting with `-` and unknown flags are no longer dropped (`src/tui/commands/handlers/_shared.py`).
 - Prevent `/account-delete` from resetting panes bound to accounts whose deletion failed, and avoid hiding multiple accounts sharing an ambiguous label in the `/account-delete` completer.
 - Preserve unclosed quoted flag values (e.g., `-a:"my work`) inside `split_arg_tail` so live flag value completion keeps working while typing spaces.
+
+### Changed
+
+- Deduplicate project/chat picker builders in `src/tui/commands/completer/chat_project.py`, scope filtering in `completer/tags.py`, `is_project_only` checks across completers/handlers, schedule card loading in `handlers/schedule.py`, and `UpdateInfo` construction in `updater.py`; drop unused `name_fn` from `format_ambiguous_message`.
+- Remove duplicated test blocks in `tests/test_commands_and_selection.py` and `tests/test_composer_and_tags.py` and consolidate stubs in `tests/test_universal_entity_resolution.py`.
 - Open the flag/value completion menu before argument completers only when typing bare `-`/`--` or a flag value prefix (`-a:`, `-wp:`, `-p:`, `-m:`, `-c:`), preserving live filtered picker results while typing flags before or after positional queries (e.g., `/chat-open Modelled -np`, `/chat-open Modelled -n`, `/chat-open -p:Remote`).
 - Fix `matches_account_filter(..., fuzzy=False)` allowing unintended substring matches in exact mode, and replace `matches_project_filter` in chat handlers with `resolve_entities` so `-p:` supports full IDs, exact names, short ID suffixes, and `-a:`/`-wp:` scoping consistently.
 - Ignore `-flag:...` tokens in `parse_multi_delete_queries` before enforcing strict quoting on multi-item deletes (`project-delete`, `chat-delete`, `account-delete`).

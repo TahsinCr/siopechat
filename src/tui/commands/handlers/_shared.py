@@ -117,7 +117,6 @@ async def resolve_account_key(app: SiopeApp, token: str, *, provider_q: str | No
                 token,
                 ambiguous,
                 id_fn=lambda a: a.key,
-                name_fn=lambda a: a.label or a.provider,
                 account_fn=lambda a: a.key,
                 allow_account_flag=False,
             )
@@ -165,7 +164,6 @@ async def resolve_project(
                 token,
                 ambiguous,
                 id_fn=lambda p: p.id,
-                name_fn=lambda p: p.name,
                 account_fn=lambda p: p.account_key,
             )
         )

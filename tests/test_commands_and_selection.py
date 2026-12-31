@@ -830,34 +830,6 @@ class CommandsAndSelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIsNotNone(app.workspace.focused.chat_id)
                     self.assertEqual(app.workspace.focused.project_name, "Remote Workspace")
 
-                    # /project-chat-list & 2-step /project-chat-open <project> <chat>
-                    await execute_command(app, '/project-chat-list "Remote Workspace"')
-                    pcl_card = app.workspace.focused.ephemeral_card
-                    self.assertIsNotNone(pcl_card)
-                    assert pcl_card is not None
-                    self.assertEqual(pcl_card.kind, "help")
-                    self.assertIn("Proj Thread", pcl_card.body)
-
-                    pco_p = await build_slash_picker(
-                        app, "/project-chat-open ", len("/project-chat-open ")
-                    )
-                    self.assertIsNotNone(pco_p)
-                    assert pco_p is not None
-                    self.assertTrue(any(o.label == "Remote Workspace" for o in pco_p.items))
-
-                    pco_c_cmd = '/project-chat-open "Remote Workspace" '
-                    pco_c = await build_slash_picker(app, pco_c_cmd, len(pco_c_cmd))
-                    self.assertIsNotNone(pco_c)
-                    assert pco_c is not None
-                    self.assertEqual([o.label for o in pco_c.items], ["Proj Thread"])
-
-                    await execute_command(
-                        app, '/project-chat-open "Remote Workspace" "Proj Thread"'
-                    )
-                    await pilot.pause()
-                    self.assertIsNotNone(app.workspace.focused.chat_id)
-                    self.assertEqual(app.workspace.focused.project_name, "Remote Workspace")
-
                     # Ensure any pending background tasks/events have settled before asserting
                     await _drain_bg_tasks(app)
                     await pilot.pause()

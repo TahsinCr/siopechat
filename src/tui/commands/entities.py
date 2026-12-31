@@ -13,6 +13,13 @@ _MIN_SHORT_ID_LEN = 6
 _MIN_SUFFIX_QUERY_LEN = 4
 
 
+def is_project_only(proj: Any) -> bool:
+    """Return True when a project is scoped to isolated (project-only) memory."""
+    return bool(getattr(proj, "project_only", False)) or (
+        getattr(proj, "memory_scope", None) in {"project_only", "project_v2"}
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class EntityMeta:
     """Minimal disambiguation metadata computed for a single entity inside a listing."""
@@ -271,12 +278,10 @@ def format_ambiguous_message(
     matches: Sequence[Any],
     *,
     id_fn: Callable[[Any], str],
-    name_fn: Callable[[Any], str],
     account_fn: Callable[[Any], str] | None = None,
     allow_account_flag: bool = True,
 ) -> str:
     """Build a concise disambiguation toast listing accounts or short ID suffixes."""
-    del name_fn
     acc_counts: dict[str, int] = {}
     if account_fn is not None:
         for item in matches:
