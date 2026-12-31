@@ -208,7 +208,7 @@ jobs:
 
           db = find_daemon_binary()
           assert pathlib.Path(db).is_file(), f"missing daemon: {db}"
-          assert tuple(int(x) for x in siopechat_backend.__version__.split(".")[:3]) >= (2, 0, 5), siopechat_backend.__version__
+          assert tuple(int(x) for x in siopechat_backend.__version__.split(".")[:3]) >= (2, 0, 6), siopechat_backend.__version__
           assert get_lexer_by_name("python").name == "Python"
           assert tui.mascot.load_mascot_asset().frame_count > 0
           assert "msiexec.exe" in tui.updater._load_msi_apply_script()
@@ -278,7 +278,7 @@ jobs:
 
           db = find_daemon_binary()
           assert pathlib.Path(db).is_file(), f"missing daemon: {db}"
-          assert tuple(int(x) for x in siopechat_backend.__version__.split(".")[:3]) >= (2, 0, 5), siopechat_backend.__version__
+          assert tuple(int(x) for x in siopechat_backend.__version__.split(".")[:3]) >= (2, 0, 6), siopechat_backend.__version__
 
           async def _probe():
               tmp = tempfile.mkdtemp(prefix="sc-msi-")

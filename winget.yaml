@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.singleton.1.28.0.schema.json
 # Winget manifest template (submit via `wingetcreate new` or `wingetcreate update` to microsoft/winget-pkgs)
 PackageIdentifier: TahsinCr.SiopeChat
-PackageVersion: 2.6.6
+PackageVersion: 2.6.7
 PackageLocale: en-US
 Publisher: TahsinCr
 PublisherUrl: https://github.com/TahsinCr
@@ -22,13 +22,13 @@ Tags:
   - grok
   - terminal
   - tui
-ReleaseNotesUrl: https://github.com/TahsinCr/siopechat/releases/tag/v2.6.6
+ReleaseNotesUrl: https://github.com/TahsinCr/siopechat/releases/tag/v2.6.7
 Installers:
   - Architecture: x64
     InstallerType: msi
     Scope: user
     UpgradeBehavior: install
-    InstallerUrl: https://github.com/TahsinCr/siopechat/releases/download/v2.6.6/siopechat-2.6.6-win-x64.msi
+    InstallerUrl: https://github.com/TahsinCr/siopechat/releases/download/v2.6.7/siopechat-2.6.7-win-x64.msi
     InstallerSha256: 5632F8A348F0A034EA8B0AF3637D6AC2D84D3724002CA46ADC306654F04EDB87
     Commands:
       - siopechat

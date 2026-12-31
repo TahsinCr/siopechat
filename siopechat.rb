@@ -1,7 +1,7 @@
 class Siopechat < Formula
   desc "Split-pane terminal workspace for ChatGPT, Gemini, Claude, and Grok"
   homepage "https://github.com/TahsinCr/siopechat"
-  url "https://files.pythonhosted.org/packages/source/s/siopechat/siopechat-2.6.6.tar.gz"
+  url "https://files.pythonhosted.org/packages/source/s/siopechat/siopechat-2.6.7.tar.gz"
   sha256 "2705bdceefdf84f426adad63b66f4e8c835e736340183b6c755999010e10df52"
   license "GPL-3.0-only"
 

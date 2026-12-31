@@ -1,6 +1,6 @@
 # Maintainer: TahsinCr <Tahsincr@outlook.com>
 pkgname=siopechat
-pkgver=2.6.6
+pkgver=2.6.7
 pkgrel=1
 pkgdesc="Split-pane terminal workspace for ChatGPT, Gemini, Claude, and Grok"
 arch=('x86_64' 'aarch64')

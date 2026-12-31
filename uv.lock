@@ -931,7 +931,7 @@ dev = [
 requires-dist = [
     { name = "flowcoord", specifier = ">=1.0.0,<2" },
     { name = "orjson", specifier = ">=3.10,<4" },
-    { name = "siopechat-backend", specifier = ">=2.0.5,<3" },
+    { name = "siopechat-backend", specifier = ">=2.0.6,<3" },
     { name = "sounddevice", specifier = ">=0.5,<1" },
     { name = "textual", specifier = ">=3,<9" },
 ]
@@ -945,15 +945,15 @@ dev = [
 
 [[package]]
 name = "siopechat-backend"
-version = "2.0.5"
+version = "2.0.6"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/7f/ea/edc929b4a4700d455fc89a9d0c19ddf788cf030a385f032e0a931a02bbef/siopechat_backend-2.0.5.tar.gz", hash = "sha256:50d7078c80a3a3e9971787af8d1d00244cc5f47ac8bb693b544b6e502cdeeeb3", size = 222268, upload-time = "2026-12-31T00:29:36.132Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/39/de/95c533fbfcb467143bdb02168f9d2e2fb6c37b5aaeb18ae6928f9ce784d0/siopechat_backend-2.0.6.tar.gz", hash = "sha256:eeb2755d8f44fec7542c6284d21c53264e627c16c22d13c0d133761030d4353d", size = 222482, upload-time = "2026-12-31T18:43:06.701Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/df/9a/521107d06630967736a803655e2f4f73f5a90d9adb76ff637f898a15c6d6/siopechat_backend-2.0.5-py3-none-macosx_15_0_arm64.whl", hash = "sha256:36ef6ed55e8cd20ed7db17bea645d793e7fe1f03b7818e93807dca9f662aeeec", size = 6043362, upload-time = "2026-12-31T00:29:26.847Z" },
-    { url = "https://files.pythonhosted.org/packages/be/d0/dc23d3afddcb5394649d0fcf6faacebce08c2b9e8a2917784ba48f72e0f2/siopechat_backend-2.0.5-py3-none-macosx_15_0_x86_64.whl", hash = "sha256:5f0a06f95b2cc9036e87900674e6d2ae378fc4dbb494fd0b2cddbccf13347a56", size = 5908017, upload-time = "2026-12-31T00:29:29.165Z" },
-    { url = "https://files.pythonhosted.org/packages/bb/2c/91cee73379411df51548222d37bbf61098b9ea00cf4de04f489e3f5d5054/siopechat_backend-2.0.5-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:44034681d3a8ffcd720b4c88c8f5daafc7ae3b6241184cedbb61c6a17b4e20a3", size = 8937326, upload-time = "2026-12-31T00:29:30.726Z" },
-    { url = "https://files.pythonhosted.org/packages/91/c8/8f60656dfff4c226e5445665811711e27326ddaf36aaf6826b088432013b/siopechat_backend-2.0.5-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:77ebbbcf057f4e0e95cd647604986e073c02ed25daaa368b9316bdff3df0f0c8", size = 9444684, upload-time = "2026-12-31T00:29:32.569Z" },
-    { url = "https://files.pythonhosted.org/packages/b9/d3/aefecf37c5dbb677ee97ff8e057a33e1b31e12ce276ba3ba912dd4c35405/siopechat_backend-2.0.5-py3-none-win_amd64.whl", hash = "sha256:4f1bc7e8a998e455ac572884776d959ac1991019957907ccef9005ae13848d0f", size = 6730322, upload-time = "2026-12-31T00:29:34.656Z" },
+    { url = "https://files.pythonhosted.org/packages/83/3b/505509b2a38ce66d502c81416fd789a1acf1c1be8abc15c42529354cd065/siopechat_backend-2.0.6-py3-none-macosx_15_0_arm64.whl", hash = "sha256:3d44e9f9547103dc853507803e51efd242f76339ae646a236101063c0831a826", size = 6045520, upload-time = "2026-12-31T18:42:56.772Z" },
+    { url = "https://files.pythonhosted.org/packages/44/5d/09f5801c8a758a4e1382722340b3b13dbfce3a122e474f070c0a262a7f40/siopechat_backend-2.0.6-py3-none-macosx_15_0_x86_64.whl", hash = "sha256:b47eec4c4310622ecafbc81a7c2e620d68c7954a6ced346be96f8f8e97d9fcca", size = 5911852, upload-time = "2026-12-31T18:42:58.534Z" },
+    { url = "https://files.pythonhosted.org/packages/30/56/2db159581d9f422097741cb6e979d5c857a841606b4f0edffe0375d7901b/siopechat_backend-2.0.6-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:f081ed81903d80f49067f920d5fc10b7e3af5af2465f8343435ae91028eb466f", size = 8939509, upload-time = "2026-12-31T18:43:00.594Z" },
+    { url = "https://files.pythonhosted.org/packages/11/88/137ba71ad09927326606889815702f1f1f4dd43952db206cbf84118863b9/siopechat_backend-2.0.6-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:06f8723a6c5679abc4fa1eab9eb25b978c9b1afa8cc8366a2b5adec06514ff88", size = 9448208, upload-time = "2026-12-31T18:43:02.709Z" },
+    { url = "https://files.pythonhosted.org/packages/49/54/df22f264ace44573576cf07ceec44fa437a138a3502ef509ff6e20bc4fc4/siopechat_backend-2.0.6-py3-none-win_amd64.whl", hash = "sha256:228058b86abb566bddd5058a2c35026d987712ea812410a13ea4b5a7c7cc464b", size = 6733666, upload-time = "2026-12-31T18:43:04.877Z" },
 ]
 
 [[package]]
