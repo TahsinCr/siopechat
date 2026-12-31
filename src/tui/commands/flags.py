@@ -6,7 +6,15 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 
-from .registry import quote_backtick
+from .registry import quote_double
+
+
+def format_flag_value(value: str) -> str:
+    """Format a `-flag:<value>` value, double-quoting only when whitespace or quotes occur."""
+    cleaned = value.strip()
+    if any(ch.isspace() for ch in cleaned) or any(ch in cleaned for ch in ('"', "'", "`")):
+        return quote_double(cleaned)
+    return cleaned
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,37 +79,54 @@ FLAG_NOTIFY = FlagSpec(
     choices=("on", "off"),
 )
 
+SCOPE_FLAGS: tuple[FlagSpec, ...] = (FLAG_WEB_PROVIDER, FLAG_ACCOUNT)
+CHAT_FILTER_FLAGS: tuple[FlagSpec, ...] = (
+    FLAG_NO_PROJECT,
+    FLAG_PROJECT,
+    FLAG_WEB_PROVIDER,
+    FLAG_ACCOUNT,
+)
+ACCOUNT_FILTER_FLAGS: tuple[FlagSpec, ...] = (FLAG_WEB_PROVIDER,)
+_SCHEDULE_FLAGS: tuple[FlagSpec, ...] = (
+    FLAG_TYPE,
+    FLAG_WHEN,
+    FLAG_PROMPT,
+    FLAG_ACCOUNT,
+    FLAG_MODEL,
+    FLAG_EFFORT,
+    FLAG_CHAT,
+    FLAG_NEW_CHAT,
+    FLAG_TEMP_CHAT,
+    FLAG_MISSED,
+    FLAG_NOTIFY,
+)
+
 COMMAND_FLAGS: dict[str, tuple[FlagSpec, ...]] = {
-    "chat-open": (FLAG_NO_PROJECT, FLAG_PROJECT, FLAG_WEB_PROVIDER, FLAG_ACCOUNT),
-    "project-chat-open": (FLAG_WEB_PROVIDER, FLAG_ACCOUNT),
+    "chat-open": CHAT_FILTER_FLAGS,
+    "chat-delete": CHAT_FILTER_FLAGS,
+    "chat-move": SCOPE_FLAGS,
+    "project-info": SCOPE_FLAGS,
+    "project-details": SCOPE_FLAGS,
+    "project-chat-list": SCOPE_FLAGS,
+    "project-chat-open": SCOPE_FLAGS,
+    "project-chat-new": SCOPE_FLAGS,
+    "project-rename": SCOPE_FLAGS,
+    "project-delete": SCOPE_FLAGS,
+    "project-instructions": SCOPE_FLAGS,
+    "project-files": SCOPE_FLAGS,
+    "project-attach": SCOPE_FLAGS,
+    "project-detach": SCOPE_FLAGS,
+    "account-update": ACCOUNT_FILTER_FLAGS,
+    "account-disable": ACCOUNT_FILTER_FLAGS,
+    "account-enable": ACCOUNT_FILTER_FLAGS,
+    "account-delete": ACCOUNT_FILTER_FLAGS,
+    "account-verify": ACCOUNT_FILTER_FLAGS,
+    "account-status": ACCOUNT_FILTER_FLAGS,
+    "sync": ACCOUNT_FILTER_FLAGS,
     "voice": (FLAG_LANG,),
     "voice-file": (FLAG_LANG,),
-    "schedule-add": (
-        FLAG_TYPE,
-        FLAG_WHEN,
-        FLAG_PROMPT,
-        FLAG_ACCOUNT,
-        FLAG_MODEL,
-        FLAG_EFFORT,
-        FLAG_CHAT,
-        FLAG_NEW_CHAT,
-        FLAG_TEMP_CHAT,
-        FLAG_MISSED,
-        FLAG_NOTIFY,
-    ),
-    "schedule-edit": (
-        FLAG_TYPE,
-        FLAG_WHEN,
-        FLAG_PROMPT,
-        FLAG_ACCOUNT,
-        FLAG_MODEL,
-        FLAG_EFFORT,
-        FLAG_CHAT,
-        FLAG_NEW_CHAT,
-        FLAG_TEMP_CHAT,
-        FLAG_MISSED,
-        FLAG_NOTIFY,
-    ),
+    "schedule-add": _SCHEDULE_FLAGS,
+    "schedule-edit": _SCHEDULE_FLAGS,
 }
 
 
@@ -127,8 +152,7 @@ class ParsedFlags:
             if spec.takes_value:
                 val = self.values.get(spec.name)
                 if val:
-                    formatted = quote_backtick(val) if " " in val else val
-                    parts.append(f"-{spec.name}:{formatted}")
+                    parts.append(f"-{spec.name}:{format_flag_value(val)}")
             elif spec.name in self.bools:
                 parts.append(f"-{spec.name}")
         return f"{' '.join(parts)} " if parts else ""
@@ -256,19 +280,4 @@ def matches_account_filter(
     lbl_low = (account_label or "").lower()
     if fuzzy:
         return q in key_low or q in lbl_low
-    return key_low == q or lbl_low == q or key_low.endswith(f":{q}") or q in key_low
-
-
-def matches_project_filter(
-    project_id: str | None, project_name: str, query: str | None, *, fuzzy: bool = True
-) -> bool:
-    if not query:
-        return True
-    if not project_id:
-        return False
-    q = query.strip().lower()
-    pid_low = project_id.lower()
-    pname_low = project_name.lower()
-    if fuzzy:
-        return q in pname_low or q in pid_low
-    return pname_low == q or pid_low == q or q in pname_low
+    return key_low == q or lbl_low == q or key_low.endswith(f":{q}")

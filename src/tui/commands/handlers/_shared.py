@@ -10,6 +10,11 @@ from typing import TYPE_CHECKING, Any
 from ...state import PaneState
 from ...widgets.picker import PickerModel, PickerOption
 from ..completer import resolve_model_effort, sort_models_latest_first
+from ..entities import (
+    format_ambiguous_message,
+    resolve_entities,
+    resolve_single_entity,
+)
 
 if TYPE_CHECKING:
     from ...app import SiopeApp
@@ -95,18 +100,29 @@ async def bind_pane_to_account(app: SiopeApp, pane: PaneState, info: Any) -> Non
             pane.effort = models[0].default_effort
 
 
-async def resolve_account_key(app: SiopeApp, token: str) -> str:
+async def resolve_account_key(app: SiopeApp, token: str, *, provider_q: str | None = None) -> str:
     accounts = await app.completion_cache.get_accounts(app.backend)
-    for a in accounts:
-        if a.key == token or a.label.lower() == token.lower():
-            return a.key
-    return token
+    match, _ = resolve_single_entity(
+        accounts,
+        token,
+        id_fn=lambda a: a.key,
+        name_fn=lambda a: a.label or a.provider,
+        account_fn=lambda a: a.key,
+        provider_q=provider_q,
+    )
+    return match.key if match is not None else token
 
 
 async def resolve_project(
-    app: SiopeApp, account_key: str | None, token: str, *, all_accounts: bool = False
+    app: SiopeApp,
+    account_key: str | None,
+    token: str,
+    *,
+    all_accounts: bool = False,
+    provider_q: str | None = None,
+    account_q: str | None = None,
 ) -> Any | None:
-    if all_accounts:
+    if all_accounts or provider_q or account_q:
         projects = await app.completion_cache.get_all_projects(
             app.backend, prefer_account=account_key
         )
@@ -114,23 +130,88 @@ async def resolve_project(
         projects = await app.completion_cache.get_projects(app.backend, account_key)
     else:
         return None
-    for p in projects:
-        if p.id == token or p.name.lower() == token.lower():
-            return p
-    return None
+    acc_labels: dict[str, str] | None = None
+    if account_q:
+        accounts = await app.completion_cache.get_accounts(app.backend, prefer_cache=True)
+        acc_labels = {a.key: (a.label or a.provider) for a in accounts}
+    match, ambiguous = resolve_single_entity(
+        projects,
+        token,
+        id_fn=lambda p: p.id,
+        name_fn=lambda p: p.name,
+        account_fn=lambda p: p.account_key,
+        account_labels=acc_labels,
+        provider_q=provider_q,
+        account_q=account_q,
+    )
+    if ambiguous:
+        app.notify_toast(
+            format_ambiguous_message(
+                token,
+                ambiguous,
+                id_fn=lambda p: p.id,
+                name_fn=lambda p: p.name,
+                account_fn=lambda p: p.account_key,
+            )
+        )
+        app._last_resolve_ambiguous = True
+        return None
+    app._last_resolve_ambiguous = False
+    return match
 
 
 def parse_multi_delete_queries(app: SiopeApp, cmd_name: str, args: list[str]) -> list[str] | None:
-    """Validate strict quoting when 2+ arguments are passed to a multi-delete command."""
+    """Validate strict quoting when 2+ positional arguments are passed (ignoring `-flag:...`)."""
     if not args:
         return []
     pairs = getattr(app, "_current_cmd_tokens_quoted", None)
     if pairs is None or len(pairs) != len(args):
         pairs = [(a, True) for a in args]
-    if len(pairs) >= 2 and any(not quoted for _, quoted in pairs):
+    pos_pairs = [(v, q) for v, q in pairs if not v.startswith("-")]
+    if len(pos_pairs) >= 2 and any(not quoted for _, quoted in pos_pairs):
         app.notify_toast(app.lang.t("toast_delete_requires_quotes", cmd=cmd_name))
         return None
-    return [v.strip() for v, _ in pairs if v.strip()]
+    return [v.strip() for v, _ in pos_pairs if v.strip()]
+
+
+def collect_delete_targets(
+    items: list[Any],
+    queries: list[str],
+    *,
+    id_fn: Callable[[Any], str],
+    name_fn: Callable[[Any], str],
+    account_fn: Callable[[Any], str] | None = None,
+    account_labels: dict[str, str] | None = None,
+    provider_q: str | None = None,
+    account_q: str | None = None,
+) -> tuple[list[Any], list[str], bool]:
+    """Collect deduplicated delete targets across queries using universal resolution."""
+    seen_ids: set[str] = set()
+    targets: list[Any] = []
+    not_found: list[str] = []
+    ambiguous = False
+    for q in queries:
+        matches = resolve_entities(
+            items,
+            q,
+            id_fn=id_fn,
+            name_fn=name_fn,
+            account_fn=account_fn,
+            account_labels=account_labels,
+            provider_q=provider_q,
+            account_q=account_q,
+        )
+        if not matches:
+            not_found.append(q)
+            continue
+        if len(matches) > 1:
+            ambiguous = True
+        for item in matches:
+            eid = id_fn(item)
+            if eid not in seen_ids:
+                seen_ids.add(eid)
+                targets.append(item)
+    return targets, not_found, ambiguous
 
 
 async def confirm_and_run_deletes(

@@ -7,12 +7,15 @@ from typing import TYPE_CHECKING, Any
 
 from ...state import EphemeralCard, PaneState
 from ...widgets.picker import PickerModel, PickerOption
-from ..flags import (
-    matches_account_filter,
-    matches_provider_filter,
-    parse_flags_for_command,
+from ..entities import (
+    disambiguate_entities,
+    format_ambiguous_message,
+    format_entity_detail,
+    resolve_single_entity,
 )
+from ..flags import parse_flags_for_command
 from ._shared import (
+    collect_delete_targets,
     confirm_and_run_deletes,
     ensure_compatible_model_for_pane,
     parse_multi_delete_queries,
@@ -107,6 +110,33 @@ async def _show_project_details_card(app: SiopeApp, pane: PaneState, proj: Any) 
     app.sync_ui()
 
 
+async def _resolve_project_with_flags(
+    app: SiopeApp,
+    pane: PaneState,
+    cmd_name: str,
+    args: list[str],
+    *,
+    all_accounts: bool = False,
+    join_positional: bool = False,
+) -> tuple[Any | None, list[str]]:
+    parsed = parse_flags_for_command(cmd_name, args)
+    terms = parsed.positional
+    if not terms:
+        return None, []
+    token = " ".join(terms) if join_positional else terms[0]
+    proj = await resolve_project(
+        app,
+        pane.account_key,
+        token,
+        all_accounts=all_accounts,
+        provider_q=parsed.get("wp"),
+        account_q=parsed.get("a"),
+    )
+    if proj is None and not getattr(app, "_last_resolve_ambiguous", False):
+        app.notify_toast(f"Project not found: {token}")
+    return proj, terms
+
+
 async def _open_project_details_picker(app: SiopeApp, pane: PaneState) -> None:
     projects = await app.completion_cache.get_all_projects(
         app.backend, prefer_account=pane.account_key
@@ -114,12 +144,25 @@ async def _open_project_details_picker(app: SiopeApp, pane: PaneState) -> None:
     if not projects:
         app.notify_toast(app.lang.t("project_none_available"))
         return
+    accounts = await app.completion_cache.get_accounts(app.backend, prefer_cache=True)
+    acc_labels = {a.key: (a.label or a.provider) for a in accounts}
     multi_acc = len({p.account_key for p in projects}) > 1
+    meta_map = disambiguate_entities(
+        projects,
+        id_fn=lambda p: p.id,
+        name_fn=lambda p: p.name,
+        account_fn=lambda p: p.account_key,
+    )
     items = [
         PickerOption(
             id=p.id,
             label=p.name,
-            detail=f"{p.account_key} · {p.id}" if multi_acc else p.id,
+            detail=format_entity_detail(
+                p.account_key,
+                acc_labels.get(p.account_key, p.account_key),
+                meta_map[p.id],
+                multi_acc=multi_acc,
+            ),
             payload=p,
         )
         for p in projects
@@ -134,7 +177,7 @@ async def _open_project_details_picker(app: SiopeApp, pane: PaneState) -> None:
     )
 
 
-async def _h_project_info(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
+async def _h_project_info(app: SiopeApp, pane: PaneState, cmd: str, args: list[str]) -> None:
     if not args:
         if pane.project_id:
             proj = await resolve_project(app, pane.account_key, pane.project_id, all_accounts=True)
@@ -143,22 +186,22 @@ async def _h_project_info(app: SiopeApp, pane: PaneState, _cmd: str, args: list[
                 return
         await _open_project_details_picker(app, pane)
         return
-    target = " ".join(args)
-    proj = await resolve_project(app, pane.account_key, target, all_accounts=True)
+    proj, _ = await _resolve_project_with_flags(
+        app, pane, cmd, args, all_accounts=True, join_positional=True
+    )
     if proj is None:
-        app.notify_toast(f"Project not found: {target}")
         return
     await _show_project_details_card(app, pane, proj)
 
 
-async def _h_project_chat_list(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    if not args:
+async def _h_project_chat_list(app: SiopeApp, pane: PaneState, cmd: str, args: list[str]) -> None:
+    proj, terms = await _resolve_project_with_flags(
+        app, pane, cmd, args, all_accounts=True, join_positional=True
+    )
+    if not terms:
         app.notify_toast("Usage: /project-chat-list <project>")
         return
-    target = " ".join(args)
-    proj = await resolve_project(app, pane.account_key, target, all_accounts=True)
     if proj is None:
-        app.notify_toast(f"Project not found: {target}")
         return
     proj_chats = await app.completion_cache.get_project_chats(
         app.backend, proj.account_key, proj.id
@@ -175,66 +218,49 @@ async def _h_project_chat_list(app: SiopeApp, pane: PaneState, _cmd: str, args: 
     app.sync_ui()
 
 
-async def _h_project_chat_open(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    parsed = parse_flags_for_command("project-chat-open", args)
-    provider_q = parsed.get("wp")
-    account_q = parsed.get("a")
-    terms = parsed.positional
+async def _h_project_chat_open(app: SiopeApp, pane: PaneState, cmd: str, args: list[str]) -> None:
+    proj, terms = await _resolve_project_with_flags(app, pane, cmd, args, all_accounts=True)
     if len(terms) < 2:
         app.notify_toast(
             "Usage: /project-chat-open [-wp:<provider>] [-a:<account>] <project> <chat>"
         )
         return
-    if provider_q or account_q:
-        all_projs = await app.completion_cache.get_all_projects(
-            app.backend, prefer_account=pane.account_key
-        )
-        acc_labels: dict[str, str] = {}
-        if account_q:
-            accounts = await app.completion_cache.get_accounts(app.backend, prefer_cache=True)
-            acc_labels = {a.key: (a.label or a.provider) for a in accounts}
-        proj_tok = terms[0]
-        proj = next(
-            (
-                p
-                for p in all_projs
-                if matches_provider_filter(p.account_key, provider_q, fuzzy=False)
-                and matches_account_filter(
-                    p.account_key,
-                    acc_labels.get(p.account_key, p.account_key),
-                    account_q,
-                    fuzzy=False,
-                )
-                and (p.id == proj_tok or p.name.lower() == proj_tok.lower())
-            ),
-            None,
-        )
-    else:
-        proj = await resolve_project(app, pane.account_key, terms[0], all_accounts=True)
     if proj is None:
-        app.notify_toast(f"Project not found: {terms[0]}")
         return
     chat_query = " ".join(terms[1:])
     proj_chats = await app.completion_cache.get_project_chats(
         app.backend, proj.account_key, proj.id
     )
-    match = next(
-        (c for c in proj_chats if c.id == chat_query or c.title.lower() == chat_query.lower()),
-        None,
+    match, ambiguous = resolve_single_entity(
+        proj_chats,
+        chat_query,
+        id_fn=lambda c: c.id,
+        name_fn=lambda c: c.title,
+        account_fn=lambda c: c.account_key,
     )
+    if ambiguous:
+        app.notify_toast(
+            format_ambiguous_message(
+                chat_query,
+                ambiguous,
+                id_fn=lambda c: c.id,
+                name_fn=lambda c: c.title,
+                account_fn=lambda c: c.account_key,
+            )
+        )
+        return
     if match is None:
         app.notify_toast(f"Chat not found in {proj.name}: {chat_query}")
         return
     await app.load_chat_into_pane(pane.pane_id, match.id)
 
 
-async def _h_project_chat_new(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    if not args:
+async def _h_project_chat_new(app: SiopeApp, pane: PaneState, cmd: str, args: list[str]) -> None:
+    proj, terms = await _resolve_project_with_flags(app, pane, cmd, args, all_accounts=True)
+    if not terms:
         app.notify_toast("Usage: /project-chat-new <project> [title]")
         return
-    proj = await resolve_project(app, pane.account_key, args[0], all_accounts=True)
     if proj is None:
-        app.notify_toast(f"Project not found: {args[0]}")
         return
     old_chat_id = pane.chat_id
     pane.cancel_background_tasks()
@@ -264,7 +290,7 @@ async def _h_project_chat_new(app: SiopeApp, pane: PaneState, _cmd: str, args: l
         model=new_model,
         effort=new_effort,
         temporary=False,
-        chat_title=" ".join(args[1:]) if len(args) > 1 else "",
+        chat_title=" ".join(terms[1:]) if len(terms) > 1 else "",
         project_id=proj.id,
         project_name=proj.name,
     )
@@ -285,19 +311,28 @@ async def _h_project_create(app: SiopeApp, pane: PaneState, _cmd: str, args: lis
     app.notify_toast(f"Created project {proj.name}.")
 
 
-async def _h_project_rename(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    if not pane.account_key or len(args) < 2:
+async def _h_project_rename(app: SiopeApp, pane: PaneState, cmd: str, args: list[str]) -> None:
+    parsed = parse_flags_for_command(cmd, args)
+    terms = parsed.positional
+    if len(terms) < 2 or not (pane.account_key or parsed.get("a") or parsed.get("wp")):
         app.notify_toast("Usage: /project-rename <project> <new_name>")
         return
-    proj = await resolve_project(app, pane.account_key, args[0])
+    proj = await resolve_project(
+        app,
+        pane.account_key,
+        terms[0],
+        provider_q=parsed.get("wp"),
+        account_q=parsed.get("a"),
+    )
     if proj is None:
-        app.notify_toast(f"Project not found: {args[0]}")
+        if not getattr(app, "_last_resolve_ambiguous", False):
+            app.notify_toast(f"Project not found: {terms[0]}")
         return
-    updated = await app.backend.projects.rename(proj.id, " ".join(args[1:]))
+    updated = await app.backend.projects.rename(proj.id, " ".join(terms[1:]))
     for p_state in app.workspace.panes.values():
         if p_state.project_id == proj.id:
             p_state.project_name = updated.name
-    await refresh_account_projects_cache(app, pane.account_key)
+    await refresh_account_projects_cache(app, proj.account_key)
     app.notify_toast(f"Renamed project to {updated.name}.")
     app.sync_ui()
 
@@ -306,28 +341,27 @@ async def _h_project_delete(app: SiopeApp, pane: PaneState, cmd: str, args: list
     if not args:
         app.notify_toast('Usage: /project-delete "<project>" ["<project2>" ...]')
         return
+    parsed = parse_flags_for_command(cmd, args)
     queries = parse_multi_delete_queries(app, cmd, args)
     if not queries:
         return
     projects = await app.completion_cache.get_all_projects(
         app.backend, prefer_account=pane.account_key
     )
-    seen_ids: set[str] = set()
-    targets: list[Any] = []
-    not_found: list[str] = []
-    ambiguous = False
-    for q in queries:
-        exact = [p for p in projects if p.id == q]
-        matches = exact or [p for p in projects if (p.name or "").lower() == q.lower()]
-        if not matches:
-            not_found.append(q)
-            continue
-        if len(matches) > 1:
-            ambiguous = True
-        for proj in matches:
-            if proj.id not in seen_ids:
-                seen_ids.add(proj.id)
-                targets.append(proj)
+    acc_labels: dict[str, str] | None = None
+    if parsed.get("a"):
+        accounts = await app.completion_cache.get_accounts(app.backend, prefer_cache=True)
+        acc_labels = {a.key: (a.label or a.provider) for a in accounts}
+    targets, not_found, ambiguous = collect_delete_targets(
+        list(projects),
+        queries,
+        id_fn=lambda p: p.id,
+        name_fn=lambda p: p.name,
+        account_fn=lambda p: p.account_key,
+        account_labels=acc_labels,
+        provider_q=parsed.get("wp"),
+        account_q=parsed.get("a"),
+    )
 
     affected_accounts: set[str] = set()
 
@@ -359,27 +393,31 @@ async def _h_project_delete(app: SiopeApp, pane: PaneState, cmd: str, args: list
 
 
 async def _h_project_instructions(
-    app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]
+    app: SiopeApp, pane: PaneState, cmd: str, args: list[str]
 ) -> None:
-    if not pane.account_key or len(args) < 2:
+    parsed = parse_flags_for_command(cmd, args)
+    terms = parsed.positional
+    if len(terms) < 2 or not (pane.account_key or parsed.get("a") or parsed.get("wp")):
         app.notify_toast("Usage: /project-instructions <project> <text>")
         return
-    proj = await resolve_project(app, pane.account_key, args[0])
+    proj = await resolve_project(
+        app, pane.account_key, terms[0], provider_q=parsed.get("wp"), account_q=parsed.get("a")
+    )
     if proj is None:
-        app.notify_toast(f"Project not found: {args[0]}")
+        if not getattr(app, "_last_resolve_ambiguous", False):
+            app.notify_toast(f"Project not found: {terms[0]}")
         return
-    await app.backend.projects.set_instructions(proj.id, " ".join(args[1:]))
-    await refresh_account_projects_cache(app, pane.account_key)
+    await app.backend.projects.set_instructions(proj.id, " ".join(terms[1:]))
+    await refresh_account_projects_cache(app, proj.account_key)
     app.notify_toast(f"Updated instructions for {proj.name}.")
 
 
-async def _h_project_files(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    if not pane.account_key or not args:
+async def _h_project_files(app: SiopeApp, pane: PaneState, cmd: str, args: list[str]) -> None:
+    proj, terms = await _resolve_project_with_flags(app, pane, cmd, args, join_positional=True)
+    if not terms:
         app.notify_toast("Usage: /project-files <project>")
         return
-    proj = await resolve_project(app, pane.account_key, " ".join(args))
     if proj is None:
-        app.notify_toast(f"Project not found: {' '.join(args)}")
         return
     atts = await app.backend.projects.list_attachments(proj.id)
     lines = [f"- `{a.name}` (`{a.id}` · {a.size_bytes} B)" for a in atts] or ["(no project files)"]
@@ -389,15 +427,20 @@ async def _h_project_files(app: SiopeApp, pane: PaneState, _cmd: str, args: list
     app.sync_ui()
 
 
-async def _h_project_attach(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    if not pane.account_key or len(args) < 2:
+async def _h_project_attach(app: SiopeApp, pane: PaneState, cmd: str, args: list[str]) -> None:
+    parsed = parse_flags_for_command(cmd, args)
+    terms = parsed.positional
+    if len(terms) < 2 or not (pane.account_key or parsed.get("a") or parsed.get("wp")):
         app.notify_toast("Usage: /project-attach <project> <path>")
         return
-    proj = await resolve_project(app, pane.account_key, args[0])
+    proj = await resolve_project(
+        app, pane.account_key, terms[0], provider_q=parsed.get("wp"), account_q=parsed.get("a")
+    )
     if proj is None:
-        app.notify_toast(f"Project not found: {args[0]}")
+        if not getattr(app, "_last_resolve_ambiguous", False):
+            app.notify_toast(f"Project not found: {terms[0]}")
         return
-    path = Path(" ".join(args[1:])).expanduser()
+    path = Path(" ".join(terms[1:])).expanduser()
     if not path.exists() or not path.is_file():
         app.notify_toast(f"File not found: {path}")
         return
@@ -405,17 +448,22 @@ async def _h_project_attach(app: SiopeApp, pane: PaneState, _cmd: str, args: lis
     app.notify_toast(f"Attached {path.name} to {proj.name}.")
 
 
-async def _h_project_detach(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    if not pane.account_key or len(args) < 2:
+async def _h_project_detach(app: SiopeApp, pane: PaneState, cmd: str, args: list[str]) -> None:
+    parsed = parse_flags_for_command(cmd, args)
+    terms = parsed.positional
+    if len(terms) < 2 or not (pane.account_key or parsed.get("a") or parsed.get("wp")):
         app.notify_toast("Usage: /project-detach <project> <attachment>")
         return
-    proj = await resolve_project(app, pane.account_key, args[0])
+    proj = await resolve_project(
+        app, pane.account_key, terms[0], provider_q=parsed.get("wp"), account_q=parsed.get("a")
+    )
     if proj is None:
-        app.notify_toast(f"Project not found: {args[0]}")
+        if not getattr(app, "_last_resolve_ambiguous", False):
+            app.notify_toast(f"Project not found: {terms[0]}")
         return
-    target = " ".join(args[1:])
+    target = " ".join(terms[1:])
     atts = await app.backend.projects.list_attachments(proj.id)
-    att = next((a for a in atts if a.id == target or a.name.lower() == target.lower()), None)
+    att, _ = resolve_single_entity(atts, target, id_fn=lambda a: a.id, name_fn=lambda a: a.name)
     att_id = att.id if att is not None else target
     att_name = att.name if att is not None else target
     await app.backend.projects.delete_attachment(proj.id, att_id)

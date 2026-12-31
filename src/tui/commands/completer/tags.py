@@ -6,7 +6,8 @@ import re
 from typing import TYPE_CHECKING
 
 from ...widgets.picker import PickerModel, PickerOption
-from ..flags import COMMAND_FLAGS, parse_command_flags
+from ..entities import disambiguate_entities, format_entity_detail
+from ..flags import COMMAND_FLAGS, format_flag_value, parse_command_flags
 from ..registry import COMMAND_BY_NAME, match_commands, quote_backtick
 from ..tags import BUILTIN_ROOT_TAGS, active_at_query, format_tag_value
 from .account_system import ACCOUNT_SYSTEM_COMPLETERS
@@ -76,12 +77,23 @@ async def build_slash_picker(app: SiopeApp, text: str, cursor: int) -> PickerMod
         prefix_tokens=tokens if trailing_space else tokens[:-1],
     )
     handler = _ARG_COMPLETERS.get(cmd_name)
+    wants_flag_menu = ctx.raw_q in ("-", "--") or (
+        ctx.raw_q.startswith("-") and ctx.raw_q.endswith((":", ':"', ":`"))
+    )
     if handler is not None:
-        return await handler(ctx)
+        if wants_flag_menu and (flag_picker := await _complete_command_flags(ctx)) is not None:
+            return flag_picker
+        result = await handler(ctx)
+        if result is not None:
+            return result
+        if (flag_picker := await _complete_command_flags(ctx)) is not None:
+            return flag_picker
+        return None
 
-    cmd_def = COMMAND_BY_NAME.get(cmd_name)
     if (flag_picker := await _complete_command_flags(ctx)) is not None:
         return flag_picker
+
+    cmd_def = COMMAND_BY_NAME.get(cmd_name)
     if cmd_name in {"schedule-add", "schedule-edit"}:
         if (sched_picker := await _complete_schedule_positional(ctx)) is not None:
             return sched_picker
@@ -370,7 +382,7 @@ async def _complete_command_flags(ctx: ArgCtx) -> PickerModel | None:
         elif spec.examples:
             for ex in spec.examples:
                 if not val_low or val_low in ex.lower():
-                    val_tok = f'-{spec.name}:"{ex}"' if " " in ex else f"-{spec.name}:{ex}"
+                    val_tok = f"-{spec.name}:{format_flag_value(ex)}"
                     items.append(
                         PickerOption(
                             id=f"{spec.name}:{ex}",
@@ -381,36 +393,101 @@ async def _complete_command_flags(ctx: ArgCtx) -> PickerModel | None:
                             payload=ctx.payload(val_tok),
                         )
                     )
+        elif spec.name == "wp":
+            for prov in ("chatgpt", "gemini", "claude", "grok"):
+                if not val_low or prov.startswith(val_low) or val_low in prov:
+                    tok = f"-wp:{format_flag_value(prov)}"
+                    items.append(
+                        PickerOption(
+                            id=prov,
+                            label=tok,
+                            detail="provider",
+                            provider=prov,
+                            payload=ctx.payload(tok),
+                        )
+                    )
         elif spec.name == "a":
+            parsed_ctx = parse_command_flags(ctx.prefix_tokens, specs)
+            prov_filter = (parsed_ctx.get("wp") or "").strip().lower()
             for acc in await ctx.app.completion_cache.get_accounts(ctx.app.backend):
+                if prov_filter and not acc.provider.lower().startswith(prov_filter):
+                    continue
                 if (
                     not val_low
                     or val_low in acc.key.lower()
                     or val_low in (acc.label or "").lower()
                 ):
+                    tok = f"-a:{format_flag_value(acc.key)}"
                     items.append(
                         PickerOption(
                             id=acc.key,
-                            label=f"-a:{acc.key}",
-                            detail=acc.provider,
+                            label=tok,
+                            detail=acc.label or acc.provider,
                             provider=acc.provider,
-                            payload=ctx.payload(f"-a:{acc.key}"),
+                            payload=ctx.payload(tok),
                         )
                     )
                     if len(items) >= _AT_PICKER_LIMIT:
                         break
+        elif spec.name == "p":
+            parsed_ctx = parse_command_flags(ctx.prefix_tokens, specs)
+            prov_filter = (parsed_ctx.get("wp") or "").strip().lower()
+            acc_filter = (parsed_ctx.get("a") or "").strip().lower()
+            projs = await ctx.app.completion_cache.get_all_projects(
+                ctx.app.backend, prefer_account=ctx.pane.account_key
+            )
+            accounts = await ctx.app.completion_cache.get_accounts(ctx.app.backend)
+            acc_labels = {a.key: (a.label or a.provider) for a in accounts}
+            multi_acc = len({p.account_key for p in projs}) > 1
+            meta_map = disambiguate_entities(
+                projs,
+                id_fn=lambda p: p.id,
+                name_fn=lambda p: p.name,
+                account_fn=lambda p: p.account_key,
+            )
+            for p in projs:
+                ak_low = p.account_key.lower()
+                if prov_filter and not ak_low.split(":", 1)[0].startswith(prov_filter):
+                    continue
+                if (
+                    acc_filter
+                    and acc_filter not in ak_low
+                    and acc_filter not in acc_labels.get(p.account_key, "").lower()
+                ):
+                    continue
+                meta = meta_map[p.id]
+                if val_low and val_low not in f"{p.name} {p.id} {meta.short_suffix}".lower():
+                    continue
+                val_raw = meta.short_suffix if meta.dup_same_account else p.name
+                tok = f"-p:{format_flag_value(val_raw)}"
+                items.append(
+                    PickerOption(
+                        id=p.id,
+                        label=p.name,
+                        detail=format_entity_detail(
+                            p.account_key,
+                            acc_labels.get(p.account_key, p.account_key),
+                            meta,
+                            multi_acc=multi_acc,
+                        ),
+                        payload=ctx.payload(tok),
+                    )
+                )
+                if len(items) >= _AT_PICKER_LIMIT:
+                    break
         elif spec.name == "m":
             parsed_ctx = parse_command_flags(ctx.prefix_tokens, specs)
             target_acc = parsed_ctx.get("a") or ctx.pane.account_key
             if target_acc:
                 for m in await ctx.app.completion_cache.get_models(ctx.app.backend, target_acc):
                     if not val_low or val_low in m.id.lower() or val_low in m.title.lower():
+                        tok = f"-m:{format_flag_value(m.id)}"
                         items.append(
                             PickerOption(
                                 id=m.id,
-                                label=f"-m:{m.id}",
+                                label=tok,
                                 detail=m.title,
-                                payload=ctx.payload(f"-m:{m.id}"),
+                                payload=ctx.payload(tok),
                             )
                         )
                         if len(items) >= _AT_PICKER_LIMIT:
@@ -442,21 +519,35 @@ async def _complete_command_flags(ctx: ArgCtx) -> PickerModel | None:
                     continue
                 acc_lbl = getattr(acc, "label", "") or acc.key
                 acc_lbl_low = acc_lbl.lower()
+                meta_map = disambiguate_entities(
+                    chats,
+                    id_fn=lambda c: c.id,
+                    name_fn=lambda c: c.title,
+                    account_fn=lambda c: c.account_key,
+                )
                 for c in chats:
+                    meta = meta_map[c.id]
                     if (
                         not val_low
                         or val_low in c.title.lower()
                         or val_low in c.id.lower()
+                        or val_low in meta.short_suffix.lower()
                         or val_low in acc_lbl_low
                     ):
-                        detail = c.id if explicit_acc else f"{acc_lbl} · {c.id}"
+                        detail = format_entity_detail(
+                            acc.key,
+                            acc_lbl,
+                            meta,
+                            multi_acc=not explicit_acc,
+                        )
+                        tok = f"-c:{format_flag_value(c.id)}"
                         items.append(
                             PickerOption(
                                 id=c.id,
                                 label=c.title[:36],
                                 detail=detail,
                                 provider=getattr(acc, "provider", "") or None,
-                                payload=ctx.payload(f"-c:{c.id}"),
+                                payload=ctx.payload(tok),
                             )
                         )
                         if len(items) >= _AT_PICKER_LIMIT:

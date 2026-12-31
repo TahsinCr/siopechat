@@ -2,72 +2,149 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from ...widgets.picker import PickerModel, PickerOption
-from ..flags import (
-    COMMAND_FLAGS,
-    matches_account_filter,
-    matches_provider_filter,
-    parse_flags_for_command,
+from ..entities import (
+    disambiguate_entities,
+    entity_matches_query,
+    filter_by_scope,
+    format_entity_detail,
+    format_entity_token,
+    resolve_single_entity,
 )
+from ..flags import COMMAND_FLAGS, parse_flags_for_command
 from .core import ArgCompleter, ArgCtx, filter_candidates, path_picker, quote_backtick, quote_double
 
 
+def _parsed_for_cmd(ctx: ArgCtx) -> tuple[Any, Any, str]:
+    specs = COMMAND_FLAGS.get(ctx.cmd_name, ())
+    all_tokens = [*ctx.prefix_tokens, *([ctx.raw_q] if ctx.raw_q else [])]
+    parsed_prefix = parse_flags_for_command(ctx.cmd_name, ctx.prefix_tokens, allow_partial=False)
+    parsed_all = parse_flags_for_command(ctx.cmd_name, all_tokens, allow_partial=True)
+    return parsed_prefix, parsed_all, parsed_all.format_prefix(specs)
+
+
 async def _complete_project_cmd(ctx: ArgCtx) -> PickerModel | None:
-    if ctx.cmd_name == "chat-move":
+    cache = ctx.app.completion_cache
+    parsed_prefix, parsed_all, flag_prefix = _parsed_for_cmd(ctx)
+    provider_q = parsed_all.get("wp")
+    account_q = parsed_all.get("a")
+    pos_prefix = parsed_prefix.positional
+    pos_all = parsed_all.positional
+    term_lows = tuple(t.lower() for t in pos_all)
+    explicit_acc = bool(account_q)
+
+    if ctx.cmd_name == "chat-move" and not (provider_q or account_q):
         if not ctx.pane.account_key:
             return None
-        projects = await ctx.app.completion_cache.get_projects(
-            ctx.app.backend, ctx.pane.account_key
-        )
+        projects = await cache.get_projects(ctx.app.backend, ctx.pane.account_key)
     else:
-        projects = await ctx.app.completion_cache.get_all_projects(
+        projects = await cache.get_all_projects(
             ctx.app.backend, prefer_account=ctx.pane.account_key
         )
     if not projects:
         return None
-    multi_acc = len({p.account_key for p in projects}) > 1
+
+    accounts = await cache.get_accounts(ctx.app.backend, prefer_cache=True)
+    acc_labels = {a.key: (a.label or a.provider) for a in accounts}
+    scoped = filter_by_scope(
+        projects,
+        account_fn=lambda p: p.account_key,
+        account_labels=acc_labels,
+        provider_q=provider_q,
+        account_q=account_q,
+        fuzzy=True,
+    )
+    meta_map = disambiguate_entities(
+        scoped,
+        id_fn=lambda p: p.id,
+        name_fn=lambda p: p.name,
+        account_fn=lambda p: p.account_key,
+    )
+    multi_acc = len({p.account_key for p in scoped}) > 1
+
     if ctx.cmd_name == "project-delete":
-        name_counts: dict[str, int] = {}
-        for p in projects:
-            nl = (p.name or "").lower()
-            name_counts[nl] = name_counts.get(nl, 0) + 1
-        already = {t.strip("\"`'").lower() for t in ctx.prefix_tokens}
+        already = {t.strip("\"`'").lower() for t in pos_prefix}
         prefix = ctx.before if not ctx.raw_q else ctx.before[: len(ctx.before) - len(ctx.raw_q)]
         items: list[PickerOption] = []
-        for p in projects:
-            is_dup = name_counts.get((p.name or "").lower(), 0) > 1
-            if p.id.lower() in already or (not is_dup and (p.name or "").lower() in already):
+        for p in scoped:
+            meta = meta_map[p.id]
+            name_low = (p.name or "").lower()
+            if (
+                p.id.lower() in already
+                or meta.short_suffix.lower() in already
+                or (not meta.dup_global and name_low in already)
+            ):
                 continue
-            if ctx.q and ctx.q not in (p.name or "").lower() and ctx.q not in p.id.lower():
+            acc_lbl = acc_labels.get(p.account_key, p.account_key)
+            if not entity_matches_query(
+                ctx.q, entity_id=p.id, name=p.name, account_key=p.account_key, acc_label=acc_lbl
+            ):
                 continue
-            token = p.id if is_dup else p.name
+            token = format_entity_token(
+                p.name,
+                p.account_key,
+                meta,
+                quote_fn=quote_double,
+                include_account_flag=True,
+                explicit_account=explicit_acc,
+            )
             items.append(
                 PickerOption(
                     id=p.id,
                     label=p.name,
-                    detail=f"{p.account_key} · {p.id}" if (multi_acc or is_dup) else p.id,
-                    payload=f"{prefix}{quote_double(token)}",
+                    detail=format_entity_detail(p.account_key, acc_lbl, meta, multi_acc=multi_acc),
+                    payload=f"{prefix}{token}",
                 )
             )
         model = ctx.make_picker('/project-delete "<project>"', items, limit=None)
         if model is not None:
             model.no_trailing_space = True
         return model
-    if ctx.arg_index == 0:
-        cands = [
-            (p.name, f"{p.account_key} · {p.id}" if multi_acc else p.id, True) for p in projects
-        ]
-        return ctx.make_picker(
-            f"/{ctx.cmd_name} options",
-            filter_candidates(ctx, cands, always_backtick=True),
-            limit=None,
-        )
-    if ctx.cmd_name == "project-attach" and ctx.arg_index == 1:
+
+    if not pos_prefix:
+        items = []
+        for p in scoped:
+            acc_lbl = acc_labels.get(p.account_key, p.account_key)
+            meta = meta_map[p.id]
+            if term_lows and any(
+                not entity_matches_query(
+                    t, entity_id=p.id, name=p.name, account_key=p.account_key, acc_label=acc_lbl
+                )
+                for t in term_lows
+            ):
+                continue
+            token = format_entity_token(
+                p.name,
+                p.account_key,
+                meta,
+                quote_fn=quote_backtick,
+                include_account_flag=True,
+                explicit_account=explicit_acc,
+            )
+            items.append(
+                PickerOption(
+                    id=p.id,
+                    label=p.name,
+                    detail=format_entity_detail(p.account_key, acc_lbl, meta, multi_acc=multi_acc),
+                    payload=f"/{ctx.cmd_name} {flag_prefix}{token}",
+                )
+            )
+        return ctx.make_picker(f"/{ctx.cmd_name} options", items, limit=None)
+
+    if ctx.cmd_name == "project-attach" and len(pos_prefix) == 1:
         return await path_picker(ctx, title="/project-attach file path")
-    if ctx.cmd_name == "project-detach" and ctx.arg_index == 1 and ctx.tokens:
-        proj_q = ctx.tokens[0].lower()
-        proj = next(
-            (p for p in projects if p.id == ctx.tokens[0] or p.name.lower() == proj_q), None
+    if ctx.cmd_name == "project-detach" and len(pos_prefix) == 1:
+        proj, _ = resolve_single_entity(
+            scoped,
+            pos_prefix[0],
+            id_fn=lambda p: p.id,
+            name_fn=lambda p: p.name,
+            account_fn=lambda p: p.account_key,
+            account_labels=acc_labels,
+            provider_q=provider_q,
+            account_q=account_q,
         )
         if proj is None:
             return None
@@ -75,11 +152,20 @@ async def _complete_project_cmd(ctx: ArgCtx) -> PickerModel | None:
             atts = await ctx.app.backend.projects.list_attachments(proj.id)
         except Exception:
             atts = ()
-        cands = [(a.name, a.id, True) for a in atts]
-        return ctx.make_picker(
-            f"/project-detach ({proj.name})",
-            filter_candidates(ctx, cands, always_backtick=True),
-        )
+        att_meta = disambiguate_entities(atts, id_fn=lambda a: a.id, name_fn=lambda a: a.name)
+        items = [
+            PickerOption(
+                id=a.id,
+                label=a.name,
+                detail=f"…{att_meta[a.id].short_suffix}" if att_meta[a.id].dup_global else "",
+                payload=ctx.payload(
+                    format_entity_token(a.name, "", att_meta[a.id], include_account_flag=False)
+                ),
+            )
+            for a in atts
+            if entity_matches_query(ctx.q, entity_id=a.id, name=a.name)
+        ]
+        return ctx.make_picker(f"/project-detach ({proj.name})", items)
     return None
 
 
@@ -129,14 +215,13 @@ async def _complete_artifact(ctx: ArgCtx) -> PickerModel | None:
 
 
 async def _complete_chat_open(ctx: ArgCtx) -> PickerModel | None:
-    all_tokens = [*ctx.prefix_tokens, *([ctx.raw_q] if ctx.raw_q else [])]
-    parsed = parse_flags_for_command("chat-open", all_tokens, allow_partial=True)
+    _, parsed, flag_prefix = _parsed_for_cmd(ctx)
     no_project = parsed.has("np")
     project_q_low = (parsed.get("p") or "").strip().lower()
-    provider_q_low = (parsed.get("wp") or "").strip().lower()
-    account_q_low = (parsed.get("a") or "").strip().lower()
+    provider_q = parsed.get("wp")
+    account_q = parsed.get("a")
+    explicit_acc = bool(account_q)
     term_lows = tuple(t.lower() for t in parsed.positional)
-    flag_prefix = parsed.format_prefix(COMMAND_FLAGS["chat-open"])
 
     cache = ctx.app.completion_cache
     chats = await cache.get_all_chats(
@@ -145,60 +230,72 @@ async def _complete_chat_open(ctx: ArgCtx) -> PickerModel | None:
     projs = await cache.get_all_projects(ctx.app.backend, prefer_account=ctx.pane.account_key)
     accounts = await cache.get_accounts(ctx.app.backend, prefer_cache=True)
     acc_labels = {a.key: (a.label or a.provider) for a in accounts}
-    acc_labels_low = {k: v.lower() for k, v in acc_labels.items()}
-    acc_provs_low = {a.key: a.key.split(":", 1)[0].lower() for a in accounts}
-    acc_keys_low = {a.key: a.key.lower() for a in accounts}
-    multi_acc = sum(1 for a in accounts if a.enabled) > 1
     proj_names = {p.id: p.name for p in projs}
     proj_names_low = {p.id: p.name.lower() for p in projs}
+    multi_acc = sum(1 for a in accounts if a.enabled) > 1
     active_chat_id = ctx.pane.chat_id
     payload_head = f"/chat-open {flag_prefix}"
 
+    scoped = [
+        ch
+        for ch in filter_by_scope(
+            chats,
+            account_fn=lambda c: c.account_key,
+            account_labels=acc_labels,
+            provider_q=provider_q,
+            account_q=account_q,
+            fuzzy=True,
+        )
+        if not (no_project and ch.project_id)
+        and (
+            not project_q_low
+            or (
+                ch.project_id
+                and (
+                    project_q_low in proj_names_low.get(ch.project_id, "")
+                    or project_q_low in ch.project_id.lower()
+                )
+            )
+        )
+    ]
+    meta_map = disambiguate_entities(
+        scoped, id_fn=lambda c: c.id, name_fn=lambda c: c.title, account_fn=lambda c: c.account_key
+    )
     items: list[PickerOption] = []
-    for ch in chats:
-        pid = ch.project_id
-        if no_project and pid:
+    for ch in scoped:
+        p_name = proj_names.get(ch.project_id, "") if ch.project_id else ""
+        acc_lbl = acc_labels.get(ch.account_key, ch.account_key)
+        if term_lows and any(
+            not entity_matches_query(
+                t,
+                entity_id=ch.id,
+                name=ch.title,
+                account_key=ch.account_key,
+                acc_label=acc_lbl,
+                extra_text=p_name,
+            )
+            for t in term_lows
+        ):
             continue
-        p_name = proj_names.get(pid, "") if pid else ""
-        if project_q_low:
-            if not pid:
-                continue
-            if (
-                project_q_low not in proj_names_low.get(pid, "")
-                and project_q_low not in pid.lower()
-            ):
-                continue
-        ak = ch.account_key
-        ch_prov = acc_provs_low.get(ak)
-        if ch_prov is None:
-            ch_prov = ak.split(":", 1)[0].lower()
-            acc_provs_low[ak] = ch_prov
-        if provider_q_low and not ch_prov.startswith(provider_q_low):
-            continue
-        acc_label = acc_labels.get(ak, ak)
-        if account_q_low:
-            ak_low = acc_keys_low.get(ak)
-            if ak_low is None:
-                ak_low = ak.lower()
-                acc_keys_low[ak] = ak_low
-            lbl_low = acc_labels_low.get(ak, ak_low)
-            if account_q_low not in ak_low and account_q_low not in lbl_low:
-                continue
-        if term_lows:
-            haystack = f"{ch.title} {p_name} {acc_label} {ch_prov}".lower()
-            if any(t not in haystack for t in term_lows):
-                continue
-        if p_name:
-            detail = f"◇ {p_name} · {acc_label}" if multi_acc else f"◇ {p_name}"
-        else:
-            detail = f"{acc_label} · {ch.id}" if multi_acc else ch.id
+        meta = meta_map[ch.id]
+        extra = f"◇ {p_name}" if p_name else ""
+        token = format_entity_token(
+            ch.title,
+            ch.account_key,
+            meta,
+            quote_fn=quote_backtick,
+            include_account_flag=True,
+            explicit_account=explicit_acc,
+        )
         items.append(
             PickerOption(
                 id=ch.id,
                 label=ch.title,
-                detail=detail,
+                detail=format_entity_detail(
+                    ch.account_key, acc_lbl, meta, multi_acc=multi_acc, extra=extra
+                ),
                 active=(ch.id == active_chat_id),
-                payload=f"{payload_head}{quote_backtick(ch.title)}",
+                payload=f"{payload_head}{token}",
             )
         )
     return ctx.make_picker(ctx.app.lang.t("picker_chat_open_hint"), items, limit=None)
@@ -209,79 +306,117 @@ async def _complete_project_chat_open(ctx: ArgCtx) -> PickerModel | None:
     projs = await cache.get_all_projects(ctx.app.backend, prefer_account=ctx.pane.account_key)
     accounts = await cache.get_accounts(ctx.app.backend, prefer_cache=True)
     acc_labels = {a.key: (a.label or a.provider) for a in accounts}
-    multi_acc = len({p.account_key for p in projs}) > 1
 
-    non_flag_prefix = parse_flags_for_command(
-        "project-chat-open", ctx.prefix_tokens, allow_partial=False
-    ).positional
-    all_tokens = [*ctx.prefix_tokens, *([ctx.raw_q] if ctx.raw_q else [])]
-    parsed = parse_flags_for_command("project-chat-open", all_tokens, allow_partial=True)
-    provider_q = parsed.get("wp")
-    account_q = parsed.get("a")
-    term_lows = tuple(t.lower() for t in parsed.positional)
-    flag_prefix = parsed.format_prefix(COMMAND_FLAGS["project-chat-open"])
+    parsed_prefix, parsed_all, flag_prefix = _parsed_for_cmd(ctx)
+    provider_q = parsed_all.get("wp")
+    account_q = parsed_all.get("a")
+    explicit_acc = bool(account_q)
+    non_flag_prefix = parsed_prefix.positional
+    term_lows = tuple(t.lower() for t in parsed_all.positional)
+
+    scoped_projs = filter_by_scope(
+        projs,
+        account_fn=lambda p: p.account_key,
+        account_labels=acc_labels,
+        provider_q=provider_q,
+        account_q=account_q,
+        fuzzy=True,
+    )
+    proj_meta = disambiguate_entities(
+        scoped_projs,
+        id_fn=lambda p: p.id,
+        name_fn=lambda p: p.name,
+        account_fn=lambda p: p.account_key,
+    )
+    multi_acc = len({p.account_key for p in scoped_projs}) > 1
 
     if not non_flag_prefix:
         items = []
-        for p in projs:
-            if not matches_provider_filter(p.account_key, provider_q, fuzzy=True):
+        for p in scoped_projs:
+            acc_lbl = acc_labels.get(p.account_key, p.account_key)
+            if term_lows and any(
+                not entity_matches_query(
+                    t, entity_id=p.id, name=p.name, account_key=p.account_key, acc_label=acc_lbl
+                )
+                for t in term_lows
+            ):
                 continue
-            acc_label = acc_labels.get(p.account_key, p.account_key)
-            if not matches_account_filter(p.account_key, acc_label, account_q, fuzzy=True):
-                continue
-            if term_lows:
-                haystack = f"{p.name} {p.id} {p.account_key} {acc_label}".lower()
-                if any(t not in haystack for t in term_lows):
-                    continue
+            meta = proj_meta[p.id]
+            token = format_entity_token(
+                p.name,
+                p.account_key,
+                meta,
+                quote_fn=quote_backtick,
+                include_account_flag=True,
+                explicit_account=explicit_acc,
+            )
             items.append(
                 PickerOption(
                     id=p.id,
                     label=p.name,
-                    detail=f"{p.account_key} · {p.id}" if multi_acc else p.id,
-                    payload=f"/project-chat-open {flag_prefix}{quote_backtick(p.name)}",
+                    detail=format_entity_detail(p.account_key, acc_lbl, meta, multi_acc=multi_acc),
+                    payload=f"/project-chat-open {flag_prefix}{token}",
                 )
             )
         return ctx.make_picker(ctx.app.lang.t("picker_project_chat_open_hint"), items, limit=None)
 
     proj_target = non_flag_prefix[0]
-    proj_target_low = proj_target.lower()
-    proj = next(
-        (
-            p
-            for p in projs
-            if matches_provider_filter(p.account_key, provider_q, fuzzy=True)
-            and matches_account_filter(
-                p.account_key, acc_labels.get(p.account_key, p.account_key), account_q, fuzzy=True
-            )
-            and (p.id == proj_target or p.name.lower() == proj_target_low)
-        ),
-        None,
+    proj, _ = resolve_single_entity(
+        scoped_projs,
+        proj_target,
+        id_fn=lambda p: p.id,
+        name_fn=lambda p: p.name,
+        account_fn=lambda p: p.account_key,
+        account_labels=acc_labels,
+        provider_q=provider_q,
+        account_q=account_q,
     )
     if proj is None:
         return None
     proj_chats = await cache.get_project_chats(ctx.app.backend, proj.account_key, proj.id)
-    chat_term_lows = term_lows[1:] if term_lows and term_lows[0] == proj_target_low else term_lows
+    chat_meta = disambiguate_entities(
+        proj_chats,
+        id_fn=lambda c: c.id,
+        name_fn=lambda c: c.title,
+        account_fn=lambda c: c.account_key,
+    )
+    proj_token = format_entity_token(
+        proj.name,
+        proj.account_key,
+        proj_meta[proj.id],
+        quote_fn=quote_backtick,
+        include_account_flag=False,
+        explicit_account=True,
+    )
+    chat_term_lows = (
+        term_lows[1:] if term_lows and term_lows[0] == proj_target.lower() else term_lows
+    )
+    acc_lbl = acc_labels.get(proj.account_key, proj.account_key)
     items = []
     for ch in proj_chats:
-        if not matches_provider_filter(ch.account_key, provider_q, fuzzy=True):
+        if chat_term_lows and any(
+            not entity_matches_query(
+                t, entity_id=ch.id, name=ch.title, account_key=ch.account_key, acc_label=acc_lbl
+            )
+            for t in chat_term_lows
+        ):
             continue
-        acc_label = acc_labels.get(ch.account_key, ch.account_key)
-        if not matches_account_filter(ch.account_key, acc_label, account_q, fuzzy=True):
-            continue
-        if chat_term_lows:
-            haystack = f"{ch.title} {ch.id}".lower()
-            if any(t not in haystack for t in chat_term_lows):
-                continue
+        c_meta = chat_meta[ch.id]
+        chat_token = format_entity_token(
+            ch.title,
+            ch.account_key,
+            c_meta,
+            quote_fn=quote_backtick,
+            include_account_flag=False,
+            explicit_account=True,
+        )
         items.append(
             PickerOption(
                 id=ch.id,
                 label=ch.title,
-                detail=f"{proj.account_key} · {ch.id}" if multi_acc else ch.id,
+                detail=format_entity_detail(proj.account_key, acc_lbl, c_meta, multi_acc=multi_acc),
                 active=(ch.id == ctx.pane.chat_id),
-                payload=(
-                    f"/project-chat-open {flag_prefix}{quote_backtick(proj.name)} "
-                    f"{quote_backtick(ch.title)}"
-                ),
+                payload=f"/project-chat-open {flag_prefix}{proj_token} {chat_token}",
             )
         )
     return ctx.make_picker(f"/project-chat-open ({proj.name})", items, limit=None)
@@ -305,33 +440,94 @@ async def _complete_download_remove(ctx: ArgCtx) -> PickerModel | None:
 
 
 async def _complete_chat_delete(ctx: ArgCtx) -> PickerModel | None:
-    chats = await ctx.app.completion_cache.get_all_chats(
+    parsed_prefix, parsed_all, _ = _parsed_for_cmd(ctx)
+    no_project = parsed_all.has("np")
+    project_q_low = (parsed_all.get("p") or "").strip().lower()
+    provider_q = parsed_all.get("wp")
+    account_q = parsed_all.get("a")
+    explicit_acc = bool(account_q)
+
+    cache = ctx.app.completion_cache
+    chats = await cache.get_all_chats(
         ctx.app.backend, limit_per_account=5000, prefer_account=ctx.pane.account_key
     )
     if not chats:
         return None
-    title_counts: dict[str, int] = {}
-    for ch in chats:
-        tl = (ch.title or "").lower()
-        title_counts[tl] = title_counts.get(tl, 0) + 1
-    already = {t.strip("\"`'").lower() for t in ctx.prefix_tokens}
-    multi_acc = len({ch.account_key for ch in chats}) > 1
+    projs = await cache.get_all_projects(ctx.app.backend, prefer_account=ctx.pane.account_key)
+    accounts = await cache.get_accounts(ctx.app.backend, prefer_cache=True)
+    acc_labels = {a.key: (a.label or a.provider) for a in accounts}
+    proj_names = {p.id: p.name for p in projs}
+    proj_names_low = {p.id: p.name.lower() for p in projs}
+
+    scoped = [
+        ch
+        for ch in filter_by_scope(
+            chats,
+            account_fn=lambda c: c.account_key,
+            account_labels=acc_labels,
+            provider_q=provider_q,
+            account_q=account_q,
+            fuzzy=True,
+        )
+        if not (no_project and ch.project_id)
+        and (
+            not project_q_low
+            or (
+                ch.project_id
+                and (
+                    project_q_low in proj_names_low.get(ch.project_id, "")
+                    or project_q_low in ch.project_id.lower()
+                )
+            )
+        )
+    ]
+    meta_map = disambiguate_entities(
+        scoped, id_fn=lambda c: c.id, name_fn=lambda c: c.title, account_fn=lambda c: c.account_key
+    )
+    already = {t.strip("\"`'").lower() for t in parsed_prefix.positional}
+    multi_acc = len({ch.account_key for ch in scoped}) > 1
     prefix = ctx.before if not ctx.raw_q else ctx.before[: len(ctx.before) - len(ctx.raw_q)]
     items: list[PickerOption] = []
-    for ch in chats:
-        is_dup = title_counts.get((ch.title or "").lower(), 0) > 1
-        if ch.id.lower() in already or (not is_dup and (ch.title or "").lower() in already):
+    for ch in scoped:
+        meta = meta_map[ch.id]
+        if (
+            ch.id.lower() in already
+            or meta.short_suffix.lower() in already
+            or (not meta.dup_global and (ch.title or "").lower() in already)
+        ):
             continue
-        if ctx.q and ctx.q not in (ch.title or "").lower() and ctx.q not in ch.id.lower():
+        acc_lbl = acc_labels.get(ch.account_key, ch.account_key)
+        p_name = proj_names.get(ch.project_id, "") if ch.project_id else ""
+        if not entity_matches_query(
+            ctx.q,
+            entity_id=ch.id,
+            name=ch.title,
+            account_key=ch.account_key,
+            acc_label=acc_lbl,
+            extra_text=p_name,
+        ):
             continue
-        token = ch.id if is_dup else ch.title
+        token = format_entity_token(
+            ch.title,
+            ch.account_key,
+            meta,
+            quote_fn=quote_double,
+            include_account_flag=True,
+            explicit_account=explicit_acc,
+        )
         items.append(
             PickerOption(
                 id=ch.id,
                 label=ch.title,
-                detail=f"{ch.account_key} · {ch.id}" if (multi_acc or is_dup) else ch.id,
+                detail=format_entity_detail(
+                    ch.account_key,
+                    acc_lbl,
+                    meta,
+                    multi_acc=multi_acc,
+                    extra=f"◇ {p_name}" if p_name else "",
+                ),
                 active=(ch.id == ctx.pane.chat_id),
-                payload=f"{prefix}{quote_double(token)}",
+                payload=f"{prefix}{token}",
             )
         )
     model = ctx.make_picker('/chat-delete "<chat>"', items, limit=None)

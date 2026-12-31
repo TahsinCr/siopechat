@@ -15,11 +15,13 @@ from ..completer import (
     resolve_model_effort,
     sort_models_latest_first,
 )
+from ..flags import parse_flags_for_command
 from ..registry import TOOL_CAPABILITY_BY_NAME
 from ._shared import (
     PROVIDERS,
     after_account_added,
     bind_pane_to_account,
+    collect_delete_targets,
     confirm_and_run_deletes,
     parse_multi_delete_queries,
     resolve_account_key,
@@ -65,12 +67,14 @@ async def _h_account_add(app: SiopeApp, pane: PaneState, _cmd: str, args: list[s
     await after_account_added(app, pane, info)
 
 
-async def _h_account_update(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
-    if len(args) < 2:
+async def _h_account_update(app: SiopeApp, _pane: PaneState, cmd: str, args: list[str]) -> None:
+    parsed = parse_flags_for_command(cmd, args)
+    terms = parsed.positional
+    if len(terms) < 2:
         app.notify_toast("Usage: /account-update <account> <new_name>")
         return
-    target_key = await resolve_account_key(app, args[0])
-    new_name = " ".join(args[1:]).strip()
+    target_key = await resolve_account_key(app, terms[0], provider_q=parsed.get("wp"))
+    new_name = " ".join(terms[1:]).strip()
     if not new_name:
         app.notify_toast("Usage: /account-update <account> <new_name>")
         return
@@ -84,10 +88,11 @@ async def _h_account_update(app: SiopeApp, _pane: PaneState, _cmd: str, args: li
 
 
 async def _h_account_toggle(app: SiopeApp, _pane: PaneState, cmd: str, args: list[str]) -> None:
-    if not args:
+    parsed = parse_flags_for_command(cmd, args)
+    if not parsed.positional:
         app.notify_toast(f"Usage: /{cmd} <account>")
         return
-    target_key = await resolve_account_key(app, args[0])
+    target_key = await resolve_account_key(app, parsed.positional[0], provider_q=parsed.get("wp"))
     enabled = cmd == "account-enable"
     await app.backend.accounts.set_enabled(target_key, enabled)
     app.completion_cache.invalidate("accounts")
@@ -99,26 +104,19 @@ async def _h_account_delete(app: SiopeApp, _pane: PaneState, cmd: str, args: lis
     if not args:
         app.notify_toast('Usage: /account-delete "<account>" ["<account2>" ...]')
         return
+    parsed = parse_flags_for_command(cmd, args)
     queries = parse_multi_delete_queries(app, cmd, args)
     if not queries:
         return
     accounts = await app.completion_cache.get_accounts(app.backend)
-    seen_keys: set[str] = set()
-    targets: list[Any] = []
-    not_found: list[str] = []
-    ambiguous = False
-    for q in queries:
-        exact = [a for a in accounts if a.key == q]
-        matches = exact or [a for a in accounts if (a.label or "").lower() == q.lower()]
-        if not matches:
-            not_found.append(q)
-            continue
-        if len(matches) > 1:
-            ambiguous = True
-        for acc in matches:
-            if acc.key not in seen_keys:
-                seen_keys.add(acc.key)
-                targets.append(acc)
+    targets, not_found, ambiguous = collect_delete_targets(
+        list(accounts),
+        queries,
+        id_fn=lambda a: a.key,
+        name_fn=lambda a: a.label or a.provider,
+        account_fn=lambda a: a.key,
+        provider_q=parsed.get("wp"),
+    )
 
     async def _delete_one(acc: Any) -> bool:
         await app.backend.accounts.remove(acc.key)
@@ -155,11 +153,12 @@ async def _h_account_delete(app: SiopeApp, _pane: PaneState, cmd: str, args: lis
     )
 
 
-async def _h_account_verify(app: SiopeApp, _pane: PaneState, _cmd: str, args: list[str]) -> None:
-    if not args:
+async def _h_account_verify(app: SiopeApp, _pane: PaneState, cmd: str, args: list[str]) -> None:
+    parsed = parse_flags_for_command(cmd, args)
+    if not parsed.positional:
         app.notify_toast("Usage: /account-verify <account>")
         return
-    target_key = await resolve_account_key(app, args[0])
+    target_key = await resolve_account_key(app, parsed.positional[0], provider_q=parsed.get("wp"))
     try:
         res = await app.backend.accounts.verify(target_key)
     except Exception as exc:
@@ -180,12 +179,13 @@ async def _h_account_verify(app: SiopeApp, _pane: PaneState, _cmd: str, args: li
     app.sync_ui()
 
 
-async def _h_account_status(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
-    raw_target = args[0] if args else pane.account_key
+async def _h_account_status(app: SiopeApp, pane: PaneState, cmd: str, args: list[str]) -> None:
+    parsed = parse_flags_for_command(cmd, args)
+    raw_target = parsed.positional[0] if parsed.positional else pane.account_key
     if not raw_target:
         app.notify_toast("No active account selected.")
         return
-    target_key = await resolve_account_key(app, raw_target)
+    target_key = await resolve_account_key(app, raw_target, provider_q=parsed.get("wp"))
     info = await app.backend.accounts.get(target_key)
     app.completion_cache.invalidate("accounts")
     await app._refresh_accounts_cache()

@@ -8,13 +8,16 @@ from typing import TYPE_CHECKING, Any
 import orjson
 
 from ...state import EphemeralCard, PaneState
+from ..entities import (
+    format_ambiguous_message,
+    resolve_entities,
+    resolve_single_entity,
+)
 from ..flags import (
-    matches_account_filter,
-    matches_project_filter,
-    matches_provider_filter,
     parse_flags_for_command,
 )
 from ._shared import (
+    collect_delete_targets,
     confirm_and_run_deletes,
     ensure_compatible_model_for_pane,
     parse_multi_delete_queries,
@@ -117,35 +120,53 @@ async def _h_chat_open(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str
     chats = await app.completion_cache.get_all_chats(
         app.backend, limit_per_account=5000, prefer_account=pane.account_key
     )
-    proj_names: dict[str, str] = {}
-    if project_q:
-        projs = await app.completion_cache.get_all_projects(
-            app.backend, prefer_account=pane.account_key
-        )
-        proj_names = {p.id: p.name for p in projs}
     acc_labels: dict[str, str] = {}
     if account_q:
         accounts = await app.completion_cache.get_accounts(app.backend, prefer_cache=True)
         acc_labels = {a.key: (a.label or a.provider) for a in accounts}
+    allowed_proj_ids: set[str] | None = None
+    if project_q:
+        projs = await app.completion_cache.get_all_projects(
+            app.backend, prefer_account=pane.account_key
+        )
+        matched_projs = resolve_entities(
+            projs,
+            project_q,
+            id_fn=lambda p: p.id,
+            name_fn=lambda p: p.name,
+            account_fn=lambda p: p.account_key,
+            account_labels=acc_labels or None,
+            provider_q=provider_q,
+            account_q=account_q,
+        )
+        allowed_proj_ids = {p.id for p in matched_projs}
     filtered = [
         c
         for c in chats
         if (not no_project or not c.project_id)
-        and matches_project_filter(
-            c.project_id,
-            proj_names.get(c.project_id, "") if c.project_id else "",
-            project_q,
-            fuzzy=False,
-        )
-        and matches_provider_filter(c.account_key, provider_q, fuzzy=False)
-        and matches_account_filter(
-            c.account_key, acc_labels.get(c.account_key, c.account_key), account_q, fuzzy=False
-        )
+        and (allowed_proj_ids is None or c.project_id in allowed_proj_ids)
     ]
-    match = next(
-        (c for c in filtered if c.id == query_name or c.title.lower() == query_name.lower()),
-        None,
+    match, ambiguous = resolve_single_entity(
+        filtered,
+        query_name,
+        id_fn=lambda c: c.id,
+        name_fn=lambda c: c.title,
+        account_fn=lambda c: c.account_key,
+        account_labels=acc_labels or None,
+        provider_q=provider_q,
+        account_q=account_q,
     )
+    if ambiguous:
+        app.notify_toast(
+            format_ambiguous_message(
+                query_name,
+                ambiguous,
+                id_fn=lambda c: c.id,
+                name_fn=lambda c: c.title,
+                account_fn=lambda c: c.account_key,
+            )
+        )
+        return
     if match is None:
         app.notify_toast(f"Chat not found: {query_name}")
         return
@@ -181,28 +202,51 @@ async def _h_chat_delete(app: SiopeApp, pane: PaneState, cmd: str, args: list[st
         app.sync_ui()
         return
 
+    parsed = parse_flags_for_command(cmd, args)
     queries = parse_multi_delete_queries(app, cmd, args)
     if not queries:
         return
     chats = await app.completion_cache.get_all_chats(
         app.backend, limit_per_account=5000, prefer_account=pane.account_key
     )
-    seen_ids: set[str] = set()
-    targets: list[Any] = []
-    not_found: list[str] = []
-    ambiguous = False
-    for q in queries:
-        exact = [c for c in chats if c.id == q]
-        matches = exact or [c for c in chats if (c.title or "").lower() == q.lower()]
-        if not matches:
-            not_found.append(q)
-            continue
-        if len(matches) > 1:
-            ambiguous = True
-        for ch in matches:
-            if ch.id not in seen_ids:
-                seen_ids.add(ch.id)
-                targets.append(ch)
+    acc_labels: dict[str, str] | None = None
+    if parsed.get("a"):
+        accounts = await app.completion_cache.get_accounts(app.backend, prefer_cache=True)
+        acc_labels = {a.key: (a.label or a.provider) for a in accounts}
+    project_q = parsed.get("p")
+    if parsed.has("np") or project_q:
+        allowed_proj_ids: set[str] | None = None
+        if project_q:
+            projs = await app.completion_cache.get_all_projects(
+                app.backend, prefer_account=pane.account_key
+            )
+            matched_projs = resolve_entities(
+                projs,
+                project_q,
+                id_fn=lambda p: p.id,
+                name_fn=lambda p: p.name,
+                account_fn=lambda p: p.account_key,
+                account_labels=acc_labels,
+                provider_q=parsed.get("wp"),
+                account_q=parsed.get("a"),
+            )
+            allowed_proj_ids = {p.id for p in matched_projs}
+        chats = tuple(
+            c
+            for c in chats
+            if (not parsed.has("np") or not c.project_id)
+            and (allowed_proj_ids is None or c.project_id in allowed_proj_ids)
+        )
+    targets, not_found, ambiguous = collect_delete_targets(
+        list(chats),
+        queries,
+        id_fn=lambda c: c.id,
+        name_fn=lambda c: c.title,
+        account_fn=lambda c: c.account_key,
+        account_labels=acc_labels,
+        provider_q=parsed.get("wp"),
+        account_q=parsed.get("a"),
+    )
 
     affected_accounts: set[str] = set()
 
@@ -237,13 +281,25 @@ async def _h_chat_delete(app: SiopeApp, pane: PaneState, cmd: str, args: list[st
     )
 
 
-async def _h_chat_move(app: SiopeApp, pane: PaneState, _cmd: str, args: list[str]) -> None:
+async def _h_chat_move(app: SiopeApp, pane: PaneState, cmd: str, args: list[str]) -> None:
     if not pane.chat_id or not pane.account_key or not args:
         app.notify_toast("Usage: /chat-move <project|none> inside an open chat.")
         return
-    target = " ".join(args).strip()
-    proj = await resolve_project(app, pane.account_key, target)
+    parsed = parse_flags_for_command(cmd, args)
+    if not parsed.positional:
+        app.notify_toast("Usage: /chat-move <project|none> inside an open chat.")
+        return
+    target = " ".join(parsed.positional).strip()
+    proj = await resolve_project(
+        app,
+        pane.account_key,
+        target,
+        provider_q=parsed.get("wp"),
+        account_q=parsed.get("a"),
+    )
     if proj is None:
+        if getattr(app, "_last_resolve_ambiguous", False):
+            return
         if target.lower() == "none":
             updated = await app.backend.chats.move_to_project(pane.chat_id, None)
             pane.apply_summary(updated, project_name=None)

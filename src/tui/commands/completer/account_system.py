@@ -11,6 +11,7 @@ from ...lang import available_locales, locale_label
 from ...shortcuts import EXTRA_BINDABLE_ACTIONS
 from ...theme import available_theme_names, theme_label
 from ...widgets.picker import PickerModel, PickerOption
+from ..entities import disambiguate_entities, entity_matches_query, filter_by_scope
 from ..flags import parse_flags_for_command
 from ..registry import TOOL_CAPABILITY_BY_NAME, available_commands
 from .core import (
@@ -126,9 +127,20 @@ async def _profile_options(ctx: ArgCtx, browser: str | None) -> list[PickerOptio
 
 
 async def _complete_account_name(ctx: ArgCtx) -> PickerModel | None:
+    parsed_prefix = parse_flags_for_command(ctx.cmd_name, ctx.prefix_tokens, allow_partial=False)
+    all_tokens = [*ctx.prefix_tokens, *([ctx.raw_q] if ctx.raw_q else [])]
+    parsed_all = parse_flags_for_command(ctx.cmd_name, all_tokens, allow_partial=True)
+    provider_q = parsed_all.get("wp")
+    accs = await ctx.app.completion_cache.get_accounts(ctx.app.backend)
+    scoped = filter_by_scope(accs, account_fn=lambda a: a.key, provider_q=provider_q, fuzzy=True)
+    meta_map = disambiguate_entities(
+        scoped,
+        id_fn=lambda a: a.key,
+        name_fn=lambda a: a.label or a.provider,
+        account_fn=lambda a: a.key,
+    )
     if ctx.cmd_name == "account-delete":
-        accs = await ctx.app.completion_cache.get_accounts(ctx.app.backend)
-        already = {t.strip("\"`'").lower() for t in ctx.prefix_tokens}
+        already = {t.strip("\"`'").lower() for t in parsed_prefix.positional}
         prefix = ctx.before if not ctx.raw_q else ctx.before[: len(ctx.before) - len(ctx.raw_q)]
         items = [
             PickerOption(
@@ -139,17 +151,19 @@ async def _complete_account_name(ctx: ArgCtx) -> PickerModel | None:
                 active=(a.key == ctx.pane.account_key),
                 payload=f"{prefix}{quote_double(a.key)}",
             )
-            for a in accs
+            for a in scoped
             if a.key.lower() not in already
+            and meta_map[a.key].short_suffix.lower() not in already
             and (a.label or "").lower() not in already
-            and (not ctx.q or ctx.q in a.key.lower() or ctx.q in (a.label or "").lower())
+            and entity_matches_query(
+                ctx.q, entity_id=a.key, name=a.label or a.provider, account_key=a.key
+            )
         ]
         model = ctx.make_picker('/account-delete "<account>"', items)
         if model is not None:
             model.no_trailing_space = True
         return model
-    if ctx.arg_index == 0:
-        accs = await ctx.app.completion_cache.get_accounts(ctx.app.backend)
+    if not parsed_prefix.positional:
         items = [
             PickerOption(
                 id=a.key,
@@ -159,8 +173,10 @@ async def _complete_account_name(ctx: ArgCtx) -> PickerModel | None:
                 active=(a.key == ctx.pane.account_key),
                 payload=ctx.payload(a.key),
             )
-            for a in accs
-            if not ctx.q or ctx.q in a.key.lower() or ctx.q in (a.label or "").lower()
+            for a in scoped
+            if entity_matches_query(
+                ctx.q, entity_id=a.key, name=a.label or a.provider, account_key=a.key
+            )
         ]
         return ctx.make_picker(f"/{ctx.cmd_name} account", items)
     return None

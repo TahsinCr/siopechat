@@ -6,6 +6,23 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 Release versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html);
 Python distributions use the corresponding PEP 440 version (`1.6.2b0` for `v1.6.2-beta`).
 
+## [Unreleased]
+
+### Added
+
+- Add universal entity disambiguation, short-ID suffix resolution, and scoped flag filtering (`src/tui/commands/entities.py`) across `accounts`, `projects`, and `chats` completers and handlers:
+  - Keep unique names plain; disambiguate same-name items across different accounts as `<name> -a:<account>`; disambiguate same-name items inside the same account with a minimal unique leaf-ID suffix (starting at 6 characters and extending automatically on collisions).
+  - Resolve targets by exact full ID, exact name (case-insensitive), or ID tail suffix (minimum 4 characters, optional leading ellipsis stripped), and display an explicit ambiguity toast listing `-a:<account>` or short ID suffixes instead of silently picking the first match.
+  - Match name, full ID, leaf ID suffix, account key, and account label while typing in completion pickers, and strip compound prefixes (`acct::proj::notebooks/...`) from picker detail lines.
+- Register position-independent colon flags across `project-*` (`-wp:`, `-a:`, excluding `-np`/`-p:`), `chat-open`/`chat-delete` (`-np`, `-p:`, `-wp:`, `-a:`), `chat-move` (`-wp:`, `-a:`), and `account-*`/`sync` (`-wp:`), with automatic double-quoting via `format_flag_value` whenever a flag value contains whitespace or quotes.
+- Add unit and slash-picker regression tests in `tests/test_universal_entity_resolution.py`.
+
+### Fixed
+
+- Open the flag/value completion menu before argument completers only when typing bare `-`/`--` or a flag value prefix (`-a:`, `-wp:`, `-p:`, `-m:`, `-c:`), preserving live filtered picker results while typing flags before or after positional queries (e.g., `/chat-open Modelled -np`, `/chat-open Modelled -n`, `/chat-open -p:Remote`).
+- Fix `matches_account_filter(..., fuzzy=False)` allowing unintended substring matches in exact mode, and replace `matches_project_filter` in chat handlers with `resolve_entities` so `-p:` supports full IDs, exact names, short ID suffixes, and `-a:`/`-wp:` scoping consistently.
+- Ignore `-flag:...` tokens in `parse_multi_delete_queries` before enforcing strict quoting on multi-item deletes (`project-delete`, `chat-delete`, `account-delete`).
+
 ## [2.6.6] - 2026-12-27
 
 ### Fixed
